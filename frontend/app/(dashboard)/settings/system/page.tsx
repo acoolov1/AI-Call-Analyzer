@@ -92,16 +92,7 @@ export default function SystemMonitorPage() {
   }, [])
 
   if (status === 'loading' || isLoading) {
-    return (
-      <DashboardLayout>
-        <div className="settings-container">
-          <div className="page-header">
-            <h1 className="page-title">System Monitor</h1>
-            <p className="page-subtitle">Loading system metrics...</p>
-          </div>
-        </div>
-      </DashboardLayout>
-    )
+    return <DashboardLayout><div /></DashboardLayout>
   }
 
   if (status === 'unauthenticated') {
@@ -129,6 +120,14 @@ export default function SystemMonitorPage() {
   const formatBytes = (bytes: number) => {
     const gb = bytes / (1024 * 1024 * 1024)
     return `${gb.toFixed(2)} GB`
+  }
+
+  const formatBytesCompact = (bytes: number) => {
+    if (bytes === 0) return '0 B'
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
   }
 
   const getStatusClass = (status: string) => {
@@ -465,6 +464,60 @@ export default function SystemMonitorPage() {
                   <span className="disk-stat-value">{metrics?.disk.available}</span>
                 </div>
               </div>
+
+              {(metrics?.swap.total ?? 0) > 0 && (
+                <div className="disk-subsection">
+                  <div className="disk-subsection-title">Swap</div>
+                  <div className="disk-info">
+                    <div className="disk-stat">
+                      <span className="disk-stat-label">Total</span>
+                      <span className="disk-stat-value">{formatBytes(metrics?.swap.total || 0)}</span>
+                    </div>
+                    <div className="disk-stat">
+                      <span className="disk-stat-label">Used</span>
+                      <span className="disk-stat-value">{formatBytes(metrics?.swap.used || 0)}</span>
+                    </div>
+                    <div className="disk-stat">
+                      <span className="disk-stat-label">Free</span>
+                      <span className="disk-stat-value">{formatBytes(metrics?.swap.free || 0)}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {metrics?.logs && (
+                <div className="disk-subsection">
+                  <div className="disk-subsection-title">PM2 Logs</div>
+                  <div className="log-files">
+                    {metrics.logs.files.map((f, i) => (
+                      <div key={i} className="log-file-row">
+                        <span className="log-file-label">{f.label}</span>
+                        <span className="log-file-size">{formatBytesCompact(f.bytes)}</span>
+                      </div>
+                    ))}
+                    <div className="log-file-row log-file-total">
+                      <span className="log-file-label">Total log usage</span>
+                      <span className="log-file-size">{formatBytesCompact(metrics.logs.totalBytes)}</span>
+                    </div>
+                  </div>
+                  {metrics.logs.rotation && (
+                    <div className="log-rotation-info">
+                      <span className="log-rotation-badge">Log rotation active</span>
+                      <span className="log-rotation-detail">
+                        Max {metrics.logs.rotation.maxSize}/file
+                        {' · '}{metrics.logs.rotation.retain} files retained
+                        {metrics.logs.rotation.rotatedFiles > 0 && ` · ${metrics.logs.rotation.rotatedFiles} rotated`}
+                      </span>
+                    </div>
+                  )}
+                  {!metrics.logs.rotation && (
+                    <div className="log-rotation-info">
+                      <span className="log-rotation-badge log-rotation-warn">No rotation</span>
+                      <span className="log-rotation-detail">Logs will grow unbounded</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -910,6 +963,85 @@ export default function SystemMonitorPage() {
           font-size: 16px;
           font-weight: 600;
           color: #37352f;
+        }
+
+        .disk-subsection {
+          margin-top: 20px;
+          padding-top: 16px;
+          border-top: 1px solid #f1f1ef;
+        }
+
+        .disk-subsection-title {
+          font-size: 12px;
+          font-weight: 600;
+          color: #787774;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          margin-bottom: 12px;
+        }
+
+        .log-files {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+
+        .log-file-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 6px 10px;
+          background: #fafaf8;
+          border-radius: 4px;
+          font-size: 12px;
+        }
+
+        .log-file-label {
+          color: #37352f;
+        }
+
+        .log-file-size {
+          font-family: monospace;
+          font-weight: 500;
+          color: #6b6a66;
+        }
+
+        .log-file-total {
+          background: #f1f1ef;
+          font-weight: 600;
+          margin-top: 2px;
+        }
+
+        .log-file-total .log-file-size {
+          color: #37352f;
+          font-weight: 700;
+        }
+
+        .log-rotation-info {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin-top: 10px;
+          font-size: 12px;
+        }
+
+        .log-rotation-badge {
+          padding: 3px 8px;
+          border-radius: 4px;
+          font-size: 11px;
+          font-weight: 600;
+          background: var(--app-accent-soft-bg);
+          color: var(--app-accent-hover);
+          white-space: nowrap;
+        }
+
+        .log-rotation-warn {
+          background: #fef3c7;
+          color: #92400e;
+        }
+
+        .log-rotation-detail {
+          color: #787774;
         }
 
         .service-list {

@@ -141,8 +141,8 @@ async function syncUserCdrRecords(userId, reason) {
     // Cached extension directory (DB) for fast name lookups during ingest.
     const extNameMap = await FreepbxExtensionDirectory.getMapByUserId(userId);
     
-    console.log(`📋 Found ${cdrRecords.length} CDR records to process for user ${userId}`);
-    console.log(`📅 Syncing calls since: ${since || 'beginning of time'}`);
+    logger.debug(`📋 Found ${cdrRecords.length} CDR records to process for user ${userId}`);
+    logger.debug(`📅 Syncing calls since: ${since || 'beginning of time'}`);
     
     let synced = 0;
 
@@ -255,7 +255,7 @@ async function syncUserCdrRecords(userId, reason) {
               );
             }
           }
-          console.log(`⏭️  Skipping existing call (external_id): ${cdrRecord.uniqueid}`);
+          logger.debug(`⏭️  Skipping existing call (external_id): ${cdrRecord.uniqueid}`);
           continue;
         }
 
@@ -284,7 +284,7 @@ async function syncUserCdrRecords(userId, reason) {
             });
           }
         }
-        console.log(`⏭️  Skipping existing call (external_id): ${cdrRecord.uniqueid}`);
+        logger.debug(`⏭️  Skipping existing call (external_id): ${cdrRecord.uniqueid}`);
         continue;
       }
       
@@ -293,11 +293,11 @@ async function syncUserCdrRecords(userId, reason) {
       const existingByCallSid = await Call.findByCallSid(callSid);
       
       if (existingByCallSid) {
-        console.log(`⏭️  Skipping existing call (call_sid): ${callSid}`);
+        logger.debug(`⏭️  Skipping existing call (call_sid): ${callSid}`);
         continue;
       }
       
-      console.log(`✨ Creating new call: ${cdrRecord.uniqueid} from ${cdrRecord.callerNumber}`);
+      logger.debug(`✨ Creating new call: ${cdrRecord.uniqueid} from ${cdrRecord.callerNumber}`);
 
       // Create call record from CDR
       // CDR calldate is in user's local timezone, we need to convert to UTC properly
@@ -332,7 +332,7 @@ async function syncUserCdrRecords(userId, reason) {
             const adjustedTimestamp = utcTimestamp - (tzOffset * 60 * 60 * 1000);
             isoCallDate = new Date(adjustedTimestamp).toISOString();
             
-            console.log(`🕐 Converted ${calldate} (${userTimezone}, offset ${tzOffset}) -> ${isoCallDate} (UTC)`);
+            logger.debug(`🕐 Converted ${calldate} (${userTimezone}, offset ${tzOffset}) -> ${isoCallDate} (UTC)`);
           } else {
             throw new Error('Invalid date format');
           }
@@ -373,7 +373,7 @@ async function syncUserCdrRecords(userId, reason) {
       } catch (createError) {
         // If duplicate key error, skip this record gracefully
         if (createError.message && createError.message.includes('duplicate key')) {
-          console.log(`⚠️  Duplicate call detected during insert: ${cdrRecord.uniqueid} (${createError.message})`);
+          logger.debug(`⚠️  Duplicate call detected during insert: ${cdrRecord.uniqueid} (${createError.message})`);
           continue;
         }
         // For other errors, re-throw

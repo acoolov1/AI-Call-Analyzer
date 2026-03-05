@@ -3,6 +3,14 @@ import { logger } from '../utils/logger.js';
 import { FreePbxSshService } from './freepbx-ssh.service.js';
 
 const DEFAULT_BASE_PATH = '/var/spool/asterisk/monitor';
+const STATUS_CACHE_TTL_MS = 10_000;
+const STATUS_CACHE = new Map();
+
+function statusCacheKey(settings) {
+  const host = settings?.ssh_host || settings?.host || '';
+  const user = settings?.ssh_username || '';
+  return `${host}|${user}`;
+}
 
 function parseDevicesOutput(output) {
   const items = [];
@@ -93,6 +101,41 @@ async function execWithTimeout(conn, command, timeoutMs = 15000) {
 }
 
 export class FreepbxExtensionsService {
+  static async fetchPjsipStatusMap(settings) {
+    const key = statusCacheKey(settings);
+    const cached = STATUS_CACHE.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.statusMap || {};
+    }
+
+    const sshConfig = FreePbxSshService.getSshConfig(settings);
+    const conn = new Client();
+    try {
+      await new Promise((resolve, reject) => {
+        conn
+          .on('ready', resolve)
+          .on('error', reject)
+          .connect({
+            ...sshConfig,
+            privateKey: sshConfig.privateKey,
+          });
+      });
+
+      const statusCmd = `asterisk -rx "pjsip show endpoints" 2>&1`;
+      const { stdout: statusOut } = await execWithTimeout(conn, statusCmd, 15000);
+      const statusMap = parsePjsipStatusOutput(statusOut);
+
+      STATUS_CACHE.set(key, { expiresAt: Date.now() + STATUS_CACHE_TTL_MS, statusMap });
+      return statusMap;
+    } finally {
+      try {
+        conn.end();
+      } catch (e) {
+        logger.warn({ error: e?.message }, 'Failed to close SSH connection cleanly');
+      }
+    }
+  }
+
   /**
    * One SSH connection: validate base path + fetch extensions with online/offline.
    * Uses the same SSH creds stored in the user's FreePBX Integration settings.
@@ -130,6 +173,11 @@ export class FreepbxExtensionsService {
 
       const devices = parseDevicesOutput(devicesOut);
       const statusMap = parsePjsipStatusOutput(statusOut);
+      // Reuse status results for short-lived cache (useful when UI asks for status right after refresh).
+      try {
+        const key = statusCacheKey(settings);
+        STATUS_CACHE.set(key, { expiresAt: Date.now() + STATUS_CACHE_TTL_MS, statusMap });
+      } catch {}
 
       const extensions = devices.map((d) => ({
         number: d.number,

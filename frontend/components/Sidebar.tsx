@@ -19,6 +19,7 @@ import {
   Search,
   CreditCard,
   Inbox,
+  Phone,
 } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import styles from './Sidebar.module.css'
@@ -57,6 +58,12 @@ export default function Sidebar() {
     if (path === '/call-history') {
       return pathname === '/call-history' || pathname?.startsWith('/call-history/')
     }
+    if (path === '/extensions') {
+      return pathname === '/extensions'
+    }
+    if (path === '/voicemail') {
+      return pathname === '/voicemail'
+    }
     if (path === '/billing') {
       return pathname === '/billing' || pathname?.startsWith('/billing/')
     }
@@ -74,6 +81,7 @@ export default function Sidebar() {
         { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { href: '/call-history', label: 'Calls', icon: History },
         ...(isSuperAdmin(currentUser) ? [{ href: '/voicemail', label: 'Voicemail', icon: Inbox }] : []),
+        ...(isSuperAdmin(currentUser) ? [{ href: '/extensions', label: 'Extensions', icon: Phone }] : []),
       ]
     : []
 
@@ -88,6 +96,7 @@ export default function Sidebar() {
     { href: '/settings/freepbx', label: 'FreePBX Integration', icon: ServerCog, visible: () => isSuperAdmin(currentUser) },
     { href: '/settings/freepbx/extensions', label: 'Extensions', icon: Search, visible: () => isSuperAdmin(currentUser) },
     { href: '/settings/openai', label: 'OpenAI Integration', icon: Brain, visible: () => isSuperAdmin(currentUser) },
+    { href: '/settings/yealink-provision', label: 'Yealink Provision', icon: Phone, visible: () => isSuperAdmin(currentUser) },
     { href: '/settings/system', label: 'System Monitor', icon: ServerCog, visible: () => isSuperAdmin(currentUser) },
     { href: '/settings/freepbx/user-manager', label: 'FreePBX Manager', icon: Users, visible: () => canUseFreepbxManager(currentUser) },
   ]

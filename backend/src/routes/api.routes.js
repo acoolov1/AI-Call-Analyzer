@@ -7,6 +7,7 @@ import { FreePbxCdrController } from '../controllers/freepbx-cdr.controller.js';
 import { FreePbxVoicemailController } from '../controllers/freepbx-voicemail.controller.js';
 import { FreepbxExtensionsController } from '../controllers/freepbx-extensions.controller.js';
 import { FreepbxRecordingOverridesController } from '../controllers/freepbx-recording-overrides.controller.js';
+import { YealinkProvisionController } from '../controllers/yealink-provision.controller.js';
 import { OpenAIController } from '../controllers/openai.controller.js';
 import { OpenAIUsageController } from '../controllers/openai-usage.controller.js';
 import { BillingController } from '../controllers/billing.controller.js';
@@ -58,10 +59,27 @@ router.get('/integrations/freepbx/recordings-stats', FreePbxController.recording
 router.post('/integrations/freepbx/sync', FreePbxController.syncNow);
 router.get('/integrations/freepbx/extensions', FreepbxExtensionsController.getDirectory);
 router.post('/integrations/freepbx/extensions/refresh', FreepbxExtensionsController.refreshDirectory);
+router.get('/integrations/freepbx/extensions/status', FreepbxExtensionsController.getExtensionStatuses);
+router.get('/integrations/freepbx/extensions/:extensionId/voicemail-pin', FreepbxExtensionsController.getVoicemailPin);
 router.post(
   '/integrations/freepbx/extensions/recording-overrides/apply',
   FreepbxRecordingOverridesController.apply
 );
+
+// FreePBX Extensions management (SSH + FreePBX tooling)
+router.get('/integrations/freepbx/extensions/overview', FreepbxExtensionsController.getExtensionsOverview);
+router.get('/integrations/freepbx/extensions/list', FreepbxExtensionsController.listExtensionsGraphql);
+router.post('/integrations/freepbx/extensions/create', FreepbxExtensionsController.createExtension);
+router.get('/integrations/freepbx/extensions/:extensionId', FreepbxExtensionsController.getExtension);
+router.patch('/integrations/freepbx/extensions/:extensionId', FreepbxExtensionsController.updateExtension);
+router.delete('/integrations/freepbx/extensions/:extensionId', FreepbxExtensionsController.deleteExtension);
+
+// Yealink provisioning (authenticated CRUD)
+router.get('/yealink/provisions', YealinkProvisionController.list);
+router.post('/yealink/provisions', YealinkProvisionController.upsert);
+router.delete('/yealink/provisions/:extensionId', YealinkProvisionController.remove);
+router.get('/yealink/provisions/:extensionId/download', YealinkProvisionController.download);
+router.get('/yealink/provision-logs', YealinkProvisionController.listLogs);
 
 // FreePBX Voicemail routes (superadmin-only for now)
 router.get('/integrations/freepbx/voicemail/mailboxes', FreePbxVoicemailController.mailboxes);

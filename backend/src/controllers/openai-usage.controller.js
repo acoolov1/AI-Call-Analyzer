@@ -136,6 +136,8 @@ export class OpenAIUsageController {
       let whisperEstimatedSpend = 0;
       let whisperOurPricePerMinute = null;
       let whisperOurEstimatedCharge = 0;
+      let whisperPricePerMinuteDisplay = null;
+      let whisperOurPricePerMinuteDisplay = null;
       try {
         const platform = await OpenAIService.getPlatformSettings();
         const rawPrice =
@@ -157,6 +159,11 @@ export class OpenAIUsageController {
           whisperOurPricePerMinute = our;
           whisperOurEstimatedCharge = (audioSeconds / 60) * our;
         }
+
+        const pd = platform?.whisper_price_per_minute_display ?? platform?.whisperPricePerMinuteDisplay ?? null;
+        whisperPricePerMinuteDisplay = typeof pd === 'string' && pd.trim() ? pd.trim() : null;
+        const od = platform?.whisper_our_price_per_minute_display ?? platform?.whisperOurPricePerMinuteDisplay ?? null;
+        whisperOurPricePerMinuteDisplay = typeof od === 'string' && od.trim() ? od.trim() : null;
       } catch {
         // non-fatal: usage still returns without spend
       }
@@ -173,6 +180,8 @@ export class OpenAIUsageController {
         whisperEstimatedSpend,
         whisperOurPricePerMinute,
         whisperOurEstimatedCharge,
+        whisperPricePerMinuteDisplay,
+        whisperOurPricePerMinuteDisplay,
         scope: isAllUsers ? 'all' : 'user',
         userId: targetUserId,
         startDate: range.start ? range.start.toISOString() : null,

@@ -7,6 +7,27 @@
 - Redis server (for background jobs)
 - PM2 installed globally: `npm install -g pm2`
 - Domain name with SSL certificate (Let's Encrypt recommended)
+- **4GB swap file** (required on low-memory VPS; see [Swap File Setup](#swap-file-setup) below)
+
+## Swap File Setup
+
+The Next.js production build (`npm run build`) can use 1–2GB+ of RAM. On VPS instances with ≤2GB of physical memory this will trigger the Linux OOM killer, which terminates processes (including SSH and Cursor connections) to free RAM. Adding a 4GB swap file gives the OS overflow space on disk and prevents disconnects.
+
+```bash
+# Create a 4GB swap file
+sudo fallocate -l 4G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+
+# Make it persistent across reboots
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+
+# Verify
+free -h   # Should show 4.0Gi under Swap total
+```
+
+> This only needs to be done once per server. If the VPS is rebuilt or reimaged, repeat these steps before running any frontend builds.
 
 ## Environment Setup
 

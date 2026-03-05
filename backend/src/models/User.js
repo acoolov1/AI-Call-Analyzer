@@ -117,6 +117,19 @@ export class User {
     return result.rows[0].billing_settings || null;
   }
 
+  static async getProvisionSettingsRaw(id) {
+    const result = await query(
+      'SELECT provision_settings FROM users WHERE id = $1',
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      throw new NotFoundError('User');
+    }
+
+    return result.rows[0].provision_settings || {};
+  }
+
   static async create(data) {
     const {
       id,
@@ -226,6 +239,7 @@ export class User {
       'freepbx_settings',
       'openai_settings',
       'billing_settings',
+      'provision_settings',
       'role',
       'can_use_app',
       'can_use_freepbx_manager',
@@ -243,6 +257,7 @@ export class User {
                    key === 'freepbxSettings' ? 'freepbx_settings' :
                    key === 'openaiSettings' ? 'openai_settings' :
                    key === 'billingSettings' ? 'billing_settings' :
+                   key === 'provisionSettings' ? 'provision_settings' :
                    key === 'canUseApp' ? 'can_use_app' :
                    key === 'canUseFreepbxManager' ? 'can_use_freepbx_manager' :
                    key;
@@ -419,6 +434,12 @@ export class User {
       voicemail_last_result: rawFreePbx.voicemail_last_result || null,
       voicemail_sync_in_progress: Boolean(rawFreePbx.voicemail_sync_in_progress),
       voicemail_sync_started_at: rawFreePbx.voicemail_sync_started_at || null,
+      // GraphQL API credentials
+      graphql_client_id: rawFreePbx.graphql_client_id || '',
+      hasGraphqlClientSecret: Boolean(rawFreePbx.graphql_client_secret),
+      graphql_tls: Boolean(rawFreePbx.graphql_tls),
+      graphql_host: rawFreePbx.graphql_host || '',
+      graphql_port: rawFreePbx.graphql_port || '',
     };
 
     const rawOpenAI = row.openai_settings || {};
@@ -455,6 +476,11 @@ export class User {
       return n;
     })();
 
+    const whisperPricePerMinuteDisplay =
+      rawOpenAI.whisper_price_per_minute_display ?? rawOpenAI.whisperPricePerMinuteDisplay ?? null;
+    const whisperOurPricePerMinuteDisplay =
+      rawOpenAI.whisper_our_price_per_minute_display ?? rawOpenAI.whisperOurPricePerMinuteDisplay ?? null;
+
     const sanitizedOpenAI = {
       enabled: Boolean(rawOpenAI.enabled),
       whisperModel: rawOpenAI.whisper_model || rawOpenAI.whisperModel || 'whisper-1',
@@ -463,6 +489,8 @@ export class User {
       analysisPrompt: rawOpenAI.analysis_prompt || rawOpenAI.analysisPrompt || '',
       whisperPricePerMinute,
       whisperOurPricePerMinute,
+      whisperPricePerMinuteDisplay: typeof whisperPricePerMinuteDisplay === 'string' ? whisperPricePerMinuteDisplay : null,
+      whisperOurPricePerMinuteDisplay: typeof whisperOurPricePerMinuteDisplay === 'string' ? whisperOurPricePerMinuteDisplay : null,
     };
 
     const rawBilling = row.billing_settings || {};
@@ -485,6 +513,20 @@ export class User {
     const sanitizedBilling = {
       basePlanMonthlyChargeUsd,
       basePlanIncludedAudioHours,
+    };
+
+    const rawProvision = row.provision_settings || {};
+    const sanitizedProvision = {
+      enabled: rawProvision.enabled !== false,
+      sipHost: rawProvision.sip_host || '',
+      defaultSipPort: Number(rawProvision.default_sip_port) || 5060,
+      defaultTransport: [0, 1, 2].includes(rawProvision.default_transport) ? rawProvision.default_transport : 0,
+      defaultLineKeys: Array.isArray(rawProvision.default_line_keys) ? rawProvision.default_line_keys : [true, false, false, false],
+      defaultWebPassword: rawProvision.default_web_password || '',
+      voicemailCode: rawProvision.voicemail_code || '*97',
+      authUsername: rawProvision.auth_username || '',
+      authPassword: rawProvision.auth_password || '',
+      firmwareUrl: rawProvision.firmware_url || '',
     };
 
     return {
@@ -526,6 +568,7 @@ export class User {
         ...defaultBillingSettings,
         ...sanitizedBilling,
       },
+      provisionSettings: sanitizedProvision,
     };
   }
 }

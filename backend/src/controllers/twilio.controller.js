@@ -13,32 +13,32 @@ export class TwilioController {
    */
     static async handleVoiceWebhook(req, res, next) {
     // Always log that we received the webhook
-    console.log('\n═══════════════════════════════════════════════════════════');
-    console.log('🔔 VOICE WEBHOOK RECEIVED');
-    console.log('═══════════════════════════════════════════════════════════');
-    console.log('Time:', new Date().toISOString());
-    console.log('═══════════════════════════════════════════════════════════\n');
+    logger.debug('\n═══════════════════════════════════════════════════════════');
+    logger.debug('🔔 VOICE WEBHOOK RECEIVED');
+    logger.debug('═══════════════════════════════════════════════════════════');
+    logger.debug('Time:', new Date().toISOString());
+    logger.debug('═══════════════════════════════════════════════════════════\n');
     
     try {
       const callerNumber = req.body.From || req.body.Caller || 'Unknown';
       let callerName = req.body.FromName || req.body.CallerName || null;
       const callSid = req.body.CallSid;
 
-      console.log(`📞 Call SID: ${callSid}`);
-      console.log(`📞 Caller: ${callerNumber}`);
+      logger.debug(`📞 Call SID: ${callSid}`);
+      logger.debug(`📞 Caller: ${callerNumber}`);
       
       // Lookup caller name if not provided
       if (!callerName && callerNumber !== 'Unknown') {
-        console.log('🔍 Looking up caller name...');
+        logger.debug('🔍 Looking up caller name...');
         try {
           callerName = await TwilioService.lookupCallerName(callerNumber);
           if (callerName) {
-            console.log(`✅ Found caller name: ${callerName}`);
+            logger.debug(`✅ Found caller name: ${callerName}`);
           } else {
-            console.log('ℹ️  No caller name found');
+            logger.debug('ℹ️  No caller name found');
           }
         } catch (error) {
-          console.log('⚠️  Caller lookup failed:', error.message);
+          logger.debug('⚠️  Caller lookup failed:', error.message);
         }
       }
       
@@ -81,17 +81,17 @@ export class TwilioController {
       const defaultUserId = process.env.DEFAULT_USER_ID || '00000000-0000-0000-0000-000000000000';
 
       // Log which user ID is being used
-      console.log(`\n👤 Using DEFAULT_USER_ID: ${defaultUserId}`);
-      console.log(`   (From env: ${process.env.DEFAULT_USER_ID || 'NOT SET - using fallback'})`);
+      logger.debug(`\n👤 Using DEFAULT_USER_ID: ${defaultUserId}`);
+      logger.debug(`   (From env: ${process.env.DEFAULT_USER_ID || 'NOT SET - using fallback'})`);
 
       // Ensure default user exists and fetch their settings
-      console.log('👤 Checking default user...');
+      logger.debug('👤 Checking default user...');
       const userCheck = await query('SELECT id, twilio_settings FROM users WHERE id = $1', [defaultUserId]);
       
       let userSettings = {};
       if (userCheck.rows.length === 0) {
         // Create default user if it doesn't exist
-        console.log('⚠️  Default user not found, creating it...');
+        logger.debug('⚠️  Default user not found, creating it...');
         logger.warn({ defaultUserId }, 'Default user not found, creating it');
         await query(
           `INSERT INTO users (id, email, subscription_tier, created_at, updated_at)
@@ -99,16 +99,16 @@ export class TwilioController {
            ON CONFLICT (id) DO NOTHING`,
           [defaultUserId, process.env.DEFAULT_USER_EMAIL || 'default@example.com']
         );
-        console.log('✅ Default user created');
+        logger.debug('✅ Default user created');
         logger.info({ defaultUserId }, 'Created default user');
       } else {
-        console.log('✅ Default user exists');
+        logger.debug('✅ Default user exists');
         userSettings = userCheck.rows[0].twilio_settings || {};
-        console.log('⚙️  User Twilio settings:', JSON.stringify(userSettings, null, 2));
+        logger.debug('⚙️  User Twilio settings:', JSON.stringify(userSettings, null, 2));
       }
 
       // Create call record
-      console.log('💾 Creating call record...');
+      logger.debug('💾 Creating call record...');
       const call = await Call.create({
         userId: defaultUserId,
         callSid,
@@ -120,23 +120,23 @@ export class TwilioController {
         sourceMetadata: req.body,
       });
 
-      console.log(`✅ Call record created: ${call.id}`);
+      logger.debug(`✅ Call record created: ${call.id}`);
       logger.info({ callId: call.id, callSid }, 'Call record created');
 
       // Generate recording complete URL
       // Use the full API path for better compatibility with signature verification
       const recordingCompleteUrl = `${protocol}://${host}/api/v1/webhooks/twilio/recording?CallSid=${encodeURIComponent(callSid)}`;
-      console.log('\n═══════════════════════════════════════════════════════════');
-      console.log('📞 RECORDING WEBHOOK CONFIGURATION:');
-      console.log('═══════════════════════════════════════════════════════════');
-      console.log('Recording Callback URL:', recordingCompleteUrl);
-      console.log('Protocol:', protocol);
-      console.log('Host:', host);
-      console.log('Call SID:', callSid);
-      console.log('═══════════════════════════════════════════════════════════\n');
+      logger.debug('\n═══════════════════════════════════════════════════════════');
+      logger.debug('📞 RECORDING WEBHOOK CONFIGURATION:');
+      logger.debug('═══════════════════════════════════════════════════════════');
+      logger.debug('Recording Callback URL:', recordingCompleteUrl);
+      logger.debug('Protocol:', protocol);
+      logger.debug('Host:', host);
+      logger.debug('Call SID:', callSid);
+      logger.debug('═══════════════════════════════════════════════════════════\n');
 
       // Generate TwiML
-      console.log('📝 Generating TwiML...');
+      logger.debug('📝 Generating TwiML...');
       let twiml;
       try {
         twiml = TwilioService.generateForwardTwiML({
@@ -146,7 +146,7 @@ export class TwilioController {
           recordingCompleteUrl,
           userSettings,
         });
-        console.log('✅ TwiML generated successfully');
+        logger.debug('✅ TwiML generated successfully');
       } catch (error) {
         console.error('❌ Error generating TwiML:', error.message);
         logger.error({ error: error.message }, 'Error generating TwiML');
@@ -164,15 +164,15 @@ export class TwilioController {
 </Response>`;
       }
 
-      console.log('📤 Sending TwiML response...');
-      console.log('\n═══════════════════════════════════════════════════════════');
-      console.log('📝 GENERATED TWIML:');
-      console.log('═══════════════════════════════════════════════════════════');
-      console.log(twiml);
-      console.log('═══════════════════════════════════════════════════════════\n');
+      logger.debug('📤 Sending TwiML response...');
+      logger.debug('\n═══════════════════════════════════════════════════════════');
+      logger.debug('📝 GENERATED TWIML:');
+      logger.debug('═══════════════════════════════════════════════════════════');
+      logger.debug(twiml);
+      logger.debug('═══════════════════════════════════════════════════════════\n');
       res.type('text/xml');
       res.status(200).send(twiml);
-      console.log('✅ TwiML sent successfully!\n');
+      logger.debug('✅ TwiML sent successfully!\n');
     } catch (error) {
       // Enhanced error logging
       logger.error({ 
@@ -224,14 +224,14 @@ export class TwilioController {
    * Handle recording complete webhook
    */
   static async handleRecordingWebhook(req, res, next) {
-    console.log('\n🎙️  RECORDING WEBHOOK RECEIVED\n');
+    logger.debug('\n🎙️  RECORDING WEBHOOK RECEIVED\n');
     try {
       const recordingUrl = req.body.RecordingUrl;
       let callSid = req.query.CallSid || req.body.CallSid;
 
-      console.log('📼 Recording URL:', recordingUrl);
-      console.log('📞 Call SID:', callSid);
-      console.log('Body:', JSON.stringify(req.body, null, 2));
+      logger.debug('📼 Recording URL:', recordingUrl);
+      logger.debug('📞 Call SID:', callSid);
+      logger.debug('Body:', JSON.stringify(req.body, null, 2));
       
       logger.info({ recordingUrl, callSid }, 'Recording complete webhook');
 
@@ -256,7 +256,7 @@ export class TwilioController {
       }
 
       // Find call by CallSid
-      console.log('🔍 Looking for call with CallSid:', callSid);
+      logger.debug('🔍 Looking for call with CallSid:', callSid);
       let call = null;
       if (callSid) {
         call = await Call.findByCallSid(callSid);
@@ -268,29 +268,29 @@ export class TwilioController {
         return res.status(404).json({ error: 'Call not found' });
       }
 
-      console.log(`✅ Found call: ${call.id}`);
+      logger.debug(`✅ Found call: ${call.id}`);
       
       // Update call with recording URL
-      console.log('💾 Updating call with recording URL...');
+      logger.debug('💾 Updating call with recording URL...');
       await Call.update(call.id, null, {
         recordingUrl,
         recordingSid: recordingUrl.match(/Recordings\/([^\/\?]+)/)?.[1],
       });
-      console.log('✅ Call updated with recording URL');
+      logger.debug('✅ Call updated with recording URL');
 
       // Queue processing job (async)
-      console.log('🚀 Starting call processing...');
+      logger.debug('🚀 Starting call processing...');
       const { processCallWithJobs } = await import('../jobs/process-call.job.js');
       processCallWithJobs(call.id, recordingUrl)
         .then(() => {
-          console.log('✅ Call processing started successfully');
+          logger.debug('✅ Call processing started successfully');
         })
         .catch(error => {
           console.error('❌ Background processing failed:', error.message);
           logger.error({ error: error.message, callId: call.id }, 'Background processing failed');
         });
 
-      console.log('✅ Recording webhook processed successfully\n');
+      logger.debug('✅ Recording webhook processed successfully\n');
       res.status(200).json({ success: true, message: 'Recording queued for processing' });
     } catch (error) {
       logger.error({ error: error.message }, 'Error handling recording webhook');

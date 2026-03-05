@@ -212,7 +212,7 @@ export default function CallHistoryPage() {
   }
 
   if (status === 'loading') {
-    return <div>Loading...</div>
+    return null
   }
 
   if (status === 'unauthenticated') {
@@ -220,7 +220,7 @@ export default function CallHistoryPage() {
   }
 
   if (!user) {
-    return <div>Loading...</div>
+    return null
   }
 
   // FreePBX-only admins should land on FreePBX Manager
@@ -229,7 +229,7 @@ export default function CallHistoryPage() {
   }
 
   if (isLoading) {
-    return <div>Loading calls...</div>
+    return null
   }
 
   const calls = cdrData?.calls || []

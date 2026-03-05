@@ -1,6 +1,7 @@
 import { User } from '../models/User.js';
 import { ForbiddenError } from '../utils/errors.js';
 import { FreePbxVoicemailService } from '../services/freepbx-voicemail.service.js';
+import { FreepbxExtensionDirectory } from '../models/FreepbxExtensionDirectory.js';
 import { logger } from '../utils/logger.js';
 import { VoicemailMessage } from '../models/VoicemailMessage.js';
 import { FreePbxSshService } from '../services/freepbx-ssh.service.js';
@@ -55,7 +56,12 @@ export class FreePbxVoicemailController {
 
       const vmContext = FreePbxVoicemailService.getVoicemailConfig(settings).context;
       const dbMailboxes = await VoicemailMessage.listMailboxesWithCounts({ userId, vmContext });
-      return res.json({ success: true, data: { mailboxes: dbMailboxes } });
+      const nameMap = await FreepbxExtensionDirectory.getMapByUserId(userId);
+      const mailboxes = dbMailboxes.map((mb) => ({
+        ...mb,
+        name: nameMap.get(mb.mailbox) ?? null,
+      }));
+      return res.json({ success: true, data: { mailboxes } });
     } catch (err) {
       next(err);
     }

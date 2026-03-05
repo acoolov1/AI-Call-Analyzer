@@ -22,12 +22,12 @@ export class CallProcessingService {
   static async processRecording(callId, options = {}) {
     const tempFilePath = path.join(process.cwd(), `temp-recording-${callId}.wav`);
 
-    console.log(`\n🎬 Starting call processing for call ID: ${callId}`);
+    logger.debug(`\n🎬 Starting call processing for call ID: ${callId}`);
     if (options.recordingUrl) {
-      console.log(`📼 Recording URL override supplied: ${options.recordingUrl}`);
+      logger.debug(`📼 Recording URL override supplied: ${options.recordingUrl}`);
     }
     if (options.recordingPath) {
-      console.log(`📁 Recording path override supplied: ${options.recordingPath}`);
+      logger.debug(`📁 Recording path override supplied: ${options.recordingPath}`);
     }
 
     try {
@@ -46,11 +46,11 @@ export class CallProcessingService {
       }
 
       // Update status to processing
-      console.log('📊 Updating status to processing...');
+      logger.debug('📊 Updating status to processing...');
       await Call.update(callId, null, { status: CALL_STATUS.PROCESSING });
 
       // Download recording
-      console.log('⬇️  Downloading recording...');
+      logger.debug('⬇️  Downloading recording...');
       logger.info({ callId, source, recordingUrl, recordingPath }, 'Downloading recording');
       let audioBuffer;
       if (source === CALL_SOURCE.FREEPBX || source === CALL_SOURCE.FREEPBX_CDR) {
@@ -71,7 +71,7 @@ export class CallProcessingService {
         }
         audioBuffer = await TwilioService.downloadRecording(recordingUrl);
       }
-      console.log(`✅ Downloaded ${audioBuffer.length} bytes`);
+      logger.debug(`✅ Downloaded ${audioBuffer.length} bytes`);
 
       // Compute and store actual WAV duration (used for OpenAI usage minutes).
       // This is essentially free: we already downloaded the full buffer for transcription.
@@ -89,7 +89,7 @@ export class CallProcessingService {
       }
 
       // Transcribe
-      console.log('🎤 Transcribing audio...');
+      logger.debug('🎤 Transcribing audio...');
       logger.info({ callId }, 'Transcribing audio');
       // Track Whisper transcription request attempts (for comparing with OpenAI dashboard model requests).
       try {
@@ -106,7 +106,7 @@ export class CallProcessingService {
       }
       const transcription = await OpenAIService.transcribeAudio(audioBuffer, tempFilePath, openaiSettings);
       const transcriptText = transcription?.text || '';
-      console.log(`✅ Transcription complete (${transcriptText.length} characters)`);
+      logger.debug(`✅ Transcription complete (${transcriptText.length} characters)`);
 
       // If WAV header parsing failed (common with non-RIFF .wav variants), fall back to ffprobe on the temp file.
       // This stays cheap because the temp file already exists for Whisper.
@@ -198,12 +198,12 @@ export class CallProcessingService {
       }
 
       // Analyze
-      console.log('🤖 Analyzing transcript...');
+      logger.debug('🤖 Analyzing transcript...');
       logger.info({ callId }, 'Analyzing transcript');
       const analysisResult = await OpenAIService.analyzeTranscript(sanitizedTranscript, openaiSettings);
       const analysisText =
         typeof analysisResult === 'string' ? analysisResult : (analysisResult?.text || '');
-      console.log('✅ Analysis complete');
+      logger.debug('✅ Analysis complete');
 
       // Parse analysis
       const parsed = OpenAIService.parseAnalysis(analysisText);
@@ -215,7 +215,7 @@ export class CallProcessingService {
       const gptTotalTokens = usage?.total_tokens ?? null;
 
       // Update call with results
-      console.log('💾 Saving transcript and analysis...');
+      logger.debug('💾 Saving transcript and analysis...');
       await Call.update(callId, null, {
         transcript: sanitizedTranscript,
         analysis: analysisText,
@@ -231,14 +231,14 @@ export class CallProcessingService {
         ...(Number.isFinite(gptOutputTokens) ? { gptOutputTokens } : {}),
         ...(Number.isFinite(gptTotalTokens) ? { gptTotalTokens } : {}),
       });
-      console.log('✅ Call updated with transcript and analysis');
+      logger.debug('✅ Call updated with transcript and analysis');
 
       // Save metadata
-      console.log('💾 Saving call metadata...');
+      logger.debug('💾 Saving call metadata...');
       await this.saveCallMetadata(callId, parsed);
-      console.log('✅ Metadata saved');
+      logger.debug('✅ Metadata saved');
 
-      console.log(`\n🎉 Call processing completed successfully for call ID: ${callId}\n`);
+      logger.debug(`\n🎉 Call processing completed successfully for call ID: ${callId}\n`);
       logger.info({ callId }, 'Call processing completed');
 
       return {
@@ -278,7 +278,7 @@ export class CallProcessingService {
       // Update status to failed
       try {
         await Call.update(callId, null, { status: CALL_STATUS.FAILED });
-        console.log('✅ Call status updated to FAILED');
+        logger.debug('✅ Call status updated to FAILED');
       } catch (updateError) {
         console.error('❌ Failed to update call status:', updateError.message);
         logger.error({ error: updateError.message, callId }, 'Failed to update call status to failed');

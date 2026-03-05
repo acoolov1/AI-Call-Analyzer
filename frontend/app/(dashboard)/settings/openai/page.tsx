@@ -158,13 +158,24 @@ export default function OpenAISettingsPage() {
 
   useEffect(() => {
     if (user?.openaiSettings) {
-      const rawPrice = (user.openaiSettings as any).whisperPricePerMinute
-      const whisperPricePerMinuteInput =
-        typeof rawPrice === 'number' && Number.isFinite(rawPrice) && rawPrice >= 0 ? String(rawPrice) : ''
+      const settings = user.openaiSettings as any
 
-      const rawOurPrice = (user.openaiSettings as any).whisperOurPricePerMinute
-      const whisperOurPricePerMinuteInput =
-        typeof rawOurPrice === 'number' && Number.isFinite(rawOurPrice) && rawOurPrice >= 0 ? String(rawOurPrice) : ''
+      const whisperPricePerMinuteInput = (() => {
+        if (typeof settings.whisperPricePerMinuteDisplay === 'string' && settings.whisperPricePerMinuteDisplay.trim()) {
+          return settings.whisperPricePerMinuteDisplay.trim()
+        }
+        const raw = settings.whisperPricePerMinute
+        return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? String(raw) : ''
+      })()
+
+      const whisperOurPricePerMinuteInput = (() => {
+        if (typeof settings.whisperOurPricePerMinuteDisplay === 'string' && settings.whisperOurPricePerMinuteDisplay.trim()) {
+          return settings.whisperOurPricePerMinuteDisplay.trim()
+        }
+        const raw = settings.whisperOurPricePerMinute
+        return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? String(raw) : ''
+      })()
+
       setForm({
         enabled: user.openaiSettings.enabled ?? false,
         whisperModel: user.openaiSettings.whisperModel || 'whisper-1',
@@ -275,14 +286,7 @@ export default function OpenAISettingsPage() {
   })
 
   if (status === 'loading' || isUserLoading) {
-    return (
-      <DashboardLayout>
-        <div className="page-header">
-          <h1 className="page-title">OpenAI Integration</h1>
-          <p className="page-subtitle">Loading...</p>
-        </div>
-      </DashboardLayout>
-    )
+    return <DashboardLayout><div /></DashboardLayout>
   }
 
   if (status === 'unauthenticated') {
@@ -432,11 +436,21 @@ export default function OpenAISettingsPage() {
           whisperPricePerMinute !== null && Number.isFinite(whisperPricePerMinute) && whisperPricePerMinute >= 0
             ? whisperPricePerMinute
             : null,
+        whisper_price_per_minute_display:
+          whisperPricePerMinute !== null && Number.isFinite(whisperPricePerMinute) && whisperPricePerMinute >= 0
+            ? whisperPricePerMinuteInput
+            : null,
         whisper_our_price_per_minute:
           whisperOurPricePerMinute !== null &&
           Number.isFinite(whisperOurPricePerMinute) &&
           whisperOurPricePerMinute >= 0
             ? whisperOurPricePerMinute
+            : null,
+        whisper_our_price_per_minute_display:
+          whisperOurPricePerMinute !== null &&
+          Number.isFinite(whisperOurPricePerMinute) &&
+          whisperOurPricePerMinute >= 0
+            ? whisperOurPricePerMinuteInput
             : null,
       }
 
@@ -677,12 +691,16 @@ export default function OpenAISettingsPage() {
                     {Number.isFinite(Number((usageQuery.data as any)?.whisperPricePerMinute)) && (
                       <div className="usage-subtext">
                         @{' '}
-                        {new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: 'USD',
-                          minimumFractionDigits: 3,
-                          maximumFractionDigits: 3,
-                        }).format(Number((usageQuery.data as any).whisperPricePerMinute))}
+                        {(() => {
+                          const display = (usageQuery.data as any)?.whisperPricePerMinuteDisplay
+                          if (typeof display === 'string' && display.trim()) return `$${display.trim()}`
+                          return new Intl.NumberFormat('en-US', {
+                            style: 'currency',
+                            currency: 'USD',
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 4,
+                          }).format(Number((usageQuery.data as any).whisperPricePerMinute))
+                        })()}
                         /min
                       </div>
                     )}
@@ -699,12 +717,16 @@ export default function OpenAISettingsPage() {
                     {Number.isFinite(Number((usageQuery.data as any)?.whisperOurPricePerMinute)) && (
                       <div className="usage-subtext">
                         @{' '}
-                        {new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: 'USD',
-                          minimumFractionDigits: 3,
-                          maximumFractionDigits: 3,
-                        }).format(Number((usageQuery.data as any).whisperOurPricePerMinute))}
+                        {(() => {
+                          const display = (usageQuery.data as any)?.whisperOurPricePerMinuteDisplay
+                          if (typeof display === 'string' && display.trim()) return `$${display.trim()}`
+                          return new Intl.NumberFormat('en-US', {
+                            style: 'currency',
+                            currency: 'USD',
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 4,
+                          }).format(Number((usageQuery.data as any).whisperOurPricePerMinute))
+                        })()}
                         /min
                       </div>
                     )}
@@ -982,11 +1004,15 @@ export default function OpenAISettingsPage() {
                 <div>
                   <div className="setting-label">Whisper price per minute (USD)</div>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.001"
+                    type="text"
+                    inputMode="decimal"
                     value={String((form as any).whisperPricePerMinuteInput || '')}
-                    onChange={(e) => setForm((prev) => ({ ...prev, whisperPricePerMinuteInput: e.target.value }))}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      if (v === '' || /^\d*\.?\d*$/.test(v)) {
+                        setForm((prev) => ({ ...prev, whisperPricePerMinuteInput: v }))
+                      }
+                    }}
                     placeholder="0.006"
                     className="text-input"
                   />
@@ -996,11 +1022,15 @@ export default function OpenAISettingsPage() {
                 <div>
                   <div className="setting-label">Whisper per minute our price (USD)</div>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.001"
+                    type="text"
+                    inputMode="decimal"
                     value={String((form as any).whisperOurPricePerMinuteInput || '')}
-                    onChange={(e) => setForm((prev) => ({ ...prev, whisperOurPricePerMinuteInput: e.target.value }))}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      if (v === '' || /^\d*\.?\d*$/.test(v)) {
+                        setForm((prev) => ({ ...prev, whisperOurPricePerMinuteInput: v }))
+                      }
+                    }}
                     placeholder="0.015"
                     className="text-input"
                   />

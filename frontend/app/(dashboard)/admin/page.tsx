@@ -35,7 +35,7 @@ export default function AdminPanelPage() {
   })
 
   if (status === 'loading') {
-    return <div>Loading...</div>
+    return null
   }
 
   if (status === 'unauthenticated') {
@@ -48,13 +48,7 @@ export default function AdminPanelPage() {
   }
 
   if (isLoading) {
-    return (
-      <DashboardLayout>
-        <div style={{ padding: '24px' }}>
-          <h1>Loading users...</h1>
-        </div>
-      </DashboardLayout>
-    )
+    return <DashboardLayout><div /></DashboardLayout>
   }
 
   const normalizedQuery = searchQuery.trim().toLowerCase()

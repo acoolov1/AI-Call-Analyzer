@@ -157,6 +157,65 @@ export class AdminSystemController {
         services.database.message = `Database error: ${error.message}`;
       }
       
+      // Gather log file sizes
+      let logs = { totalBytes: 0, files: [], rotation: null };
+      try {
+        const logFiles = [
+          { label: 'Backend stdout', path: '/home/deployer/AI-Call-Analyzer/backend/pm2-out.log' },
+          { label: 'Backend stderr', path: '/home/deployer/AI-Call-Analyzer/backend/pm2-error.log' },
+          { label: 'Frontend stdout', path: '/home/deployer/AI-Call-Analyzer/frontend/pm2-out.log' },
+          { label: 'Frontend stderr', path: '/home/deployer/AI-Call-Analyzer/frontend/pm2-error.log' },
+        ];
+        const fs = await import('fs');
+        for (const f of logFiles) {
+          try {
+            const stat = fs.statSync(f.path);
+            const bytes = stat.size;
+            logs.totalBytes += bytes;
+            logs.files.push({ label: f.label, path: f.path, bytes });
+          } catch {
+            logs.files.push({ label: f.label, path: f.path, bytes: 0 });
+          }
+        }
+
+        // Count rotated log files
+        const { stdout: rotatedOut } = await execAsync(
+          'ls -1 /home/deployer/AI-Call-Analyzer/backend/pm2-out__* /home/deployer/AI-Call-Analyzer/backend/pm2-error__* /home/deployer/AI-Call-Analyzer/frontend/pm2-out__* /home/deployer/AI-Call-Analyzer/frontend/pm2-error__* 2>/dev/null | wc -l'
+        );
+        const rotatedCount = parseInt(rotatedOut.trim()) || 0;
+
+        // Get pm2-logrotate config
+        try {
+          const { stdout: confOut } = await execAsync('pm2 conf pm2-logrotate 2>/dev/null');
+          const getVal = (key) => {
+            const match = confOut.match(new RegExp(`pm2-logrotate:${key}\\s+(.+)`));
+            return match ? match[1].trim() : null;
+          };
+          logs.rotation = {
+            maxSize: getVal('max_size') || 'N/A',
+            retain: parseInt(getVal('retain')) || null,
+            compress: getVal('compress') === 'true',
+            rotatedFiles: rotatedCount,
+          };
+        } catch {
+          logs.rotation = null;
+        }
+      } catch {
+        // non-fatal
+      }
+
+      // Gather swap info
+      let swap = { total: 0, used: 0, free: 0 };
+      try {
+        const { stdout: swapOut } = await execAsync("free -b | grep Swap");
+        const parts = swapOut.trim().split(/\s+/);
+        if (parts.length >= 4) {
+          swap = { total: parseInt(parts[1]) || 0, used: parseInt(parts[2]) || 0, free: parseInt(parts[3]) || 0 };
+        }
+      } catch {
+        // non-fatal
+      }
+
       // Determine overall system health
       const getResourceStatus = (percent, highThreshold = 80, criticalThreshold = 95) => {
         if (percent >= criticalThreshold) return 'critical';
@@ -196,6 +255,8 @@ export class AdminSystemController {
           ...diskInfo,
           status: getResourceStatus(diskInfo.percentUsed, 80, 90)
         },
+        swap,
+        logs,
         processes,
         services,
         network: {

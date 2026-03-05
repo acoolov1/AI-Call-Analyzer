@@ -29,6 +29,21 @@ export interface SystemMetrics {
     percentUsed: number;
     status: 'healthy' | 'warning' | 'critical';
   };
+  swap: {
+    total: number;
+    used: number;
+    free: number;
+  };
+  logs: {
+    totalBytes: number;
+    files: Array<{ label: string; path: string; bytes: number }>;
+    rotation: {
+      maxSize: string;
+      retain: number | null;
+      compress: boolean;
+      rotatedFiles: number;
+    } | null;
+  };
   processes: Array<{
     user: string;
     pid: string;

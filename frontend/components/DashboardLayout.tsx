@@ -20,7 +20,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           margin-left: 280px;
           flex: 1;
           padding: 0;
-          max-width: 1400px;
           width: calc(100% - 280px);
         }
         

@@ -57,6 +57,24 @@ export interface FreePbxSettings {
   voicemail_last_sync_at?: string | null;
   voicemail_next_sync_at?: string | null;
   voicemail_last_result?: any;
+  graphql_client_id?: string;
+  hasGraphqlClientSecret?: boolean;
+  graphql_tls?: boolean;
+  graphql_host?: string;
+  graphql_port?: string;
+}
+
+export interface ProvisionSettings {
+  enabled: boolean;
+  sipHost: string;
+  defaultSipPort: number;
+  defaultTransport: number;
+  defaultLineKeys: boolean[];
+  defaultWebPassword: string;
+  voicemailCode: string;
+  authUsername: string;
+  authPassword: string;
+  firmwareUrl: string;
 }
 
 export interface OpenAISettings {

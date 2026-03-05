@@ -33,14 +33,7 @@ export default function PreferencesPage() {
   }, [user])
 
   if (status === 'loading' || isLoading) {
-    return (
-      <DashboardLayout>
-        <div className="page-header">
-          <h1 className="page-title">Preferences</h1>
-          <p className="page-subtitle">Loading...</p>
-        </div>
-      </DashboardLayout>
-    )
+    return <DashboardLayout><div /></DashboardLayout>
   }
 
   if (status === 'unauthenticated') {

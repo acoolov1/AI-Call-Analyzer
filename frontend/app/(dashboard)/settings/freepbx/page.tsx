@@ -53,6 +53,13 @@ export default function FreePbxSettingsPage() {
     sshPrivateKeyChanged: false,
     ssh_passphrase: '',
     sshPassphraseChanged: false,
+    graphql_client_id: '',
+    graphql_client_secret: '',
+    graphqlClientSecretChanged: false,
+    hasGraphqlClientSecret: false,
+    graphql_tls: false,
+    graphql_host: '',
+    graphql_port: '',
   })
   const [isSaving, setIsSaving] = useState(false)
   const [message, setMessage] = useState<string>('')
@@ -94,6 +101,13 @@ export default function FreePbxSettingsPage() {
         sshPrivateKeyChanged: false,
         ssh_passphrase: '',
         sshPassphraseChanged: false,
+        graphql_client_id: user.freepbxSettings.graphql_client_id || '',
+        graphql_client_secret: '',
+        graphqlClientSecretChanged: false,
+        hasGraphqlClientSecret: user.freepbxSettings.hasGraphqlClientSecret ?? false,
+        graphql_tls: user.freepbxSettings.graphql_tls ?? false,
+        graphql_host: user.freepbxSettings.graphql_host || '',
+        graphql_port: user.freepbxSettings.graphql_port || '',
       })
     }
   }, [user?.freepbxSettings])
@@ -254,14 +268,7 @@ export default function FreePbxSettingsPage() {
   }, [selectedUserId, user?.id, user?.freepbxSettings?.ssh_host, user?.freepbxSettings?.ssh_username, user?.freepbxSettings?.ssh_base_path, user?.freepbxSettings?.hasSshPassword, user?.freepbxSettings?.hasSshPrivateKey])
 
   if (status === 'loading' || isUserLoading) {
-    return (
-      <DashboardLayout>
-        <div className="page-header">
-          <h1 className="page-title">FreePBX Integration</h1>
-          <p className="page-subtitle">Loading...</p>
-        </div>
-      </DashboardLayout>
-    )
+    return <DashboardLayout><div /></DashboardLayout>
   }
 
   if (status === 'unauthenticated') {
@@ -384,6 +391,14 @@ export default function FreePbxSettingsPage() {
         payload.freepbxSettings.ssh_passphrase = form.ssh_passphrase
       }
 
+      payload.freepbxSettings.graphql_client_id = form.graphql_client_id
+      payload.freepbxSettings.graphql_tls = form.graphql_tls
+      payload.freepbxSettings.graphql_host = form.graphql_host
+      payload.freepbxSettings.graphql_port = form.graphql_port
+      if (form.graphqlClientSecretChanged) {
+        payload.freepbxSettings.graphql_client_secret = form.graphql_client_secret
+      }
+
       const url = buildApiUrl('/api/v1/user/preferences', selectedUserId)
       const response = await apiClient.patch(url, payload)
 
@@ -405,6 +420,9 @@ export default function FreePbxSettingsPage() {
           hasSshPrivateKey: Boolean(form.ssh_private_key || response.data.data?.freepbxSettings?.hasSshPrivateKey),
           ssh_passphrase: '',
           sshPassphraseChanged: false,
+          graphql_client_secret: '',
+          graphqlClientSecretChanged: false,
+          hasGraphqlClientSecret: Boolean(form.graphql_client_secret || response.data.data?.freepbxSettings?.hasGraphqlClientSecret),
         }))
       }
     } catch (error: any) {
@@ -824,6 +842,86 @@ export default function FreePbxSettingsPage() {
               </div>
               <div className="setting-hint" style={{ marginTop: '10px' }}>
                 Tip for testing: set the run time a few minutes from now, save settings, and watch the recordings folder size drop after the scheduled run.
+              </div>
+            </div>
+          </div>
+
+          <div className="settings-card">
+            <div className="setting-item">
+              <div className="setting-label">GraphQL API (Extensions Management)</div>
+              <div className="setting-hint" style={{ marginBottom: '12px' }}>
+                Required for the Extensions page to create, update, and delete extensions on FreePBX.
+                Set up a Machine-to-Machine API application in FreePBX under Connectivity → API with scope <code>gql:core gql:framework</code>.
+              </div>
+              <div className="form-grid-2col" style={{ marginBottom: '12px' }}>
+                <div>
+                  <div className="setting-label">Host</div>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder={form.ssh_host || 'FreePBX host (defaults to SSH host)'}
+                    value={form.graphql_host}
+                    onChange={(e) => setForm((prev) => ({ ...prev, graphql_host: e.target.value }))}
+                  />
+                  <div className="setting-hint" style={{ marginTop: '4px' }}>Leave blank to use SSH host.</div>
+                </div>
+                <div>
+                  <div className="setting-label">Port</div>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder="80"
+                    value={form.graphql_port}
+                    onChange={(e) => setForm((prev) => ({ ...prev, graphql_port: e.target.value.replace(/[^0-9]/g, '') }))}
+                  />
+                  <div className="setting-hint" style={{ marginTop: '4px' }}>FreePBX admin HTTP port (leave blank for default 80).</div>
+                </div>
+              </div>
+              <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label style={{ fontSize: '13px', fontWeight: 500, color: '#37352f', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={form.graphql_tls}
+                    onChange={(e) => setForm((prev) => ({ ...prev, graphql_tls: e.target.checked }))}
+                  />
+                  Use HTTPS
+                </label>
+                <span style={{ fontSize: '12px', color: '#787774' }}>
+                  Enable only if your FreePBX admin uses HTTPS.
+                </span>
+              </div>
+              <div className="form-grid-2col">
+                <div>
+                  <div className="setting-label">Client ID</div>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder="GraphQL API Client ID"
+                    value={form.graphql_client_id}
+                    onChange={(e) => setForm((prev) => ({ ...prev, graphql_client_id: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <div className="setting-label">Client Secret</div>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={form.graphqlClientSecretChanged ? 'text' : 'password'}
+                      className="text-input"
+                      placeholder={form.hasGraphqlClientSecret ? '••••••••••••••••' : 'GraphQL API Client Secret'}
+                      value={form.graphql_client_secret}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          graphql_client_secret: e.target.value,
+                          graphqlClientSecretChanged: true,
+                        }))
+                      }
+                    />
+                  </div>
+                  {form.hasGraphqlClientSecret && !form.graphqlClientSecretChanged && (
+                    <div className="setting-hint" style={{ marginTop: '4px' }}>Secret is saved. Enter a new value to change it.</div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

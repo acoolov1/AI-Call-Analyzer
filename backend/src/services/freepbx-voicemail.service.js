@@ -318,13 +318,18 @@ export class FreePbxVoicemailService {
     const quotedSource = shellEscapeSingleQuotes(sourceDir);
     const quotedTarget = shellEscapeSingleQuotes(targetDir);
     const quotedMid = shellEscapeSingleQuotes(mid);
+
     // Use next free slot in Old so we never overwrite existing old messages (e.g. Old/msg0001, msg0002)
     const cmd =
-      `bash -lc 'mkdir -p ${quotedTarget}; ` +
-      `max=$(ls -1 ${quotedTarget}/msg*.txt 2>/dev/null | sed -n "s/.*\\\\/msg\\\\([0-9]*\\\\)\\\\.txt$/\\\\1/p" | sort -n | tail -1); ` +
-      `[ -z "\$max" ] && max=-1; slot=$(printf "msg%04d" $((max+1))); ` +
-      `for ext in txt wav WAV gsm GSM mp3 MP3; do f=${quotedSource}/${quotedMid}.\$ext; [ -f "\$f" ] && mv -- "\$f" ${quotedTarget}/\$slot.\$ext; done; ` +
-      `echo NEWMSGID:\$slot'`;
+      `bash -lc '` +
+      // Ensure Old exists AND is owned by asterisk (we SSH as root, so mkdir -p alone would create root-owned folders)
+      `install -d -o asterisk -g asterisk -m 755 ${quotedTarget} 2>/dev/null || mkdir -p ${quotedTarget}; ` +
+      `chown asterisk:asterisk ${quotedTarget} 2>/dev/null || true; chmod 755 ${quotedTarget} 2>/dev/null || true; ` +
+      `max=$(ls -1 ${quotedTarget}/msg*.txt 2>/dev/null | sed -n \"s/.*\\\\/msg\\\\([0-9]*\\\\)\\\\.txt$/\\\\1/p\" | sort -n | tail -1); ` +
+      `[ -z \"$max\" ] && max=-1; slot=$(printf \"msg%04d\" $((max+1))); ` +
+      `for ext in txt wav WAV gsm GSM mp3 MP3; do f=${quotedSource}/${quotedMid}.$ext; [ -f \"$f\" ] && mv -- \"$f\" ${quotedTarget}/$slot.$ext; done; ` +
+      `echo NEWMSGID:$slot` +
+      `'`;
 
     return await this.withSshConn(freepbxSettings, async (conn) => {
       const { stdout } = await this.execWithTimeout(conn, cmd, 60000);

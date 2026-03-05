@@ -111,14 +111,15 @@ export default function BillingPage() {
     const raw = Number(monthlyHistoryQuery.data?.whisperOurPricePerMinute)
     if (!Number.isFinite(raw) || raw <= 0) return 'Charged month-end'
 
-    const rateLabel = new Intl.NumberFormat('en-US', {
+    const display = monthlyHistoryQuery.data?.whisperOurPricePerMinuteDisplay
+    const rateLabel = display ? `$${display}` : new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4,
     }).format(raw)
     return `Charged month-end at ${rateLabel}/min`
-  }, [monthlyHistoryQuery.data?.whisperOurPricePerMinute])
+  }, [monthlyHistoryQuery.data?.whisperOurPricePerMinute, monthlyHistoryQuery.data?.whisperOurPricePerMinuteDisplay])
 
   const totals = useMemo(() => {
     const pts = dailyQuery.data?.points || []
@@ -141,14 +142,7 @@ export default function BillingPage() {
   }, [dateRange.start, dateRange.end])
 
   if (status === 'loading' || isUserLoading) {
-    return (
-      <DashboardLayout>
-        <div className="page-header">
-          <h1 className="page-title">Billing</h1>
-          <p className="page-subtitle">Loading…</p>
-        </div>
-      </DashboardLayout>
-    )
+    return <DashboardLayout><div /></DashboardLayout>
   }
 
   if (status === 'unauthenticated') {

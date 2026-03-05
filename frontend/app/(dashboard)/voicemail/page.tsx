@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 type MailboxItem = {
   mailbox: string
+  name?: string | null
   total?: number
   inboxCount?: number
   oldCount?: number
@@ -231,61 +232,101 @@ export default function VoicemailPage() {
   }, [user?.freepbxSettings])
 
   const isAllowed = useMemo(() => isSuperAdmin(currentUser), [currentUser])
+  const selectedMailboxRef = useRef(selectedMailbox)
+  selectedMailboxRef.current = selectedMailbox
+
+  const fetchMailboxes = useCallback(async () => {
+    const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', selectedUserId)
+    const { data } = await apiClient.get(url)
+    setMailboxes((data?.data?.mailboxes || []) as MailboxItem[])
+  }, [selectedUserId])
+
+  const fetchMessages = useCallback(async (mailbox: string) => {
+    const url = buildApiUrl(
+      `/api/v1/integrations/freepbx/voicemail/messages-db?mailbox=${encodeURIComponent(mailbox)}&limit=200&offset=0`,
+      selectedUserId
+    )
+    const { data } = await apiClient.get(url)
+    const raw = (data?.data?.messages || []) as VmMessage[]
+    const sorted = [...raw].sort((a, b) => {
+      const aNew = a.folder === 'INBOX' ? 1 : 0
+      const bNew = b.folder === 'INBOX' ? 1 : 0
+      if (bNew !== aNew) return bNew - aNew
+      const at = a.receivedAt ? new Date(a.receivedAt).getTime() : 0
+      const bt = b.receivedAt ? new Date(b.receivedAt).getTime() : 0
+      return bt - at
+    })
+    setMessages(sorted)
+    setSelectedMessageId((prev) => {
+      const ids = new Set(sorted.map((m) => m.id))
+      if (prev && ids.has(prev)) return prev
+      return sorted[0]?.id ?? null
+    })
+  }, [selectedUserId])
 
   useEffect(() => {
     if (!isAllowed) return
-    // On page load, fetch from DB only (fast). Background jobs/manual sync will update DB.
     let cancelled = false
-    async function load() {
+    let pollTimer: ReturnType<typeof setTimeout> | null = null
+    const POLL_MS = 1000
+
+    async function init() {
       setIsSyncing(true)
       setError('')
+
+      // 1. Load current DB data immediately so page isn't blank
       try {
-        const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', selectedUserId)
-        const { data } = await apiClient.get(url)
-        if (cancelled) return
-        setMailboxes((data?.data?.mailboxes || []) as MailboxItem[])
+        await fetchMailboxes()
       } catch (e: any) {
         if (cancelled) return
-        const msg = e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to sync voicemail'
-        setError(String(msg))
-      } finally {
-        if (!cancelled) setIsSyncing(false)
+        setError(e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to load voicemail')
       }
+
+      // 2. Fire background sync (ignore errors — backend guards against duplicates)
+      const syncUrl = buildApiUrl('/api/v1/integrations/freepbx/voicemail/sync', selectedUserId)
+      apiClient.post(syncUrl).catch(() => {})
+
+      // 3. Poll until sync finishes, then refresh data
+      function poll() {
+        if (cancelled) return
+        pollTimer = setTimeout(async () => {
+          if (cancelled) return
+          try {
+            const userUrl = selectedUserId
+              ? `/api/v1/user?userId=${selectedUserId}`
+              : '/api/v1/user'
+            const { data } = await apiClient.get(userUrl)
+            const inProgress = data?.data?.freepbxSettings?.voicemail_sync_in_progress
+            if (cancelled) return
+            if (!inProgress) {
+              setIsSyncing(false)
+              await fetchMailboxes()
+              const mb = selectedMailboxRef.current
+              if (mb) await fetchMessages(mb)
+              return
+            }
+          } catch {}
+          if (!cancelled) poll()
+        }, POLL_MS)
+      }
+      poll()
     }
-    load()
+
+    init()
     return () => {
       cancelled = true
+      if (pollTimer) clearTimeout(pollTimer)
     }
-  }, [isAllowed, selectedUserId])
+  }, [isAllowed, selectedUserId, fetchMailboxes, fetchMessages])
 
   useEffect(() => {
     if (!selectedMailbox) return
     let cancelled = false
-    async function loadMessages() {
+    async function load() {
       setIsLoadingMessages(true)
       setError('')
       try {
-        const url = buildApiUrl(
-          `/api/v1/integrations/freepbx/voicemail/messages-db?mailbox=${encodeURIComponent(selectedMailbox)}&limit=200&offset=0`,
-          selectedUserId
-        )
-        const { data } = await apiClient.get(url)
-        const raw = (data?.data?.messages || []) as VmMessage[]
-        const sorted = [...raw].sort((a, b) => {
-          const aNew = a.folder === 'INBOX' ? 1 : 0
-          const bNew = b.folder === 'INBOX' ? 1 : 0
-          if (bNew !== aNew) return bNew - aNew
-          const at = a.receivedAt ? new Date(a.receivedAt).getTime() : 0
-          const bt = b.receivedAt ? new Date(b.receivedAt).getTime() : 0
-          return bt - at
-        })
-        if (cancelled) return
-        setMessages(sorted)
-        setSelectedMessageId((prev) => {
-          const ids = new Set(sorted.map((m) => m.id))
-          if (prev && ids.has(prev)) return prev
-          return sorted[0]?.id ?? null
-        })
+        await fetchMessages(selectedMailbox)
       } catch (e: any) {
         if (cancelled) return
         const msg = e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to load voicemail messages'
@@ -294,11 +335,11 @@ export default function VoicemailPage() {
         if (!cancelled) setIsLoadingMessages(false)
       }
     }
-    loadMessages()
+    load()
     return () => {
       cancelled = true
     }
-  }, [selectedMailbox, selectedUserId])
+  }, [selectedMailbox, fetchMessages])
 
   const selectedMsg = useMemo(() => {
     if (selectedMessageId) {
@@ -319,14 +360,7 @@ export default function VoicemailPage() {
   }, [selectedMsg?.id, selectedMsg?.durationSeconds])
 
   if (status === 'loading' || isUserLoading) {
-    return (
-      <DashboardLayout>
-        <div className="page-header">
-          <h1 className="page-title">Voicemail</h1>
-          <p className="page-subtitle">Loading...</p>
-        </div>
-      </DashboardLayout>
-    )
+    return <DashboardLayout><div /></DashboardLayout>
   }
 
   if (status === 'unauthenticated') {
@@ -335,24 +369,6 @@ export default function VoicemailPage() {
 
   if (!isAllowed) {
     redirect('/dashboard')
-  }
-
-  const handleSyncNow = async () => {
-    setIsSyncing(true)
-    setError('')
-    try {
-      const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/sync', selectedUserId)
-      await apiClient.post(url)
-      // Refresh DB mailboxes after sync completes (sync may become async later; this is still safe).
-      const dbUrl = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', selectedUserId)
-      const { data } = await apiClient.get(dbUrl)
-      setMailboxes((data?.data?.mailboxes || []) as MailboxItem[])
-    } catch (e: any) {
-      const msg = e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to sync voicemail'
-      setError(String(msg))
-    } finally {
-      setIsSyncing(false)
-    }
   }
 
   const handleSaveSettings = async () => {
@@ -438,12 +454,9 @@ export default function VoicemailPage() {
         <div className="page-header">
           <div>
             <h1 className="page-title">Voicemail</h1>
-            <p className="page-subtitle">FreePBX voicemail messages (per selected user)</p>
-          </div>
-          <div className="header-actions">
-            <button type="button" className="ghost-btn" onClick={handleSyncNow} disabled={isSyncing}>
-              {isSyncing ? 'Syncing…' : 'Sync now'}
-            </button>
+            <p className="page-subtitle">
+              {isSyncing ? 'Syncing voicemails...' : `${mailboxes.length} mailbox${mailboxes.length !== 1 ? 'es' : ''}`}
+            </p>
           </div>
         </div>
 
@@ -465,7 +478,7 @@ export default function VoicemailPage() {
                       onClick={() => setSelectedMailbox(m.mailbox)}
                     >
                       <div className="mailbox-pill-title">
-                        {[m.mailbox, ((user as any)?.fullName || (user as any)?.email || '').trim()].filter(Boolean).join(' ')}
+                        {[m.mailbox, m.name].filter(Boolean).join(' ')}
                       </div>
                       <div className="mailbox-pill-sub">
                         {(m.inboxCount ?? 0) > 0 ? (
@@ -522,17 +535,19 @@ export default function VoicemailPage() {
                     </div>
 
                     <div className="message-detail">
-                      <div className="detail-title">
-                        {selectedMsg ? formatListCaller(selectedMsg) : '—'}
-                      </div>
-                      <div className="detail-meta">
-                        {selectedMsg
-                          ? `${fmtLocal(selectedMsg.receivedAt, tz)}${selectedMsg.durationSeconds != null ? ` • ${selectedMsg.durationSeconds}s` : ''} • ${selectedMsg.folder}/${selectedMsg.msgId}`
-                          : '—'}
-                      </div>
-                      <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end' }}>
+                      <div className="detail-header">
+                        <div>
+                          <div className="detail-title">
+                            {selectedMsg ? formatListCaller(selectedMsg) : '—'}
+                          </div>
+                          <div className="detail-meta">
+                            {selectedMsg
+                              ? `${fmtLocal(selectedMsg.receivedAt, tz)}${selectedMsg.durationSeconds != null ? ` • ${selectedMsg.durationSeconds}s` : ''} • ${selectedMsg.folder}/${selectedMsg.msgId}`
+                              : '—'}
+                          </div>
+                        </div>
                         <button type="button" className="ghost-btn" onClick={handleDeleteSelected} disabled={isDeleting}>
-                          {isDeleting ? 'Deleting…' : 'Delete voicemail'}
+                          {isDeleting ? 'Deleting…' : 'Delete'}
                         </button>
                       </div>
 
@@ -904,7 +919,7 @@ export default function VoicemailPage() {
           box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
         }
         .mailbox-pill-title {
-          font-weight: 700;
+          font-weight: 600;
           font-size: 14px;
           color: #37352f;
         }
@@ -974,8 +989,14 @@ export default function VoicemailPage() {
           background: #fff;
           padding: 12px 14px;
         }
+        .detail-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 12px;
+        }
         .detail-title {
-          font-weight: 800;
+          font-weight: 600;
           font-size: 14px;
           color: #37352f;
         }

@@ -56,6 +56,10 @@ npm start
 
 ---
 
+## Swap File (Required for VPS builds)
+
+The Next.js production build uses 1–2GB+ of RAM. On VPS instances with ≤2GB memory, this triggers the OOM killer and disconnects SSH/Cursor. A 4GB swap file prevents this. See `backend/DEPLOYMENT.md` → **Swap File Setup** for the one-time setup commands.
+
 ## VPS Deployment (PM2 + Nginx) (Production for `app.komilio.com`)
 
 If you are deploying the frontend on the VPS (not Vercel), the **#1 rule** is:

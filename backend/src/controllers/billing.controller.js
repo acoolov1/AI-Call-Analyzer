@@ -45,6 +45,17 @@ async function getWhisperOurPricePerMinute() {
   }
 }
 
+async function getWhisperOurPricePerMinuteDisplay() {
+  try {
+    const platform = await OpenAIService.getPlatformSettings();
+    const display =
+      platform?.whisper_our_price_per_minute_display ?? platform?.whisperOurPricePerMinuteDisplay ?? null;
+    return typeof display === 'string' && display.trim().length > 0 ? display.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function getUserBillingPlanSnapshot(userId) {
   const { User } = await import('../models/User.js');
   const raw = await User.getBillingSettingsRaw(userId);
@@ -321,6 +332,7 @@ export class BillingController {
       const currentMonthStart = toUtcMonthStart(now);
 
       const whisperOurPricePerMinute = await getWhisperOurPricePerMinute();
+      const whisperOurPricePerMinuteDisplay = await getWhisperOurPricePerMinuteDisplay();
 
       // Do not return months before the user existed.
       const createdResult = await query(`SELECT created_at FROM users WHERE id = $1`, [targetUserId]);
@@ -356,6 +368,7 @@ export class BillingController {
 
       return res.json({
         whisperOurPricePerMinute,
+        whisperOurPricePerMinuteDisplay,
         months: out.map((r) => ({
           month: normalizeMonth(r.month),
           basePlanMonthlyChargeUsd: Number(r.base_plan_monthly_charge_usd ?? 0) || 0,

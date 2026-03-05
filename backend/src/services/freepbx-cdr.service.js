@@ -135,20 +135,20 @@ export class FreePbxCdrService {
         
         sql += ' AND calldate > ?';
         params.push(mysqlDatetime);
-        console.log(`🔍 CDR Query filtering by: calldate > "${mysqlDatetime}" (converted from UTC: ${since}, user timezone: ${tz})`);
+        logger.debug(`🔍 CDR Query filtering by: calldate > "${mysqlDatetime}" (converted from UTC: ${since}, user timezone: ${tz})`);
       } else {
-        console.log(`🔍 CDR Query fetching ALL calls (no since filter)`);
+        logger.debug(`🔍 CDR Query fetching ALL calls (no since filter)`);
       }
 
       sql += ' ORDER BY calldate DESC LIMIT ?';
       params.push(limit);
       
-      console.log(`📊 Full SQL query:`, sql.replace(/\s+/g, ' '));
+      logger.debug(`📊 Full SQL query:`, sql.replace(/\s+/g, ' '));
 
       const [rows] = await connection.execute(sql, params);
       
       if (rows.length > 0) {
-        console.log(`📅 Sample CDR calldate from MySQL: "${rows[0].calldate}"`);
+        logger.debug(`📅 Sample CDR calldate from MySQL: "${rows[0].calldate}"`);
       }
 
       // FreePBX can emit multiple "Dial" legs for the same uniqueid (ring groups, multiple attempts).

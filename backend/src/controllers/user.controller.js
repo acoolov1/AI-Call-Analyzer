@@ -147,7 +147,7 @@ export class UserController {
   static async updatePreferences(req, res, next) {
     try {
       const userId = UserController.getTargetUserId(req);
-      const { timezone, twilioSettings, freepbxSettings, openaiSettings, billingSettings } = req.body;
+      const { timezone, twilioSettings, freepbxSettings, openaiSettings, billingSettings, provisionSettings } = req.body;
 
       console.log(`\n⚙️ Updating preferences for user: ${userId}`);
 
@@ -433,6 +433,11 @@ export class UserController {
           resolvedSshPassphrase = freepbxSettings.ssh_passphrase.length > 0 ? freepbxSettings.ssh_passphrase : null;
         }
 
+        let resolvedGraphqlClientSecret = baseFreePbx.graphql_client_secret;
+        if (typeof freepbxSettings.graphql_client_secret === 'string') {
+          resolvedGraphqlClientSecret = freepbxSettings.graphql_client_secret.length > 0 ? freepbxSettings.graphql_client_secret : null;
+        }
+
         if (mergedSettings.enabled) {
           // When enabled, require either MySQL OR SSH to be configured
           const hasMysqlConfig = mergedSettings.mysql_host && mergedSettings.mysql_username && resolvedMysqlPassword;
@@ -551,19 +556,16 @@ export class UserController {
           voicemail_last_sync_at: rawFreePbxSettings?.voicemail_last_sync_at ?? null,
           voicemail_next_sync_at: rawFreePbxSettings?.voicemail_next_sync_at ?? null,
           voicemail_last_result: rawFreePbxSettings?.voicemail_last_result ?? null,
+          // GraphQL API credentials
+          graphql_client_id: mergedSettings.graphql_client_id || rawFreePbxSettings?.graphql_client_id || null,
+          graphql_client_secret: resolvedGraphqlClientSecret || null,
+          graphql_tls: typeof mergedSettings.graphql_tls === 'boolean' ? mergedSettings.graphql_tls : Boolean(rawFreePbxSettings?.graphql_tls),
+          graphql_host: mergedSettings.graphql_host || rawFreePbxSettings?.graphql_host || null,
+          graphql_port: mergedSettings.graphql_port || rawFreePbxSettings?.graphql_port || null,
         };
       }
 
       if (openaiSettings !== undefined) {
-        console.log('🔍 DEBUG: Incoming openaiSettings:', JSON.stringify({
-          ...openaiSettings,
-          api_key: openaiSettings.api_key ? `${openaiSettings.api_key.substring(0, 10)}... (length: ${openaiSettings.api_key.length})` : openaiSettings.api_key
-        }));
-        console.log('🔍 DEBUG: Raw OpenAI from DB:', JSON.stringify({
-          ...rawOpenAISettings,
-          api_key: rawOpenAISettings?.api_key ? `${rawOpenAISettings.api_key.substring(0, 10)}... (length: ${rawOpenAISettings.api_key.length})` : rawOpenAISettings?.api_key
-        }));
-
         const baseOpenAI = {
           enabled: false,
           whisper_model: 'whisper-1',
@@ -576,25 +578,15 @@ export class UserController {
           ...openaiSettings,
         };
 
-        console.log('🔍 DEBUG: Merged settings api_key type:', typeof mergedOpenAISettings.api_key);
-        console.log('🔍 DEBUG: Incoming api_key type:', typeof openaiSettings.api_key);
-        console.log('🔍 DEBUG: Incoming api_key value:', openaiSettings.api_key);
-
         // Handle API key: empty string means keep existing, undefined/null means remove
         let resolvedApiKey = mergedOpenAISettings.api_key;
         if (openaiSettings.api_key === '') {
           // Empty string means keep existing password
-          console.log('🔍 DEBUG: Empty string detected, keeping existing API key');
           resolvedApiKey = rawOpenAISettings?.api_key;
         } else if (openaiSettings.api_key === null || openaiSettings.api_key === undefined) {
           // Null/undefined means clear the password
-          console.log('🔍 DEBUG: Null/undefined detected, clearing API key');
           resolvedApiKey = null;
-        } else {
-          console.log('🔍 DEBUG: New API key provided');
         }
-
-        console.log('🔍 DEBUG: Resolved API key:', resolvedApiKey ? `${resolvedApiKey.substring(0, 10)}... (length: ${resolvedApiKey.length})` : resolvedApiKey);
 
         const resolveWhisperPricePerMinute = () => {
           // Platform-wide pricing is intended to be stored on the super admin’s OpenAI settings.
@@ -654,6 +646,22 @@ export class UserController {
 
         const whisperOurPricePerMinute = resolveWhisperOurPricePerMinute();
 
+        const whisperPriceDisplay = (() => {
+          if (whisperPricePerMinute === undefined) return undefined;
+          const raw = mergedOpenAISettings.whisper_price_per_minute_display
+            ?? mergedOpenAISettings.whisperPricePerMinuteDisplay;
+          if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
+          return whisperPricePerMinute !== null ? String(whisperPricePerMinute) : null;
+        })();
+
+        const whisperOurPriceDisplay = (() => {
+          if (whisperOurPricePerMinute === undefined) return undefined;
+          const raw = mergedOpenAISettings.whisper_our_price_per_minute_display
+            ?? mergedOpenAISettings.whisperOurPricePerMinuteDisplay;
+          if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
+          return whisperOurPricePerMinute !== null ? String(whisperOurPricePerMinute) : null;
+        })();
+
         updates.openaiSettings = {
           enabled: Boolean(mergedOpenAISettings.enabled),
           whisper_model: mergedOpenAISettings.whisper_model || 'whisper-1',
@@ -661,12 +669,14 @@ export class UserController {
           api_key: resolvedApiKey,
           analysis_prompt: mergedOpenAISettings.analysis_prompt || null,
           ...(whisperPricePerMinute !== undefined ? { whisper_price_per_minute: whisperPricePerMinute } : {}),
+          ...(whisperPriceDisplay !== undefined ? { whisper_price_per_minute_display: whisperPriceDisplay } : {}),
           ...(whisperOurPricePerMinute !== undefined
             ? { whisper_our_price_per_minute: whisperOurPricePerMinute }
             : {}),
+          ...(whisperOurPriceDisplay !== undefined
+            ? { whisper_our_price_per_minute_display: whisperOurPriceDisplay }
+            : {}),
         };
-
-        console.log('🔍 DEBUG: Final update payload api_key:', updates.openaiSettings.api_key ? `${updates.openaiSettings.api_key.substring(0, 10)}... (length: ${updates.openaiSettings.api_key.length})` : updates.openaiSettings.api_key);
       }
 
       if (billingSettings !== undefined) {
@@ -712,6 +722,38 @@ export class UserController {
           ...(monthly !== undefined ? { base_plan_monthly_charge_usd: monthly } : {}),
           ...(includedHours !== undefined ? { base_plan_included_audio_hours: includedHours } : {}),
         };
+      }
+
+      if (provisionSettings !== undefined) {
+        if (req.user?.role !== 'super_admin') {
+          throw new ForbiddenError('Only super admins can update provision settings');
+        }
+
+        const ps = provisionSettings && typeof provisionSettings === 'object' && !Array.isArray(provisionSettings)
+          ? provisionSettings
+          : {};
+        const rawCurrent = await User.getProvisionSettingsRaw(userId);
+        const merged = { ...rawCurrent };
+
+        if (ps.enabled !== undefined) merged.enabled = Boolean(ps.enabled);
+        if (ps.sipHost !== undefined) merged.sip_host = String(ps.sipHost || '').trim();
+        if (ps.defaultSipPort !== undefined) {
+          const port = parseInt(ps.defaultSipPort, 10);
+          merged.default_sip_port = (!isNaN(port) && port >= 1 && port <= 65535) ? port : 5060;
+        }
+        if (ps.defaultTransport !== undefined) {
+          merged.default_transport = [0, 1, 2].includes(Number(ps.defaultTransport)) ? Number(ps.defaultTransport) : 0;
+        }
+        if (ps.defaultLineKeys !== undefined && Array.isArray(ps.defaultLineKeys)) {
+          merged.default_line_keys = ps.defaultLineKeys.slice(0, 4).map(Boolean);
+        }
+        if (ps.defaultWebPassword !== undefined) merged.default_web_password = String(ps.defaultWebPassword || '');
+        if (ps.voicemailCode !== undefined) merged.voicemail_code = String(ps.voicemailCode || '*97').trim();
+        if (ps.authUsername !== undefined) merged.auth_username = String(ps.authUsername || '');
+        if (ps.authPassword !== undefined) merged.auth_password = String(ps.authPassword || '');
+        if (ps.firmwareUrl !== undefined) merged.firmware_url = String(ps.firmwareUrl || '').trim();
+
+        updates.provisionSettings = merged;
       }
 
       const user = await User.update(userId, updates);

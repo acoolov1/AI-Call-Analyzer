@@ -19,7 +19,7 @@ export default function DashboardPage() {
   const recentCalls = cdrData?.calls || []
 
   if (status === 'loading') {
-    return <div>Loading...</div>
+    return null
   }
 
   if (status === 'unauthenticated') {
@@ -27,7 +27,7 @@ export default function DashboardPage() {
   }
 
   if (!user) {
-    return <div>Loading...</div>
+    return null
   }
 
   // FreePBX-only admins should land on FreePBX Manager
@@ -36,7 +36,7 @@ export default function DashboardPage() {
   }
 
   if (isLoading) {
-    return <div>Loading dashboard...</div>
+    return null
   }
 
   return (

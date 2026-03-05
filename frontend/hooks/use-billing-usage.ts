@@ -52,7 +52,7 @@ export function useBillingMonthlyHistory(params: {
 }) {
   const { viewingUserId, months = 12, enabled = true } = params || {}
 
-  return useQuery<{ months: BillingMonthlyRow[]; whisperOurPricePerMinute: number | null }>({
+  return useQuery<{ months: BillingMonthlyRow[]; whisperOurPricePerMinute: number | null; whisperOurPricePerMinuteDisplay: string | null }>({
     queryKey: ['billing-monthly-history', { viewingUserId, months }],
     enabled,
     queryFn: async () => {

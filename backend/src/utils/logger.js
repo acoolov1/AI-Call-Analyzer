@@ -1,25 +1,23 @@
-// Simple logger that ALWAYS outputs to console - no pino, no transport issues
-// This ensures debug output is always visible and real-time
-// Just passes everything directly to console.log for immediate output
+const LOG_LEVELS = { trace: 0, debug: 1, info: 2, warn: 3, error: 4, fatal: 5 };
 
-const createLoggerInstance = () => {
-  return {
-    trace: (...args) => console.log('[TRACE]', ...args),
-    debug: (...args) => console.log('[DEBUG]', ...args),
-    info: (...args) => console.log('[INFO]', ...args),
-    warn: (...args) => console.warn('[WARN]', ...args),
-    error: (...args) => console.error('[ERROR]', ...args),
-    fatal: (...args) => console.error('[FATAL]', ...args),
-    child: () => createLoggerInstance(),
-  };
-};
+const currentLevel = LOG_LEVELS[
+  (process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug')).toLowerCase()
+] ?? LOG_LEVELS.info;
 
-// Use simple logger - always works, always visible
+const noop = () => {};
+
+const createLoggerInstance = () => ({
+  trace: currentLevel <= LOG_LEVELS.trace ? (...args) => console.log('[TRACE]', ...args) : noop,
+  debug: currentLevel <= LOG_LEVELS.debug ? (...args) => console.log('[DEBUG]', ...args) : noop,
+  info:  currentLevel <= LOG_LEVELS.info  ? (...args) => console.log('[INFO]', ...args)  : noop,
+  warn:  currentLevel <= LOG_LEVELS.warn  ? (...args) => console.warn('[WARN]', ...args) : noop,
+  error: currentLevel <= LOG_LEVELS.error ? (...args) => console.error('[ERROR]', ...args) : noop,
+  fatal: (...args) => console.error('[FATAL]', ...args),
+  child: () => createLoggerInstance(),
+});
+
 export const logger = createLoggerInstance();
 
-// NOTE: Avoid startup "test" logs and banners to keep production logs clean.
-
-// Helper to create child logger with context (for compatibility)
 export function createLogger(context = {}) {
   return logger;
 }
