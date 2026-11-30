@@ -228,7 +228,7 @@ Start here depending on what you need:
 - `backend/README.md` for backend-specific notes
 - `frontend/README.md` for frontend-specific notes
 - `backend/DEPLOYMENT.md` and `frontend/DEPLOYMENT.md` for deployment details
-- `PCI_REDACTION_GUIDE.md` for recording redaction workflows
+- `docs/PCI_REDACTION_GUIDE.md` and `docs/PCI_REDACTION_IMPLEMENTATION.md` for recording redaction workflows
 
 ## Deployment Note
 
