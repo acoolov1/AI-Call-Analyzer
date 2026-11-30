@@ -1,18 +1,17 @@
 import { query } from '../config/database.js';
 import { logger } from '../utils/logger.js';
-import { BadRequestError, ForbiddenError } from '../utils/errors.js';
+import { BadRequestError } from '../utils/errors.js';
 import { CALL_SOURCE } from '../utils/constants.js';
 import { OpenAIService } from '../services/openai.service.js';
+import { resolveTargetAccountId } from '../utils/account-scope.js';
+import { requirePermission } from '../utils/require-permission.js';
 
 export class OpenAIUsageController {
   static async usageSummary(req, res, next) {
     try {
-      // Super-admin only (platform usage visibility)
-      if (req.user?.role !== 'super_admin') {
-        throw new ForbiddenError('Only super admins can access OpenAI usage metrics');
-      }
+      await requirePermission(req, 'openai_integration.view');
 
-      const { startDate, endDate, userId, scope } = req.query;
+      const { startDate, endDate, scope } = req.query;
 
       const parseDate = (value, fieldName) => {
         const parsed = new Date(value);
@@ -34,8 +33,7 @@ export class OpenAIUsageController {
       const scopeNormalized = String(scope || '').toLowerCase().trim();
       const isAllUsers = scopeNormalized === 'all';
 
-      // When not aggregating all users, allow selecting a specific userId; otherwise default to self.
-      const targetUserId = isAllUsers ? null : (userId ? String(userId) : req.user.id);
+      const targetAccountId = isAllUsers ? null : await resolveTargetAccountId(req);
 
       const where = [`c.source = $1`];
       const params = [CALL_SOURCE.FREEPBX_CDR];
@@ -54,9 +52,9 @@ export class OpenAIUsageController {
         paramIndex++;
       }
 
-      if (targetUserId) {
-        where.push(`c.user_id = $${paramIndex}`);
-        params.push(targetUserId);
+      if (targetAccountId) {
+        where.push(`c.account_id = $${paramIndex}`);
+        params.push(targetAccountId);
         paramIndex++;
       }
 
@@ -73,7 +71,7 @@ export class OpenAIUsageController {
           COALESCE(SUM(COALESCE(c.gpt_input_tokens, 0))::bigint, 0)::bigint AS gpt_input_tokens,
           COALESCE(SUM(COALESCE(c.gpt_output_tokens, 0))::bigint, 0)::bigint AS gpt_output_tokens,
           COALESCE(SUM(COALESCE(c.gpt_total_tokens, 0))::bigint, 0)::bigint AS gpt_total_tokens
-        FROM calls c
+        FROM interactions c
         WHERE ${processedWhere.join(' AND ')}
       `;
 
@@ -81,7 +79,7 @@ export class OpenAIUsageController {
         {
           adminId: req.user.id,
           isAllUsers,
-          targetUserId,
+          targetAccountId,
           startDate: range.start ? range.start.toISOString() : null,
           endDate: range.end ? range.end.toISOString() : null,
         },
@@ -114,16 +112,16 @@ export class OpenAIUsageController {
         whisperParams.push(range.end);
         whisperParamIndex++;
       }
-      if (targetUserId) {
-        whisperWhere.push(`c.user_id = $${whisperParamIndex}`);
-        whisperParams.push(targetUserId);
+      if (targetAccountId) {
+        whisperWhere.push(`c.account_id = $${whisperParamIndex}`);
+        whisperParams.push(targetAccountId);
         whisperParamIndex++;
       }
 
       const whisperSql = `
         SELECT
           COALESCE(SUM(COALESCE(c.whisper_requests, 0))::bigint, 0)::bigint AS whisper_model_requests
-        FROM calls c
+        FROM interactions c
         WHERE ${whisperWhere.join(' AND ')}
       `;
       const whisperResult = await query(whisperSql, whisperParams);
@@ -182,8 +180,8 @@ export class OpenAIUsageController {
         whisperOurEstimatedCharge,
         whisperPricePerMinuteDisplay,
         whisperOurPricePerMinuteDisplay,
-        scope: isAllUsers ? 'all' : 'user',
-        userId: targetUserId,
+        scope: isAllUsers ? 'all' : 'account',
+        accountId: targetAccountId,
         startDate: range.start ? range.start.toISOString() : null,
         endDate: range.end ? range.end.toISOString() : null,
       });
@@ -194,12 +192,9 @@ export class OpenAIUsageController {
 
   static async usageHistory(req, res, next) {
     try {
-      // Super-admin only (platform usage visibility)
-      if (req.user?.role !== 'super_admin') {
-        throw new ForbiddenError('Only super admins can access OpenAI usage metrics');
-      }
+      await requirePermission(req, 'openai_integration.view');
 
-      const { startDate, endDate, userId, scope } = req.query;
+      const { startDate, endDate, scope } = req.query;
 
       const parseDate = (value, fieldName) => {
         const parsed = new Date(value);
@@ -221,8 +216,7 @@ export class OpenAIUsageController {
       const scopeNormalized = String(scope || '').toLowerCase().trim();
       const isAllUsers = scopeNormalized === 'all';
 
-      // When not aggregating all users, allow selecting a specific userId; otherwise default to self.
-      const targetUserId = isAllUsers ? null : (userId ? String(userId) : req.user.id);
+      const targetAccountId = isAllUsers ? null : await resolveTargetAccountId(req);
 
       // Platform whisper price (used for spend computation)
       let whisperPricePerMinute = null;
@@ -265,9 +259,9 @@ export class OpenAIUsageController {
         processedParams.push(range.end);
         processedParamIndex++;
       }
-      if (targetUserId) {
-        processedWhere.push(`c.user_id = $${processedParamIndex}`);
-        processedParams.push(targetUserId);
+      if (targetAccountId) {
+        processedWhere.push(`c.account_id = $${processedParamIndex}`);
+        processedParams.push(targetAccountId);
         processedParamIndex++;
       }
 
@@ -276,7 +270,7 @@ export class OpenAIUsageController {
           date_trunc('day', COALESCE(c.external_created_at, c.created_at)) AS day,
           COUNT(*)::bigint AS calls_processed,
           COALESCE(SUM(COALESCE(c.duration, 0))::bigint, 0)::bigint AS audio_seconds
-        FROM calls c
+        FROM interactions c
         WHERE ${processedWhere.join(' AND ')}
         GROUP BY 1
         ORDER BY 1 ASC
@@ -297,9 +291,9 @@ export class OpenAIUsageController {
         whisperParams.push(range.end);
         whisperParamIndex++;
       }
-      if (targetUserId) {
-        whisperWhere.push(`c.user_id = $${whisperParamIndex}`);
-        whisperParams.push(targetUserId);
+      if (targetAccountId) {
+        whisperWhere.push(`c.account_id = $${whisperParamIndex}`);
+        whisperParams.push(targetAccountId);
         whisperParamIndex++;
       }
 
@@ -307,7 +301,7 @@ export class OpenAIUsageController {
         SELECT
           date_trunc('day', c.whisper_requested_at) AS day,
           COALESCE(SUM(COALESCE(c.whisper_requests, 0))::bigint, 0)::bigint AS whisper_model_requests
-        FROM calls c
+        FROM interactions c
         WHERE ${whisperWhere.join(' AND ')}
         GROUP BY 1
         ORDER BY 1 ASC
@@ -317,7 +311,7 @@ export class OpenAIUsageController {
         {
           adminId: req.user.id,
           isAllUsers,
-          targetUserId,
+          targetAccountId,
           startDate: range.start ? range.start.toISOString() : null,
           endDate: range.end ? range.end.toISOString() : null,
         },

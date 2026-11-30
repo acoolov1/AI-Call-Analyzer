@@ -47,3 +47,40 @@ export async function PATCH(
     )
   }
 }
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const session = await getServerSession(authOptions)
+    if (!session?.accessToken) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'
+    const search = request.nextUrl.search || ''
+    const backendUrl = `${apiUrl}/api/v1/integrations/freepbx/voicemail/messages/${params.id}${search}`
+
+    const response = await fetch(backendUrl, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`,
+      },
+    })
+
+    const data = await response.text().catch(() => '')
+    try {
+      const json = data ? JSON.parse(data) : {}
+      return NextResponse.json(json, { status: response.status })
+    } catch {
+      return new NextResponse(data, { status: response.status })
+    }
+  } catch (error) {
+    console.error('[voicemail] DELETE proxy error:', error)
+    return NextResponse.json(
+      { error: 'Failed to delete voicemail' },
+      { status: 500 }
+    )
+  }
+}

@@ -14,17 +14,17 @@ export function isAdmin(user: User | null | undefined): boolean {
   return user?.role === 'admin' || user?.role === 'super_admin' || user?.isAdmin === true;
 }
 
+export function isAccountManager(user: User | null | undefined): boolean {
+  return user?.role === 'account_owner' || user?.role === 'account_admin' || user?.isAccountManager === true;
+}
+
 export function canUseApp(user: User | null | undefined): boolean {
   // Default to true for older rows until migration is applied everywhere
   return user?.canUseApp !== false;
 }
 
-export function canUseFreepbxManager(user: User | null | undefined): boolean {
-  return user?.canUseFreepbxManager === true || user?.role === 'super_admin';
-}
-
 /**
- * Check if user can access User Management page (/admin)
+ * Check if user can access Accounts page (/admin)
  */
 export function canAccessAdminPanel(user: User | null | undefined): boolean {
   return isSuperAdmin(user);
@@ -37,7 +37,6 @@ export function canAccessSettings(
   user: User | null | undefined,
   settingType: 'twilio' | 'freepbx' | 'openai' | 'account' | 'preferences'
 ): boolean {
-  // If they can't use the core app, they shouldn't be using settings pages (except FreePBX Manager page which is separate)
   if (!canUseApp(user)) {
     return false;
   }
@@ -57,8 +56,8 @@ export function canAccessSettings(
 export function getAllowedMenuItems(user: User | null | undefined) {
   const baseItems = canUseApp(user)
     ? [
-        { href: '/dashboard', label: 'Dashboard' },
-        { href: '/call-history', label: 'Calls' },
+        { href: '/home', label: 'Home' },
+        { href: '/interactions', label: 'Interactions' },
       ]
     : [];
 
@@ -72,14 +71,15 @@ export function getAllowedMenuItems(user: User | null | undefined) {
   const adminSettings = [
     { href: '/settings/twilio', label: 'Twilio Call Settings' },
     { href: '/settings/freepbx', label: 'FreePBX Integration' },
+    { href: '/settings/asterisk', label: 'Asterisk Integration' },
     { href: '/settings/openai', label: 'OpenAI Integration' },
   ];
 
   const adminItems = [
-    { href: '/admin', label: 'User Management' },
+    { href: '/admin', label: 'Accounts' },
   ];
 
-  const settingsItems = isAdmin(user)
+  const settingsItems = isSuperAdmin(user)
     ? [...userSettings, ...adminSettings]
     : userSettings;
 

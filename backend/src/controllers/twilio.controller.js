@@ -1,10 +1,12 @@
-import { Call } from '../models/Call.js';
+import { Interaction } from '../models/Interaction.js';
 import { TwilioService } from '../services/twilio.service.js';
 import { CallProcessingService } from '../services/call-processing.service.js';
 import { CALL_SOURCE, CALL_STATUS } from '../utils/constants.js';
 import { logger } from '../utils/logger.js';
 import { config } from '../config/env.js';
 import { query } from '../config/database.js';
+import { User } from '../models/User.js';
+import { AccountSettings } from '../models/AccountSettings.js';
 
 export class TwilioController {
   /**
@@ -86,7 +88,7 @@ export class TwilioController {
 
       // Ensure default user exists and fetch their settings
       logger.debug('👤 Checking default user...');
-      const userCheck = await query('SELECT id, twilio_settings FROM users WHERE id = $1', [defaultUserId]);
+      const userCheck = await query('SELECT id FROM users WHERE id = $1', [defaultUserId]);
       
       let userSettings = {};
       if (userCheck.rows.length === 0) {
@@ -94,8 +96,8 @@ export class TwilioController {
         logger.debug('⚠️  Default user not found, creating it...');
         logger.warn({ defaultUserId }, 'Default user not found, creating it');
         await query(
-          `INSERT INTO users (id, email, subscription_tier, created_at, updated_at)
-           VALUES ($1, $2, 'free', NOW(), NOW())
+          `INSERT INTO users (id, email, created_at, updated_at)
+           VALUES ($1, $2, NOW(), NOW())
            ON CONFLICT (id) DO NOTHING`,
           [defaultUserId, process.env.DEFAULT_USER_EMAIL || 'default@example.com']
         );
@@ -103,13 +105,16 @@ export class TwilioController {
         logger.info({ defaultUserId }, 'Created default user');
       } else {
         logger.debug('✅ Default user exists');
-        userSettings = userCheck.rows[0].twilio_settings || {};
+        const defaultUserCtx = await User.getAuthContext(defaultUserId);
+        if (defaultUserCtx?.accountId) {
+          userSettings = (await AccountSettings.getTwilioSettings(defaultUserCtx.accountId)) || {};
+        }
         logger.debug('⚙️  User Twilio settings:', JSON.stringify(userSettings, null, 2));
       }
 
       // Create call record
       logger.debug('💾 Creating call record...');
-      const call = await Call.create({
+      const call = await Interaction.create({
         userId: defaultUserId,
         callSid,
         callerNumber,
@@ -259,7 +264,7 @@ export class TwilioController {
       logger.debug('🔍 Looking for call with CallSid:', callSid);
       let call = null;
       if (callSid) {
-        call = await Call.findByCallSid(callSid);
+        call = await Interaction.findByCallSid(callSid);
       }
 
       if (!call) {
@@ -272,7 +277,7 @@ export class TwilioController {
       
       // Update call with recording URL
       logger.debug('💾 Updating call with recording URL...');
-      await Call.update(call.id, null, {
+      await Interaction.update(call.id, null, {
         recordingUrl,
         recordingSid: recordingUrl.match(/Recordings\/([^\/\?]+)/)?.[1],
       });
@@ -315,9 +320,9 @@ export class TwilioController {
       // Update call duration if available
       if (CallSid && DialCallDuration) {
         try {
-          const call = await Call.findByCallSid(CallSid);
+          const call = await Interaction.findByCallSid(CallSid);
           if (call) {
-            await Call.update(call.id, null, {
+            await Interaction.update(call.id, null, {
               duration: parseInt(DialCallDuration, 10),
             });
           }

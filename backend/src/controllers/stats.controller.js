@@ -1,36 +1,23 @@
-import { Call } from '../models/Call.js';
+import { Interaction } from '../models/Interaction.js';
 import { logger } from '../utils/logger.js';
-import { ForbiddenError } from '../utils/errors.js';
+import { resolveTargetAccountId } from '../utils/account-scope.js';
 
 export class StatsController {
   /**
-   * Helper to get target user ID (supports admin access)
-   */
-  static getTargetUserId(req) {
-    const requestedUserId = req.query.userId;
-    
-    if (!requestedUserId) {
-      return req.user.id;
-    }
-    
-    if (!req.user.isAdmin) {
-      throw new ForbiddenError('Only admins can access other users\' stats');
-    }
-    
-    logger.info({ adminId: req.user.id, targetUserId: requestedUserId }, 'Admin accessing user stats');
-    return requestedUserId;
-  }
-
-  /**
    * GET /api/v1/stats
    * Get dashboard statistics
-   * Supports ?userId=xxx query param for admins
+   * Supports ?userId=xxx or ?accountId=xxx for super admins
    */
   static async getStats(req, res, next) {
     try {
-      const userId = StatsController.getTargetUserId(req);
+      const accountId = await resolveTargetAccountId(req);
+      if (!accountId) {
+        logger.warn({ userId: req.user?.id }, 'Stats request has no account context');
+      }
 
-      const stats = await Call.getStats(userId);
+      const stats = accountId
+        ? await Interaction.getStatsByAccountId(accountId)
+        : await Interaction.getStats(req.user.id);
 
       res.json({
         success: true,

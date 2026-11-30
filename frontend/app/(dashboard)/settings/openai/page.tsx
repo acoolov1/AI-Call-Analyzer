@@ -6,12 +6,13 @@ import { redirect } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import DashboardLayout from '@/components/DashboardLayout'
 import apiClient from '@/lib/api-client'
-import { useOpenAITestConnection } from '@/hooks/use-calls'
+import { useOpenAITestConnection } from '@/hooks/use-interactions'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { useSelectedUser } from '@/hooks/use-selected-user'
+import { useAccountSettings, useSaveAccountSettings } from '@/hooks/use-account-settings'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin as isSuperAdminUser } from '@/lib/permissions'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useOpenAIUsageHistory } from '@/hooks/use-openai-usage'
 import {
   CartesianGrid,
@@ -123,15 +124,19 @@ const GPT_MODELS = ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-tu
 
 export default function OpenAISettingsPage() {
   const { data: session, status } = useSession()
-  const { selectedUserId, selectedUserEmail } = useAdminUser()
+  const { selectedUserId, selectedAccountId, selectedUserEmail } = useAdminUser()
   const { data: currentUser } = useUser()
-  const { data: user, isLoading: isUserLoading, error: userError } = useSelectedUser()
+  const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
+  const { data: accountSettings, isLoading: isLoadingAccountSettings, error: accountSettingsError } = useAccountSettings(effectiveAccountId)
+  const saveAccountSettings = useSaveAccountSettings(effectiveAccountId)
   const queryClient = useQueryClient()
   const testConnectionMutation = useOpenAITestConnection()
 
-  // Platform settings are editable only for true super admins, and only when not "viewing as admin" for another user.
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
+  const canEdit = hasPermission(myPermissions, 'openai_integration.edit')
   const isSuperAdmin = isSuperAdminUser(currentUser)
-  const isViewingOtherUser = Boolean(selectedUserId && currentUser?.id && selectedUserId !== currentUser.id)
+  const isImpersonating = Boolean(selectedAccountId)
+  const viewingAccountId = isImpersonating ? selectedAccountId : null
 
   const [usageScope, setUsageScope] = useState<'mine' | 'all'>('mine')
   const [datePreset, setDatePreset] = useState<DatePreset>('last7')
@@ -144,12 +149,15 @@ export default function OpenAISettingsPage() {
   const didInitUsageDefaultsRef = useRef(false)
   const prevViewedUserIdRef = useRef<string | null>(null)
 
-  const [form, setForm] = useState({
+  const [platformForm, setPlatformForm] = useState({
     ...defaultSettings,
     apiKey: '',
     apiKeyChanged: false,
     whisperPricePerMinuteInput: '',
     whisperOurPricePerMinuteInput: '',
+  })
+  const [promptForm, setPromptForm] = useState({
+    analysisPrompt: DEFAULT_ANALYSIS_PROMPT,
   })
   const [showDefaultPrompt, setShowDefaultPrompt] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -157,8 +165,8 @@ export default function OpenAISettingsPage() {
   const [messageType, setMessageType] = useState<'success' | 'error' | 'info'>('info')
 
   useEffect(() => {
-    if (user?.openaiSettings) {
-      const settings = user.openaiSettings as any
+    if (accountSettings?.openaiSettings) {
+      const settings = accountSettings.openaiSettings as any
 
       const whisperPricePerMinuteInput = (() => {
         if (typeof settings.whisperPricePerMinuteDisplay === 'string' && settings.whisperPricePerMinuteDisplay.trim()) {
@@ -176,35 +184,43 @@ export default function OpenAISettingsPage() {
         return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? String(raw) : ''
       })()
 
-      setForm({
-        enabled: user.openaiSettings.enabled ?? false,
-        whisperModel: user.openaiSettings.whisperModel || 'whisper-1',
-        gptModel: user.openaiSettings.gptModel || 'gpt-4o-mini',
-        hasApiKey: user.openaiSettings.hasApiKey ?? false,
-        analysisPrompt: user.openaiSettings.analysisPrompt || DEFAULT_ANALYSIS_PROMPT,
+      setPlatformForm({
+        enabled: accountSettings.openaiSettings.enabled ?? false,
+        whisperModel: accountSettings.openaiSettings.whisperModel || 'whisper-1',
+        gptModel: accountSettings.openaiSettings.gptModel || 'gpt-4o-mini',
+        hasApiKey: accountSettings.openaiSettings.hasApiKey ?? false,
+        analysisPrompt: accountSettings.openaiSettings.analysisPrompt || DEFAULT_ANALYSIS_PROMPT,
         apiKey: '',
         apiKeyChanged: false,
         whisperPricePerMinuteInput,
         whisperOurPricePerMinuteInput,
       })
     }
-  }, [user?.openaiSettings])
+  }, [accountSettings?.openaiSettings])
+
+  useEffect(() => {
+    const prompt =
+      accountSettings?.openaiSettings?.analysisPrompt?.trim() || DEFAULT_ANALYSIS_PROMPT
+
+    setPromptForm({
+      analysisPrompt: prompt,
+    })
+  }, [accountSettings?.openaiSettings?.analysisPrompt])
 
   useEffect(() => {
     // If switching into "view as user", force scope to user-only.
-    if (isViewingOtherUser) {
+    if (isImpersonating) {
       setUsageScope('mine')
     }
-  }, [isViewingOtherUser])
+  }, [isImpersonating])
 
   useEffect(() => {
-    // When switching the viewed user, default the range to Last 7 days.
-    if (!isViewingOtherUser) {
+    if (!isImpersonating) {
       prevViewedUserIdRef.current = null
       return
     }
 
-    const nextViewed = selectedUserId ? String(selectedUserId) : null
+    const nextViewed = selectedAccountId ? String(selectedAccountId) : null
     const prevViewed = prevViewedUserIdRef.current
     if (nextViewed && nextViewed !== prevViewed) {
       prevViewedUserIdRef.current = nextViewed
@@ -214,20 +230,20 @@ export default function OpenAISettingsPage() {
       setCustomEnd('')
       setDateError(null)
     }
-  }, [isViewingOtherUser, selectedUserId])
+  }, [isImpersonating, selectedAccountId])
 
   useEffect(() => {
     // Super admin default: All users + Last 7 days (only when not viewing another user).
     // Only apply once per page load so we don't override user changes.
     if (didInitUsageDefaultsRef.current) return
     if (!isSuperAdmin || !currentUser?.id) return
-    if (isViewingOtherUser) return
+    if (isImpersonating) return
 
     didInitUsageDefaultsRef.current = true
     setUsageScope('all')
     setDatePreset('last7')
     setDateRange(getPresetRange('last7'))
-  }, [isSuperAdmin, currentUser?.id, isViewingOtherUser])
+  }, [isSuperAdmin, currentUser?.id, isImpersonating])
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -243,19 +259,23 @@ export default function OpenAISettingsPage() {
     queryKey: [
       'openai-usage-summary',
       {
-        viewingUserId: isViewingOtherUser ? selectedUserId : null,
-        scope: isViewingOtherUser ? 'user' : usageScope,
+        viewingUserId: isImpersonating ? selectedUserId : null,
+        viewingAccountId,
+        scope: isImpersonating ? 'user' : usageScope,
         start: dateRange.start,
         end: dateRange.end,
       },
     ],
     enabled: Boolean(isSuperAdmin && currentUser?.id),
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/integrations/openai/usage-summary', isViewingOtherUser ? selectedUserId : null)
+      const url = buildApiUrl('/api/v1/integrations/openai/usage-summary', {
+        userId: isImpersonating ? selectedUserId : null,
+        accountId: viewingAccountId,
+      })
       const params: any = {}
       if (dateRange.start) params.startDate = dateRange.start
       if (dateRange.end) params.endDate = dateRange.end
-      if (!isViewingOtherUser && usageScope === 'all') params.scope = 'all'
+      if (!isImpersonating && usageScope === 'all') params.scope = 'all'
       const { data } = await apiClient.get(url, { params })
       return data as {
         callCount: number
@@ -278,14 +298,15 @@ export default function OpenAISettingsPage() {
   })
 
   const usageHistoryQuery = useOpenAIUsageHistory({
-    viewingUserId: isViewingOtherUser ? selectedUserId : null,
-    scope: !isViewingOtherUser && usageScope === 'all' ? 'all' : 'user',
+    viewingUserId: isImpersonating ? selectedUserId : null,
+    viewingAccountId,
+    scope: !isImpersonating && usageScope === 'all' ? 'all' : 'user',
     startDate: dateRange.start,
     endDate: dateRange.end,
     enabled: Boolean(isSuperAdmin && currentUser?.id),
   })
 
-  if (status === 'loading' || isUserLoading) {
+  if (status === 'loading' || isLoadingAccountSettings) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -293,7 +314,12 @@ export default function OpenAISettingsPage() {
     redirect('/login')
   }
 
-  if (userError) {
+  if (!isSuperAdmin && !hasPermission(myPermissions, 'openai_integration.view')) {
+    if (!isPermsLoading) redirect('/home')
+    return null
+  }
+
+  if (accountSettingsError) {
     return (
       <DashboardLayout>
         <div className="page-header">
@@ -304,12 +330,18 @@ export default function OpenAISettingsPage() {
     )
   }
 
-  const handleFieldChange = (key: string, value: string | boolean) => {
-    setForm((prev) => ({
+  const handlePlatformFieldChange = (key: string, value: string | boolean) => {
+    setPlatformForm((prev) => ({
       ...prev,
       [key]: value,
       ...(key === 'apiKey' && { apiKeyChanged: true }),
     }))
+  }
+
+  const handlePromptFieldChange = (value: string) => {
+    setPromptForm({
+      analysisPrompt: value,
+    })
   }
 
   const presetOptions: Array<{ key: DatePreset; label: string }> = [
@@ -373,7 +405,7 @@ export default function OpenAISettingsPage() {
   }
 
   const handleTestConnection = async () => {
-    if (!form.apiKey && !form.hasApiKey) {
+    if (!platformForm.apiKey && !platformForm.hasApiKey) {
       setMessage('Please enter an API key to test the connection')
       setMessageType('error')
       return
@@ -383,9 +415,9 @@ export default function OpenAISettingsPage() {
     
     try {
       await testConnectionMutation.mutateAsync({
-        apiKey: form.apiKey || undefined,
-        whisperModel: form.whisperModel,
-        gptModel: form.gptModel,
+        apiKey: platformForm.apiKey || undefined,
+        whisperModel: platformForm.whisperModel,
+        gptModel: platformForm.gptModel,
       })
       setMessage('Successfully connected to OpenAI API')
       setMessageType('success')
@@ -419,55 +451,58 @@ export default function OpenAISettingsPage() {
     setMessage('')
 
     try {
-      const whisperPricePerMinuteInput = String((form as any).whisperPricePerMinuteInput || '').trim()
+      const whisperPricePerMinuteInput = String((platformForm as any).whisperPricePerMinuteInput || '').trim()
       const whisperPricePerMinute =
         whisperPricePerMinuteInput.length > 0 ? Number.parseFloat(whisperPricePerMinuteInput) : null
 
-      const whisperOurPricePerMinuteInput = String((form as any).whisperOurPricePerMinuteInput || '').trim()
+      const whisperOurPricePerMinuteInput = String((platformForm as any).whisperOurPricePerMinuteInput || '').trim()
       const whisperOurPricePerMinute =
         whisperOurPricePerMinuteInput.length > 0 ? Number.parseFloat(whisperOurPricePerMinuteInput) : null
 
-      const payload: any = {
-        enabled: form.enabled,
-        whisper_model: form.whisperModel,
-        gpt_model: form.gptModel,
-        analysis_prompt: form.analysisPrompt || null,
-        whisper_price_per_minute:
-          whisperPricePerMinute !== null && Number.isFinite(whisperPricePerMinute) && whisperPricePerMinute >= 0
-            ? whisperPricePerMinute
-            : null,
-        whisper_price_per_minute_display:
-          whisperPricePerMinute !== null && Number.isFinite(whisperPricePerMinute) && whisperPricePerMinute >= 0
-            ? whisperPricePerMinuteInput
-            : null,
-        whisper_our_price_per_minute:
-          whisperOurPricePerMinute !== null &&
-          Number.isFinite(whisperOurPricePerMinute) &&
-          whisperOurPricePerMinute >= 0
-            ? whisperOurPricePerMinute
-            : null,
-        whisper_our_price_per_minute_display:
-          whisperOurPricePerMinute !== null &&
-          Number.isFinite(whisperOurPricePerMinute) &&
-          whisperOurPricePerMinute >= 0
-            ? whisperOurPricePerMinuteInput
-            : null,
+      const payload: any = isImpersonating
+        ? {
+            analysis_prompt: promptForm.analysisPrompt || null,
+          }
+        : {
+            enabled: platformForm.enabled,
+            whisper_model: platformForm.whisperModel,
+            gpt_model: platformForm.gptModel,
+            analysis_prompt: promptForm.analysisPrompt || null,
+            whisper_price_per_minute:
+              whisperPricePerMinute !== null && Number.isFinite(whisperPricePerMinute) && whisperPricePerMinute >= 0
+                ? whisperPricePerMinute
+                : null,
+            whisper_price_per_minute_display:
+              whisperPricePerMinute !== null && Number.isFinite(whisperPricePerMinute) && whisperPricePerMinute >= 0
+                ? whisperPricePerMinuteInput
+                : null,
+            whisper_our_price_per_minute:
+              whisperOurPricePerMinute !== null &&
+              Number.isFinite(whisperOurPricePerMinute) &&
+              whisperOurPricePerMinute >= 0
+                ? whisperOurPricePerMinute
+                : null,
+            whisper_our_price_per_minute_display:
+              whisperOurPricePerMinute !== null &&
+              Number.isFinite(whisperOurPricePerMinute) &&
+              whisperOurPricePerMinute >= 0
+                ? whisperOurPricePerMinuteInput
+                : null,
+          }
+
+      if (!isImpersonating) {
+        // Include API key: new value if changed, empty string to keep existing
+        if (platformForm.apiKeyChanged && platformForm.apiKey) {
+          payload.api_key = platformForm.apiKey
+        } else {
+          payload.api_key = ''
+        }
       }
 
-      // Include API key: new value if changed, empty string to keep existing
-      if (form.apiKeyChanged && form.apiKey) {
-        payload.api_key = form.apiKey
-      } else {
-        // Send empty string to tell backend to keep existing API key
-        payload.api_key = ''
-      }
-
-      const url = buildApiUrl('/api/v1/user/preferences', selectedUserId)
-      await apiClient.patch(url, {
+      await saveAccountSettings.mutateAsync({
         openaiSettings: payload,
       })
 
-      // Invalidate and refetch user data
       await queryClient.invalidateQueries({ queryKey: ['user'] })
       await queryClient.invalidateQueries({ queryKey: ['openai-usage-summary'] })
 
@@ -475,7 +510,7 @@ export default function OpenAISettingsPage() {
       setMessageType('success')
       
       // Reset password changed flag
-      setForm((prev) => ({ ...prev, apiKeyChanged: false, apiKey: '' }))
+      setPlatformForm((prev) => ({ ...prev, apiKeyChanged: false, apiKey: '' }))
     } catch (error: any) {
       console.error('Error saving OpenAI settings:', error)
       setMessage(error.response?.data?.error || 'Failed to save OpenAI settings.')
@@ -492,18 +527,18 @@ export default function OpenAISettingsPage() {
           <div>
             <h1 className="page-title">OpenAI Integration</h1>
             <p className="page-subtitle">
-              {isSuperAdmin && !isViewingOtherUser
+              {isSuperAdmin && !isImpersonating
                 ? 'Configure OpenAI API credentials and default settings for all users.'
                 : 'Customize your AI analysis prompt. API credentials are managed by the administrator.'}
             </p>
           </div>
           <div className="header-actions">
-            {isSuperAdmin && !isViewingOtherUser && (
+            {isSuperAdmin && !isImpersonating && (
               <button
                 type="button"
                 className="ghost-btn"
                 onClick={handleTestConnection}
-                disabled={testConnectionMutation.isPending || (!form.apiKey && !form.hasApiKey)}
+                disabled={testConnectionMutation.isPending || (!platformForm.apiKey && !platformForm.hasApiKey)}
               >
                 {testConnectionMutation.isPending ? 'Testing...' : 'Test Connection'}
               </button>
@@ -512,7 +547,7 @@ export default function OpenAISettingsPage() {
               type="button"
               className="primary-btn"
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || !canEdit}
             >
               {isSaving ? 'Saving...' : 'Save Settings'}
             </button>
@@ -531,7 +566,7 @@ export default function OpenAISettingsPage() {
               <div className="usage-header">
                 <h2 className="section-title">Usage</h2>
                 <div className="usage-controls">
-                  {!isViewingOtherUser && (
+                  {!isImpersonating && (
                     <select
                       className="select-input usage-scope"
                       value={usageScope}
@@ -542,7 +577,7 @@ export default function OpenAISettingsPage() {
                     </select>
                   )}
 
-                  {isViewingOtherUser && (
+                  {isImpersonating && (
                     <div className="usage-scope-label">
                       Viewing: <strong>{selectedUserEmail || selectedUserId}</strong>
                     </div>
@@ -654,7 +689,7 @@ export default function OpenAISettingsPage() {
                   </div>
                   <div className="usage-grid">
                   <div className="usage-card">
-                    <div className="usage-label">Calls processed</div>
+                    <div className="usage-label">Interactions processed</div>
                     <div className="usage-value">{usageQuery.data?.callCount ?? 0}</div>
                   </div>
                   <div className="usage-card">
@@ -858,10 +893,10 @@ export default function OpenAISettingsPage() {
                                   return `Audio avg ${avgLabel}h`
                                 }
 
-                                if (label === 'Calls processed') {
+                                if (label === 'Interactions processed') {
                                   const total = Number(usageQuery.data?.callCount ?? 0)
                                   const avg = Math.ceil((Number.isFinite(total) ? total : 0) / dayCount)
-                                  return `Calls processed avg ${avg}`
+                                  return `Interactions processed avg ${avg}`
                                 }
 
                                 if (label === 'Whisper requests') {
@@ -953,7 +988,7 @@ export default function OpenAISettingsPage() {
           )}
 
           {/* Show full settings for superadmin only */}
-          {isSuperAdmin && !isViewingOtherUser && (
+          {isSuperAdmin && !isImpersonating && (
             <div className="settings-section">
               <h2 className="section-title">Platform Settings (All Users)</h2>
               <div className="info-banner">
@@ -965,12 +1000,12 @@ export default function OpenAISettingsPage() {
                 <label className="toggle-control">
                   <input
                     type="checkbox"
-                    checked={form.enabled}
-                    onChange={(e) => handleFieldChange('enabled', e.target.checked)}
+                    checked={platformForm.enabled}
+                    onChange={(e) => handlePlatformFieldChange('enabled', e.target.checked)}
                   />
                   <span className="toggle-slider" />
                   <span className="toggle-label">
-                    {form.enabled ? 'Enabled' : 'Disabled'}
+                    {platformForm.enabled ? 'Enabled' : 'Disabled'}
                   </span>
                 </label>
                 <div className="setting-hint">
@@ -982,9 +1017,9 @@ export default function OpenAISettingsPage() {
                 <div className="setting-label">OpenAI API Key</div>
                 <input
                   type="password"
-                  value={form.apiKey}
-                  onChange={(e) => handleFieldChange('apiKey', e.target.value)}
-                  placeholder={form.hasApiKey ? '••••••••••••••••' : 'sk-...'}
+                  value={platformForm.apiKey}
+                  onChange={(e) => handlePlatformFieldChange('apiKey', e.target.value)}
+                  placeholder={platformForm.hasApiKey ? '••••••••••••••••' : 'sk-...'}
                   className="text-input"
                 />
                 <div className="setting-hint">
@@ -1006,11 +1041,11 @@ export default function OpenAISettingsPage() {
                   <input
                     type="text"
                     inputMode="decimal"
-                    value={String((form as any).whisperPricePerMinuteInput || '')}
+                    value={String((platformForm as any).whisperPricePerMinuteInput || '')}
                     onChange={(e) => {
                       const v = e.target.value
                       if (v === '' || /^\d*\.?\d*$/.test(v)) {
-                        setForm((prev) => ({ ...prev, whisperPricePerMinuteInput: v }))
+                        setPlatformForm((prev) => ({ ...prev, whisperPricePerMinuteInput: v }))
                       }
                     }}
                     placeholder="0.006"
@@ -1024,11 +1059,11 @@ export default function OpenAISettingsPage() {
                   <input
                     type="text"
                     inputMode="decimal"
-                    value={String((form as any).whisperOurPricePerMinuteInput || '')}
+                    value={String((platformForm as any).whisperOurPricePerMinuteInput || '')}
                     onChange={(e) => {
                       const v = e.target.value
                       if (v === '' || /^\d*\.?\d*$/.test(v)) {
-                        setForm((prev) => ({ ...prev, whisperOurPricePerMinuteInput: v }))
+                        setPlatformForm((prev) => ({ ...prev, whisperOurPricePerMinuteInput: v }))
                       }
                     }}
                     placeholder="0.015"
@@ -1040,8 +1075,8 @@ export default function OpenAISettingsPage() {
                 <div>
                   <div className="setting-label">Whisper Model</div>
                   <select
-                    value={form.whisperModel}
-                    onChange={(e) => handleFieldChange('whisperModel', e.target.value)}
+                    value={platformForm.whisperModel}
+                    onChange={(e) => handlePlatformFieldChange('whisperModel', e.target.value)}
                     className="select-input"
                   >
                     {WHISPER_MODELS.map((model) => (
@@ -1056,8 +1091,8 @@ export default function OpenAISettingsPage() {
                 <div>
                   <div className="setting-label">GPT Model</div>
                   <select
-                    value={form.gptModel}
-                    onChange={(e) => handleFieldChange('gptModel', e.target.value)}
+                    value={platformForm.gptModel}
+                    onChange={(e) => handlePlatformFieldChange('gptModel', e.target.value)}
                     className="select-input"
                   >
                     {GPT_MODELS.map((model) => (
@@ -1075,7 +1110,7 @@ export default function OpenAISettingsPage() {
           {/* Show prompt customization for everyone */}
           <div className="settings-section">
             <h2 className="section-title">
-              {isSuperAdmin && !isViewingOtherUser ? 'Default Analysis Prompt' : 'Custom Analysis Prompt'}
+              {isSuperAdmin && !isImpersonating ? 'Default Analysis Prompt' : 'Custom Analysis Prompt'}
             </h2>
             {!isSuperAdmin && (
               <div className="info-banner">
@@ -1103,7 +1138,7 @@ export default function OpenAISettingsPage() {
                       type="button"
                       className="copy-prompt-btn"
                       onClick={() => {
-                        handleFieldChange('analysisPrompt', DEFAULT_ANALYSIS_PROMPT)
+                        handlePromptFieldChange(DEFAULT_ANALYSIS_PROMPT)
                         setShowDefaultPrompt(false)
                       }}
                     >
@@ -1114,23 +1149,23 @@ export default function OpenAISettingsPage() {
               </div>
 
               <textarea
-                value={form.analysisPrompt}
-                onChange={(e) => handleFieldChange('analysisPrompt', e.target.value)}
+                value={promptForm.analysisPrompt}
+                onChange={(e) => handlePromptFieldChange(e.target.value)}
                 placeholder="Enter your custom analysis prompt..."
                 className="prompt-textarea"
                 rows={12}
               />
               <div className="prompt-info">
                 <span className="char-count">
-                  {form.analysisPrompt.length} characters
-                  {form.analysisPrompt.length > 2000 && (
+                  {promptForm.analysisPrompt.length} characters
+                  {promptForm.analysisPrompt.length > 2000 && (
                     <span className="warning-text"> (⚠️ Very long prompt may increase costs)</span>
                   )}
                 </span>
                 <button
                   type="button"
                   className="reset-prompt-btn"
-                  onClick={() => handleFieldChange('analysisPrompt', DEFAULT_ANALYSIS_PROMPT)}
+                  onClick={() => handlePromptFieldChange(DEFAULT_ANALYSIS_PROMPT)}
                 >
                   Reset to Default
                 </button>
@@ -1144,7 +1179,7 @@ export default function OpenAISettingsPage() {
           <div className="info-card">
             <h3>💡 About OpenAI Integration</h3>
             <ul>
-              {isSuperAdmin && !isViewingOtherUser ? (
+              {isSuperAdmin && !isImpersonating ? (
                 <>
                   <li>Your API key is securely encrypted and shared across all user accounts.</li>
                   <li><strong>Whisper</strong> is used to transcribe call recordings into text.</li>

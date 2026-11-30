@@ -3,28 +3,52 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { useQueryClient } from '@tanstack/react-query'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useUser } from '@/hooks/use-user'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { isSuperAdmin } from '@/lib/permissions'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import {
   useExtensionsList,
   useCreateExtension,
   useUpdateExtension,
   useDeleteExtension,
+  useBulkDeleteExtensions,
+  useBulkUpdateExtensionType,
+  useAssignUserToExtension,
+  useUnassignUserFromExtension,
   type Extension,
   type ExtensionOverview,
 } from '@/hooks/use-extensions'
-import {
-  useUpsertProvision,
-  useDeleteProvision,
-  DEFAULT_LINE_KEYS,
-  type LineKeyConfig,
-} from '@/hooks/use-yealink-provisions'
+import { useDevicesList, useCreateDevice, type Device } from '@/hooks/use-devices'
+import { useAccountSettings } from '@/hooks/use-account-settings'
+import { usePrimaryAccountMembers } from '@/hooks/use-admin-members'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { Eye, EyeOff, PenSquare, Download, Trash } from 'lucide-react'
+import { getExtensionTypePermissionKey } from '@/lib/permission-definitions'
+import { Eye, EyeOff, PenSquare, Trash, CheckSquare2, Square, Globe } from 'lucide-react'
+import AsteriskExtensionsView from './AsteriskExtensionsView'
+import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
+
+/**
+ * Route entry for the Extensions page. Accounts are split by PBX platform: FreePBX accounts
+ * keep the existing page (FreepbxExtensionsView, below, unchanged); native-Asterisk accounts
+ * get the Asterisk-backed Extensions view. Branching at this wrapper means only the chosen
+ * view's hooks run, so a FreePBX account never fires Asterisk requests and vice-versa.
+ *
+ * Platform is read scope-aware (useResolvedPbxPlatform) so a super-admin viewing another
+ * account branches on the SELECTED account, not their own.
+ */
+export default function ExtensionsPage() {
+  const { data: platform, isLoading } = useResolvedPbxPlatform()
+  if (isLoading && !platform) {
+    return <DashboardLayout><div /></DashboardLayout>
+  }
+  if (platform === 'asterisk') {
+    return <AsteriskExtensionsView />
+  }
+  return <FreepbxExtensionsView />
+}
 
 function generateRandomSecret(length = 24) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -79,36 +103,230 @@ function formatProvision(lp: any) {
   }
 }
 
+const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room'] as const
+const TYPE_LABELS: Record<string, string> = {
+  user: 'User',
+  department: 'Department',
+  common_area: 'Common Area',
+  room: 'Room',
+}
+
 interface ExtForm {
   extensionId: string
+  type: string
   name: string
   outboundCid: string
   secret: string
   vmEnable: boolean
   vmPassword: string
-  macAddress: string
-  lineKeys: LineKeyConfig[]
+  deviceIds: string[]
+  assignedUserId: string
+  voicemailToEmail: string
+  webphoneEnabled: boolean
 }
 
-export default function ExtensionsPage() {
+function getAssignedUserFullName(user?: { firstName?: string; lastName?: string } | null) {
+  return [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim()
+}
+
+function getEditDisplayName(ext: ExtensionOverview) {
+  const extType = ext.type || 'user'
+  if (extType === 'user') return ''
+  if (extType === 'room') return 'Room'
+  return String(ext.name || '').trim()
+}
+
+function ExtensionsTableColGroup({
+  bulkEditMode,
+  showIpColumn,
+}: {
+  bulkEditMode: boolean
+  showIpColumn: boolean
+}) {
+  // Column order matches the <thead> below:
+  // Extension, Type, Display Name, Assigned User, VM to Email, Outbound CID, Device, [IP], Last Provision, Status, [Actions]
+  return (
+    <colgroup>
+      {bulkEditMode && <col style={{ width: '4%' }} />}
+      {showIpColumn ? (
+        <>
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '7%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: bulkEditMode ? '10%' : '9%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: bulkEditMode ? '9%' : '8%' }} />
+          <col style={{ width: '5%' }} />
+          {!bulkEditMode && <col style={{ width: '7%' }} />}
+        </>
+      ) : (
+        <>
+          <col style={{ width: '7%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: bulkEditMode ? '11%' : '10%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: bulkEditMode ? '10%' : '9%' }} />
+          <col style={{ width: '5%' }} />
+          {!bulkEditMode && <col style={{ width: '7%' }} />}
+        </>
+      )}
+    </colgroup>
+  )
+}
+
+function FreepbxExtensionsView() {
   const { status } = useSession()
   const router = useRouter()
-  const queryClient = useQueryClient()
   const { data: currentUser, isLoading: isUserLoading } = useUser()
-  const { selectedUserId } = useAdminUser()
-  const isAllowed = useMemo(() => isSuperAdmin(currentUser), [currentUser])
+  const { selectedUserId, selectedAccountId } = useAdminUser()
+  const adminScope = { userId: selectedUserId, accountId: selectedAccountId }
+  const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
+  const { data: accountSettings } = useAccountSettings(effectiveAccountId)
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
+  const isPlatformAdmin = isSuperAdmin(currentUser)
+  const isAllowed = isPlatformAdmin || hasPermission(myPermissions, 'extensions.view')
+  const canEdit = hasPermission(myPermissions, 'extensions.edit')
+  const canDelete = hasPermission(myPermissions, 'extensions.delete')
+  const canViewDevices = isPlatformAdmin || hasPermission(myPermissions, 'devices.view')
+  const showIpColumn = isPlatformAdmin
 
   const { data: extData, isLoading, error: listError } = useExtensionsList()
   const createMutation = useCreateExtension()
   const updateMutation = useUpdateExtension()
   const deleteMutation = useDeleteExtension()
+  const bulkDeleteMutation = useBulkDeleteExtensions()
+  const bulkUpdateTypeMutation = useBulkUpdateExtensionType()
 
-  const upsertProvision = useUpsertProvision()
-  const deleteProvision = useDeleteProvision()
+  const { data: devicesData } = useDevicesList({ enabled: canViewDevices })
+  const createDeviceMutation = useCreateDevice()
+  const assignUserMutation = useAssignUserToExtension()
+  const unassignUserMutation = useUnassignUserFromExtension()
 
-  const extensions = (extData?.extensions || []) as ExtensionOverview[]
+  const targetAccountId = effectiveAccountId
+  const { data: accountMembers } = usePrimaryAccountMembers(targetAccountId, { enabled: !!targetAccountId })
 
-  const [editTarget, setEditTarget] = useState<Extension | null>(null)
+  const hasScopedPermission = useCallback(
+      (permissionKey: string) => isPlatformAdmin || hasPermission(myPermissions, permissionKey),
+    [isPlatformAdmin, myPermissions]
+  )
+  const canAccessExtensionType = useCallback(
+    (extensionType: string | null | undefined, action: 'view' | 'edit' | 'delete') =>
+      hasScopedPermission(getExtensionTypePermissionKey(extensionType || 'user', action)),
+    [hasScopedPermission]
+  )
+  const extensions = ((extData?.extensions || []) as ExtensionOverview[]).slice().sort((a, b) =>
+    a.extensionId.localeCompare(b.extensionId, undefined, { numeric: true })
+  )
+  const visibleExtensions = useMemo(
+    () => extensions.filter((ext) => canAccessExtensionType(ext.type || 'user', 'view')),
+    [extensions, canAccessExtensionType]
+  )
+  // Each type renders one card per shared device (2+ extensions, in device line/port order), placed
+  // under the type of the device's first extension, followed by one card for the type's remaining
+  // extensions. Extensions on multiple devices are never grouped.
+  const groupedExtensions = useMemo(() => {
+    const byNumber = (a: ExtensionOverview, b: ExtensionOverview) =>
+      a.extensionId.localeCompare(b.extensionId, undefined, { numeric: true })
+    const devicePosition = (ext: ExtensionOverview) => {
+      const p = Number(ext.devices?.[0]?.position)
+      return Number.isFinite(p) && p > 0 ? p : Number.MAX_SAFE_INTEGER
+    }
+
+    const membersByDevice = new Map<string, ExtensionOverview[]>()
+    for (const ext of visibleExtensions) {
+      const devs = Array.isArray(ext.devices) ? ext.devices : []
+      if (devs.length !== 1 || !devs[0]?.deviceId) continue
+      const deviceId = String(devs[0].deviceId)
+      const list = membersByDevice.get(deviceId) || []
+      list.push(ext)
+      membersByDevice.set(deviceId, list)
+    }
+
+    const deviceGroups: { key: string; type: string; items: ExtensionOverview[]; anchor: ExtensionOverview }[] = []
+    const grouped = new Set<string>()
+    membersByDevice.forEach((list, deviceId) => {
+      if (list.length < 2) return
+      list.sort((a, b) => devicePosition(a) - devicePosition(b) || byNumber(a, b))
+      list.forEach((e) => grouped.add(e.extensionId))
+      const anchor = list.reduce((min, e) => (byNumber(e, min) < 0 ? e : min), list[0])
+      deviceGroups.push({ key: `device-${deviceId}`, type: list[0].type || 'user', items: list, anchor })
+    })
+
+    const sections: { key: string; type: string; items: ExtensionOverview[] }[] = []
+    for (const type of EXTENSION_TYPES) {
+      deviceGroups
+        .filter((g) => g.type === type)
+        .sort((a, b) => byNumber(a.anchor, b.anchor))
+        .forEach((g) => sections.push({ key: g.key, type, items: g.items }))
+      const rest = visibleExtensions
+        .filter((ext) => !grouped.has(ext.extensionId) && (ext.type || 'user') === type)
+        .sort(byNumber)
+      if (rest.length > 0) sections.push({ key: `type-${type}`, type, items: rest })
+    }
+    return sections
+  }, [visibleExtensions])
+  const editableExtensionTypes = useMemo(
+    () => EXTENSION_TYPES.filter((type) => canEdit && canAccessExtensionType(type, 'edit')),
+    [canEdit, canAccessExtensionType]
+  )
+  const deletableVisibleExtensions = useMemo(
+    () => visibleExtensions.filter((ext) => canDelete && canAccessExtensionType(ext.type || 'user', 'delete')),
+    [visibleExtensions, canDelete, canAccessExtensionType]
+  )
+  const deletableVisibleExtensionIds = useMemo(
+    () => new Set(deletableVisibleExtensions.map((ext) => ext.extensionId)),
+    [deletableVisibleExtensions]
+  )
+  // Extensions the caller can bulk-type-change: caller has edit permission on the current type
+  // AND on at least one non-user target type. `user` is excluded from bulk targets because
+  // assigning a user still requires the per-extension assign flow.
+  const bulkTypeTargets = useMemo(
+    () => (['room', 'department', 'common_area'] as const).filter((t) => canEdit && canAccessExtensionType(t, 'edit')),
+    [canEdit, canAccessExtensionType]
+  )
+  const typeChangeableVisibleExtensions = useMemo(
+    () =>
+      bulkTypeTargets.length > 0
+        ? visibleExtensions.filter((ext) => canEdit && canAccessExtensionType(ext.type || 'user', 'edit'))
+        : [],
+    [visibleExtensions, canEdit, canAccessExtensionType, bulkTypeTargets.length]
+  )
+  const typeChangeableVisibleExtensionIds = useMemo(
+    () => new Set(typeChangeableVisibleExtensions.map((ext) => ext.extensionId)),
+    [typeChangeableVisibleExtensions]
+  )
+  // The union: rows the user can either delete or type-change should be selectable in bulk mode.
+  const bulkSelectableExtensions = useMemo(() => {
+    const seen = new Set<string>()
+    const combined: ExtensionOverview[] = []
+    for (const ext of deletableVisibleExtensions) {
+      if (!seen.has(ext.extensionId)) {
+        seen.add(ext.extensionId)
+        combined.push(ext)
+      }
+    }
+    for (const ext of typeChangeableVisibleExtensions) {
+      if (!seen.has(ext.extensionId)) {
+        seen.add(ext.extensionId)
+        combined.push(ext)
+      }
+    }
+    return combined
+  }, [deletableVisibleExtensions, typeChangeableVisibleExtensions])
+  const bulkSelectableExtensionIds = useMemo(
+    () => new Set(bulkSelectableExtensions.map((ext) => ext.extensionId)),
+    [bulkSelectableExtensions]
+  )
+  const allDevices = (devicesData?.devices || []) as Device[]
+  const devices = allDevices.filter((d) => d.type !== 'ata')
+
+  const [editTarget, setEditTarget] = useState<ExtensionOverview | null>(null)
   const [isCreating, setIsCreating] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Extension | null>(null)
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
@@ -117,21 +335,111 @@ export default function ExtensionsPage() {
   const [vmPasswordTouched, setVmPasswordTouched] = useState(false)
   const vmPasswordTouchedRef = useRef(false)
 
+  const [showDeviceModal, setShowDeviceModal] = useState(false)
+  const [deviceModalError, setDeviceModalError] = useState<string | null>(null)
+  const [isSavingDevice, setIsSavingDevice] = useState(false)
+  const [deviceDraft, setDeviceDraft] = useState<{ mac: string; model: string }>({ mac: '', model: '' })
+
   const emptyForm = useCallback((): ExtForm => ({
     extensionId: '',
-    name: '',
+    type: 'room',
+    name: 'Room',
     outboundCid: '',
     secret: generateRandomSecret(),
     vmEnable: true,
     vmPassword: '',
-    macAddress: '',
-    lineKeys: DEFAULT_LINE_KEYS.map((k) => ({ ...k })),
+    deviceIds: [],
+    assignedUserId: '',
+    voicemailToEmail: '',
+    webphoneEnabled: false,
   }), [])
 
   const [form, setForm] = useState<ExtForm>(emptyForm())
   const [isSaving, setIsSaving] = useState(false)
+  const [assignError, setAssignError] = useState<string | null>(null)
+
+  const assignableUsers = useMemo(() => {
+    const currentAssigned = editTarget?.assignedUser ? [editTarget.assignedUser] : []
+    const members = accountMembers || []
+    const seen = new Set<string>()
+    const list: { id: string; name: string; fullName: string; email: string; label: string }[] = []
+
+    for (const m of members) {
+      seen.add(m.id)
+      const fullName = getAssignedUserFullName(m)
+      const displayName = fullName || m.email
+      list.push({
+        id: m.id,
+        name: displayName,
+        fullName,
+        email: m.email,
+        label: displayName !== m.email ? `${displayName} (${m.email})` : displayName,
+      })
+    }
+    for (const u of currentAssigned) {
+      if (seen.has(u.userId)) continue
+      const fullName = getAssignedUserFullName(u)
+      const displayName = fullName || u.email
+      list.push({
+        id: u.userId,
+        name: displayName,
+        fullName,
+        email: u.email,
+        label: displayName !== u.email ? `${displayName} (${u.email})` : displayName,
+      })
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name))
+  }, [editTarget, accountMembers])
+
+  const handleAssignedUserChange = useCallback((userId: string) => {
+    setAssignError(null)
+    setForm((prev) => ({ ...prev, assignedUserId: userId }))
+  }, [])
+
+  const handleTypeChange = useCallback((newType: string) => {
+    setForm((prev) => {
+      const updates: Partial<ExtForm> = { type: newType }
+      if (newType !== 'user' && prev.type === 'user') {
+        updates.assignedUserId = ''
+      }
+      if (newType === 'user') {
+        updates.name = ''
+      } else if (newType === 'room') {
+        updates.name = 'Room'
+        updates.assignedUserId = ''
+      } else if (prev.type === 'user' || prev.type === 'room') {
+        updates.name = ''
+      }
+      return { ...prev, ...updates }
+    })
+  }, [])
+
+  const getEffectiveExtensionName = useCallback((draft: ExtForm, extensionId: string) => {
+    const extType = draft.type || 'user'
+    if (extType === 'room') return 'Room'
+    if (extType === 'user') {
+      const assignedUser = assignableUsers.find((user) => user.id === draft.assignedUserId)
+      return assignedUser?.fullName || extensionId
+    }
+    return draft.name.trim() || extensionId
+  }, [assignableUsers])
+
+  const [bulkEditMode, setBulkEditMode] = useState(false)
+  const [selectedExtIds, setSelectedExtIds] = useState<Set<string>>(new Set())
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false)
+  const [showBulkTypeModal, setShowBulkTypeModal] = useState(false)
+  const [bulkTypeChoice, setBulkTypeChoice] = useState<'room' | 'department' | 'common_area'>('room')
 
   const showModal = isCreating || editTarget !== null
+
+  const ataDevicesForExt = useMemo(() => {
+    const extId = editTarget?.extensionId || form.extensionId
+    if (!extId) return []
+    return allDevices.filter((d) => {
+      if (d.type !== 'ata' || !Array.isArray(d.ataPorts)) return false
+      return d.ataPorts.some((p: any) => String(p.ext_number).trim() === String(extId))
+    })
+  }, [allDevices, editTarget, form.extensionId])
 
   const resetVmPasswordTouched = useCallback(() => {
     vmPasswordTouchedRef.current = false
@@ -145,41 +453,53 @@ export default function ExtensionsPage() {
     }
   }, [notification])
 
-  // (removed) separate SSH status fetch
-
   const handleOpenCreate = useCallback(() => {
-    setForm(emptyForm())
+    // Prefer 'room' as the default create type (WiseCall's chosen default); fall back to
+    // whatever the caller can create if they lack room-edit permission.
+    const nextType = editableExtensionTypes.includes('room')
+      ? 'room'
+      : (editableExtensionTypes[0] || 'user')
+    const base = emptyForm()
+    setForm({
+      ...base,
+      type: nextType,
+      name: nextType === 'room' ? 'Room' : '',
+      assignedUserId: '',
+    })
     resetVmPasswordTouched()
     setShowSecretInModal(false)
     setModalError(null)
+    setAssignError(null)
     setIsCreating(true)
-  }, [emptyForm, resetVmPasswordTouched])
+  }, [editableExtensionTypes, emptyForm, resetVmPasswordTouched])
 
   const handleOpenEdit = useCallback(async (ext: ExtensionOverview) => {
-    const prov: any = (ext as any).provision || null
     resetVmPasswordTouched()
     setModalError(null)
     setForm({
       extensionId: ext.extensionId,
-      name: ext.name || '',
+      type: ext.type || 'user',
+      name: getEditDisplayName(ext),
       outboundCid: ext.outboundCid || '',
       secret: ext.extPassword || '',
       vmEnable: ext.vmEnabled !== false,
       vmPassword: ext.vmPassword || '',
-      macAddress: prov ? formatMac(prov.macAddress) : '',
-      lineKeys: Array.isArray(prov?.lineKeys) && prov.lineKeys.length
-        ? DEFAULT_LINE_KEYS.map((d, i) => ({ ...d, ...(prov.lineKeys[i] || {}) }))
-        : DEFAULT_LINE_KEYS.map((k) => ({ ...k })),
+      deviceIds: Array.isArray(ext.devices)
+        ? (ext.devices || []).map((d) => String(d.deviceId)).filter(Boolean)
+        : [],
+      assignedUserId: ext.assignedUser?.userId ? String(ext.assignedUser.userId) : '',
+      voicemailToEmail: ext.voicemailToEmail || '',
+      webphoneEnabled: Boolean(ext.webphoneEnabled),
     })
     setShowSecretInModal(false)
+    setAssignError(null)
     setEditTarget(ext)
 
-    // Populate current voicemail PIN via SSH (GraphQL does not return it).
     if (ext.vmEnabled !== false) {
       try {
         const url = buildApiUrl(
           `/api/v1/integrations/freepbx/extensions/${ext.extensionId}/voicemail-pin`,
-          selectedUserId
+          adminScope
         )
         const { data } = await apiClient.get(url)
         const pinRaw = String(data?.data?.vmPassword || '')
@@ -191,26 +511,73 @@ export default function ExtensionsPage() {
         // Ignore; leave vmPassword as-is.
       }
     }
-  }, [resetVmPasswordTouched, selectedUserId])
+  }, [resetVmPasswordTouched, adminScope])
 
   const handleCloseModal = useCallback(() => {
     setIsCreating(false)
     setEditTarget(null)
+    setAssignError(null)
   }, [])
+
+  const replaceExtensionDevices = useCallback(async (extensionId: string, deviceIds: string[]) => {
+    const url = buildApiUrl(`/api/v1/integrations/freepbx/extensions/${extensionId}/devices`, adminScope)
+    await apiClient.put(url, { deviceIds })
+  }, [adminScope])
+
+  const toggleDeviceId = useCallback((deviceId: string) => {
+    setForm((p) => {
+      const ids = Array.isArray(p.deviceIds) ? p.deviceIds.map(String) : []
+      if (ids.includes(deviceId)) {
+        return { ...p, deviceIds: ids.filter((x) => x !== deviceId) }
+      }
+      return { ...p, deviceIds: [...ids, deviceId] }
+    })
+  }, [])
+
+  const openDeviceModal = useCallback(() => {
+    setDeviceDraft({ mac: '', model: '' })
+    setDeviceModalError(null)
+    setShowDeviceModal(true)
+  }, [])
+
+  const createDeviceInline = useCallback(async () => {
+    setDeviceModalError(null)
+    const rawMac = deviceDraft.mac.replace(/[^0-9a-fA-F]/g, '').toLowerCase()
+    if (!rawMac || rawMac.length !== 12) {
+      setDeviceModalError('MAC address must be exactly 12 hex characters.')
+      return
+    }
+    setIsSavingDevice(true)
+    try {
+      const result: any = await createDeviceMutation.mutateAsync({
+        mac: rawMac,
+        model: deviceDraft.model.trim() || undefined,
+      })
+      const newId = String(result?.device?.id || '')
+      if (newId) {
+        setForm((p) => ({ ...p, deviceIds: Array.from(new Set([...(p.deviceIds || []), newId])) }))
+      }
+      setShowDeviceModal(false)
+      setNotification({ type: 'success', message: `Device ${formatMac(rawMac)} created.` })
+    } catch (e: any) {
+      setDeviceModalError(apiErrorMessage(e, 'Failed to create device.'))
+    } finally {
+      setIsSavingDevice(false)
+    }
+  }, [deviceDraft, createDeviceMutation])
 
   const handleSave = useCallback(async () => {
     setModalError(null)
+    setAssignError(null)
 
-    if (!form.name.trim()) {
-      setModalError('Display name is required.')
+    const currentType = form.type || 'user'
+    if (!canAccessExtensionType(currentType, 'edit')) {
+      setModalError('You do not have permission to manage this extension type.')
       return
     }
 
-    const rawMac = form.macAddress.replace(/[^0-9a-fA-F]/g, '').toLowerCase()
-    if (rawMac && rawMac.length !== 12) {
-      setModalError('MAC address must be exactly 12 hex characters or left blank.')
-      return
-    }
+    const selectedDeviceIds = Array.isArray(form.deviceIds) ? form.deviceIds.map(String).filter(Boolean) : []
+    const selectedAssignedUserId = String(form.assignedUserId || '').trim()
 
     setIsSaving(true)
     try {
@@ -226,47 +593,80 @@ export default function ExtensionsPage() {
           return
         }
 
+        const createdExtensionId = form.extensionId.trim()
+        const resolvedName = getEffectiveExtensionName(form, createdExtensionId)
+
         await createMutation.mutateAsync({
-          extensionId: form.extensionId.trim(),
-          name: form.name.trim(),
+          extensionId: createdExtensionId,
+          type: form.type,
+          name: resolvedName,
           outboundCid: form.outboundCid.trim() || undefined,
           secret: form.secret || undefined,
           vmEnable: form.vmEnable,
           vmPassword: form.vmEnable ? form.vmPassword : undefined,
+          webphoneEnabled: form.webphoneEnabled || undefined,
         })
 
-        if (rawMac) {
-          await upsertProvision.mutateAsync({
-            extensionId: form.extensionId.trim(),
-            macAddress: rawMac,
-            lineKeys: form.lineKeys,
-          })
+        if (selectedDeviceIds.length) {
+          await replaceExtensionDevices(createdExtensionId, selectedDeviceIds)
+        }
+
+        if (form.type === 'user' && selectedAssignedUserId) {
+          await assignUserMutation.mutateAsync({ extensionId: createdExtensionId, userId: selectedAssignedUserId })
+        }
+
+        // Persist the WiseCall-only voicemail_to_email after create, only for non-user extensions.
+        // User extensions always email the assigned user, so the column is left null on create.
+        if (form.type !== 'user') {
+          const newVmEmail = form.voicemailToEmail.trim()
+          if (newVmEmail) {
+            await updateMutation.mutateAsync({
+              extensionId: createdExtensionId,
+              voicemailToEmail: newVmEmail,
+            })
+          }
         }
 
         setNotification({ type: 'success', message: `Extension ${form.extensionId} created successfully.` })
       } else if (editTarget) {
         const updateParams: any = { extensionId: editTarget.extensionId }
-        if (form.name.trim() !== (editTarget.name || '')) updateParams.name = form.name.trim()
+        const typeChanged = form.type !== (editTarget.type || 'user')
+        if (typeChanged) updateParams.type = form.type
+        const resolvedName = getEffectiveExtensionName(form, editTarget.extensionId)
+        if (typeChanged || resolvedName !== (editTarget.name || '')) updateParams.name = resolvedName
         if (form.outboundCid.trim() !== (editTarget.outboundCid || '')) updateParams.outboundCid = form.outboundCid.trim()
         if (form.secret && form.secret !== (editTarget.extPassword || '')) updateParams.secret = form.secret
         if (form.vmEnable !== (editTarget.vmEnabled !== false)) updateParams.vmEnable = form.vmEnable
         if (form.vmEnable && form.vmPassword) updateParams.vmPassword = form.vmPassword
+        if (form.webphoneEnabled !== Boolean(editTarget.webphoneEnabled)) updateParams.webphoneEnabled = form.webphoneEnabled
+
+        // voicemail_to_email is meaningful only for non-user extensions. For user extensions
+        // always force the column to null so a stale value can never leak into the email pipeline
+        // (e.g. after a department->user type change).
+        const prevVmEmail = String(editTarget.voicemailToEmail || '').trim()
+        if (form.type === 'user') {
+          if (prevVmEmail) {
+            updateParams.voicemailToEmail = null
+          }
+        } else {
+          const nextVmEmail = form.voicemailToEmail.trim()
+          if (nextVmEmail !== prevVmEmail) {
+            updateParams.voicemailToEmail = nextVmEmail || null
+          }
+        }
 
         const hasExtChanges = Object.keys(updateParams).length > 1
         if (hasExtChanges) {
           await updateMutation.mutateAsync(updateParams)
         }
 
-        const existingProv: any =
-          extensions.find((e) => e.extensionId === editTarget.extensionId)?.provision || null
-        if (rawMac) {
-          await upsertProvision.mutateAsync({
-            extensionId: editTarget.extensionId,
-            macAddress: rawMac,
-            lineKeys: form.lineKeys,
-          })
-        } else if (existingProv && !rawMac) {
-          await deleteProvision.mutateAsync(editTarget.extensionId)
+        const existingAssignedUserId = editTarget.assignedUser?.userId ? String(editTarget.assignedUser.userId) : ''
+        if (form.type === 'user' && selectedAssignedUserId !== existingAssignedUserId) {
+          if (selectedAssignedUserId) {
+            await assignUserMutation.mutateAsync({ extensionId: editTarget.extensionId, userId: selectedAssignedUserId })
+          } else if (existingAssignedUserId) {
+            await unassignUserMutation.mutateAsync({ extensionId: editTarget.extensionId, userId: existingAssignedUserId })
+          }
         }
 
         setNotification({ type: 'success', message: `Extension ${editTarget.extensionId} updated.` })
@@ -276,58 +676,110 @@ export default function ExtensionsPage() {
     } catch (e: any) {
       const msg = apiErrorMessage(e, 'Failed to save extension.')
       setModalError(msg)
+      setAssignError(msg)
     } finally {
       setIsSaving(false)
     }
-  }, [form, isCreating, editTarget, extensions, createMutation, updateMutation, upsertProvision, deleteProvision, handleCloseModal])
+  }, [
+    form,
+    isCreating,
+    editTarget,
+    createMutation,
+    updateMutation,
+    replaceExtensionDevices,
+    assignUserMutation,
+    unassignUserMutation,
+    canAccessExtensionType,
+    getEffectiveExtensionName,
+    handleCloseModal,
+  ])
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return
-    const isOrphaned = (deleteTarget as ExtensionOverview).deletedFromPbx === true
     try {
-      if (!isOrphaned) {
-        await deleteMutation.mutateAsync(deleteTarget.extensionId)
-      }
-      const hasProv = Boolean(extensions.find((e) => e.extensionId === deleteTarget.extensionId)?.provision)
-      if (hasProv || isOrphaned) {
-        await deleteProvision.mutateAsync(deleteTarget.extensionId).catch(() => {})
-      }
-      if (isOrphaned) {
-        queryClient.invalidateQueries({ queryKey: ['extensions-list'] })
-      }
+      await deleteMutation.mutateAsync(deleteTarget.extensionId)
       setDeleteTarget(null)
       setNotification({
         type: 'success',
-        message: isOrphaned
-          ? `Provision record for extension ${deleteTarget.extensionId} removed.`
-          : `Extension ${deleteTarget.extensionId} deleted.`,
+        message: `Extension ${deleteTarget.extensionId} deleted.`,
       })
     } catch (e: any) {
       const msg = e?.response?.data?.error || e?.message || 'Failed to delete.'
       setNotification({ type: 'error', message: msg })
     }
-  }, [deleteTarget, extensions, deleteMutation, deleteProvision, queryClient])
+  }, [deleteTarget, deleteMutation])
 
-  const handleDownload = useCallback(async (extensionId: string) => {
+  const toggleBulkSelect = useCallback((extId: string) => {
+    if (!bulkSelectableExtensionIds.has(extId)) return
+    setSelectedExtIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(extId)) next.delete(extId)
+      else next.add(extId)
+      return next
+    })
+  }, [bulkSelectableExtensionIds])
+
+  const selectAllBulk = useCallback(() => {
+    setSelectedExtIds(new Set(bulkSelectableExtensions.map((e) => e.extensionId)))
+  }, [bulkSelectableExtensions])
+
+  const selectNoneBulk = useCallback(() => {
+    setSelectedExtIds(new Set())
+  }, [])
+
+  const handleBulkDelete = useCallback(async () => {
+    const ids = Array.from(selectedExtIds).filter((id) => deletableVisibleExtensionIds.has(id))
+    if (ids.length === 0) return
     try {
-      const url = buildApiUrl(`/api/v1/yealink/provisions/${extensionId}/download`, selectedUserId)
-      const response = await apiClient.get(url, { responseType: 'blob' })
-      const disposition = response.headers['content-disposition'] || ''
-      const filenameMatch = disposition.match(/filename="?([^"]+)"?/)
-      const filename = filenameMatch?.[1] || `${extensionId}.cfg`
-      const blob = new Blob([response.data], { type: 'text/plain' })
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = filename
-      a.click()
-      URL.revokeObjectURL(a.href)
+      const result = await bulkDeleteMutation.mutateAsync(ids)
+      setShowBulkDeleteConfirm(false)
+      setSelectedExtIds(new Set())
+      setBulkEditMode(false)
+      setNotification({
+        type: 'success',
+        message: `${result.deleted ?? ids.length} extension${(result.deleted ?? ids.length) !== 1 ? 's' : ''} deleted.`,
+      })
     } catch (e: any) {
-      const msg = apiErrorMessage(e, 'Failed to download config.')
+      const msg = e?.response?.data?.error || e?.message || 'Failed to delete extensions.'
       setNotification({ type: 'error', message: msg })
     }
-  }, [selectedUserId])
+  }, [selectedExtIds, bulkDeleteMutation, deletableVisibleExtensionIds])
 
-  // Client component: don't use next/navigation redirect() (can throw during hydration).
+  const openBulkTypeModal = useCallback(() => {
+    const firstAllowed = bulkTypeTargets[0]
+    if (!firstAllowed) return
+    setBulkTypeChoice(firstAllowed)
+    setShowBulkTypeModal(true)
+  }, [bulkTypeTargets])
+
+  const handleBulkChangeType = useCallback(async () => {
+    const ids = Array.from(selectedExtIds).filter((id) => typeChangeableVisibleExtensionIds.has(id))
+    if (ids.length === 0) return
+    try {
+      const result = await bulkUpdateTypeMutation.mutateAsync({ extensionIds: ids, type: bulkTypeChoice })
+      setShowBulkTypeModal(false)
+      setSelectedExtIds(new Set())
+      setBulkEditMode(false)
+      const label = TYPE_LABELS[bulkTypeChoice] || bulkTypeChoice
+      const skippedCount = Array.isArray(result?.skipped) ? result.skipped.length : 0
+      const skippedNote = skippedCount > 0 ? ` (${skippedCount} skipped)` : ''
+      setNotification({
+        type: 'success',
+        message: `${result.updated} extension${result.updated !== 1 ? 's' : ''} changed to ${label}${skippedNote}.`,
+      })
+    } catch (e: any) {
+      const msg = e?.response?.data?.error || e?.message || 'Failed to change extension type.'
+      setNotification({ type: 'error', message: msg })
+    }
+  }, [selectedExtIds, typeChangeableVisibleExtensionIds, bulkUpdateTypeMutation, bulkTypeChoice])
+
+  const exitBulkEdit = useCallback(() => {
+    setBulkEditMode(false)
+    setSelectedExtIds(new Set())
+    setShowBulkDeleteConfirm(false)
+    setShowBulkTypeModal(false)
+  }, [])
+
   useEffect(() => {
     if (status === 'unauthenticated') {
       router.replace('/login')
@@ -335,12 +787,19 @@ export default function ExtensionsPage() {
   }, [status, router])
 
   useEffect(() => {
-    if (status === 'authenticated' && !isUserLoading && !isAllowed) {
-      router.replace('/dashboard')
-    }
-  }, [status, isUserLoading, isAllowed, router])
+    setSelectedExtIds((prev) => {
+      const next = new Set(Array.from(prev).filter((id) => bulkSelectableExtensionIds.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [bulkSelectableExtensionIds])
 
-  if (status === 'loading' || isUserLoading || status === 'unauthenticated' || !isAllowed) {
+  useEffect(() => {
+    if (status === 'authenticated' && !isUserLoading && !isPermsLoading && !isAllowed) {
+      router.replace('/home')
+    }
+  }, [status, isUserLoading, isPermsLoading, isAllowed, router])
+
+  if (status === 'loading' || isUserLoading || isPermsLoading || status === 'unauthenticated' || !isAllowed) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -353,13 +812,75 @@ export default function ExtensionsPage() {
           <div>
             <h1 className="page-title">Extensions</h1>
             <p className="page-subtitle">
-              {extData ? `${extData.totalCount} extension${extData.totalCount !== 1 ? 's' : ''}` : ''}
+              {extData ? `${visibleExtensions.length} extension${visibleExtensions.length !== 1 ? 's' : ''}` : ''}
+              {bulkSelectableExtensions.length > 0 && !bulkEditMode && (
+                <>
+                  {' \u00b7 '}
+                  <button
+                    type="button"
+                    className="sub-text-link"
+                    onClick={() => setBulkEditMode(true)}
+                  >
+                    Bulk edit
+                  </button>
+                </>
+              )}
+              {bulkEditMode && bulkSelectableExtensions.length > 0 && (
+                <>
+                  {' \u00b7 '}
+                  <button
+                    type="button"
+                    className="sub-text-link"
+                    onClick={selectedExtIds.size === bulkSelectableExtensions.length ? selectNoneBulk : selectAllBulk}
+                  >
+                    {selectedExtIds.size === bulkSelectableExtensions.length ? 'Select none' : 'Select all'}
+                  </button>
+                  {' \u00b7 '}
+                  <span className="sub-text-muted">
+                    {selectedExtIds.size} of {bulkSelectableExtensions.length} selected
+                  </span>
+                </>
+              )}
             </p>
           </div>
           <div className="header-actions">
-            <button className="primary-btn" onClick={handleOpenCreate}>
-              New
-            </button>
+            {bulkEditMode ? (
+              <>
+                <button className="ghost-btn" onClick={exitBulkEdit}>
+                  Cancel
+                </button>
+                {typeChangeableVisibleExtensions.length > 0 && bulkTypeTargets.length > 0 && (
+                  <button
+                    className="ghost-btn"
+                    onClick={openBulkTypeModal}
+                    disabled={
+                      Array.from(selectedExtIds).filter((id) => typeChangeableVisibleExtensionIds.has(id)).length === 0 ||
+                      bulkUpdateTypeMutation.isPending
+                    }
+                  >
+                    Change Type
+                  </button>
+                )}
+                {deletableVisibleExtensions.length > 0 && (
+                  <button
+                    className="ghost-btn"
+                    onClick={() => setShowBulkDeleteConfirm(true)}
+                    disabled={
+                      Array.from(selectedExtIds).filter((id) => deletableVisibleExtensionIds.has(id)).length === 0 ||
+                      bulkDeleteMutation.isPending
+                    }
+                  >
+                    Delete
+                  </button>
+                )}
+              </>
+            ) : (
+              editableExtensionTypes.length > 0 && (
+                <button className="primary-btn" onClick={handleOpenCreate}>
+                  New
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -375,104 +896,164 @@ export default function ExtensionsPage() {
           </div>
         )}
 
+
         {isLoading && !extData ? (
           <div className="loading-state">Loading extensions...</div>
-        ) : extensions.length === 0 && !errorMsg ? (
+        ) : visibleExtensions.length === 0 && !errorMsg ? (
           <div className="empty-state">
-            <p>No extensions found.</p>
-            <p className="empty-hint">Create your first extension or check your FreePBX SSH credentials in Integration settings.</p>
+            <p>No extensions available.</p>
+            <p className="empty-hint">This account has no extension cards available for your current permissions.</p>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table className="ext-table">
-              <thead>
-                <tr>
-                  <th>Extension</th>
-                  <th>Display Name</th>
-                  <th>Outbound CID</th>
-                  <th>Model</th>
-                  <th>MAC Address</th>
-                  <th>IP</th>
-                  <th>Last Provision</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'center', width: 110 }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {extensions.map((ext) => {
-                  const isOrphaned = (ext as ExtensionOverview).deletedFromPbx === true
-                  const prov = (ext as any).provision || null
-                  const model = String(prov?.model || '').trim()
-                  const ips = Array.isArray((ext as any).ips) ? (ext as any).ips : []
-                  const ipText = formatIps(ips)
-                  const lpText = formatProvision((ext as any).lastProvision)
-                  const s = (ext as any).status === 'online' ? 'online' : 'offline'
-                  return (
-                    <tr key={ext.extensionId} className={isOrphaned ? 'orphaned-row' : ''}>
-                      <td className="ext-number">{ext.extensionId}</td>
-                      <td>
-                        {isOrphaned
-                          ? <span className="deleted-label">Deleted from PBX</span>
-                          : (ext.name || '\u2014')}
-                      </td>
-                      <td>{isOrphaned ? '\u2014' : (ext.outboundCid || '\u2014')}</td>
-                      <td>{model || '\u2014'}</td>
-                      <td className="mac-cell">
-                        {prov?.macAddress ? formatMac(prov.macAddress) : '\u2014'}
-                      </td>
-                      <td className="ip-cell" title={ips.join(', ')}>{isOrphaned ? '\u2014' : (ipText || '\u2014')}</td>
-                      <td className="provision-cell" title={lpText}>{lpText || '\u2014'}</td>
-                      <td className="status-cell">
-                        {isOrphaned ? '\u2014' : (
-                          <span className={`status-text ${s === 'online' ? 'online' : ''}`}>
-                            {s === 'online' ? 'Online' : 'Offline'}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <div className="actions-cell">
-                          {!isOrphaned && prov ? (
-                            <button
-                              className="icon-action"
-                              onClick={() => handleDownload(ext.extensionId)}
-                              title="Download .cfg file"
-                            >
-                              <Download size={13} />
-                            </button>
-                          ) : (
-                            <span className="icon-action-placeholder" />
-                          )}
-                          {!isOrphaned ? (
-                            <button
-                              className="icon-action"
-                              onClick={() => handleOpenEdit(ext)}
-                              title="Edit extension"
-                            >
-                              <PenSquare size={13} />
-                            </button>
-                          ) : (
-                            <span className="icon-action-placeholder" />
-                          )}
+          <div className="table-stack">
+            {groupedExtensions.map(({ key, items }) => (
+              <div key={key} className="table-wrap">
+                <table className="ext-table">
+                  <ExtensionsTableColGroup bulkEditMode={bulkEditMode} showIpColumn={showIpColumn} />
+                  <thead>
+                    <tr>
+                      {bulkEditMode && (
+                        <th style={{ width: 44, textAlign: 'center' }}>
                           <button
-                            className="icon-action delete"
-                            onClick={() => setDeleteTarget(ext)}
-                            disabled={deleteMutation.isPending}
-                            title={isOrphaned ? 'Remove orphaned provision record' : 'Delete extension'}
+                            type="button"
+                            className={`icon-action bulk-check ${selectedExtIds.size === bulkSelectableExtensions.length && bulkSelectableExtensions.length > 0 ? 'bulk-check-selected' : ''}`}
+                            onClick={selectedExtIds.size === bulkSelectableExtensions.length ? selectNoneBulk : selectAllBulk}
+                            title={selectedExtIds.size === bulkSelectableExtensions.length ? 'Select none' : 'Select all'}
                           >
-                            <Trash size={13} />
+                            {selectedExtIds.size === bulkSelectableExtensions.length && bulkSelectableExtensions.length > 0 ? (
+                              <CheckSquare2 size={15} />
+                            ) : (
+                              <Square size={15} />
+                            )}
                           </button>
-                        </div>
-                      </td>
+                        </th>
+                      )}
+                      <th>Extension</th>
+                      <th>Type</th>
+                      <th>Display Name</th>
+                      <th>Assigned User</th>
+                      <th>VM to Email</th>
+                      <th>Outbound CID</th>
+                      <th>Device</th>
+                      {showIpColumn && <th>IP</th>}
+                      <th>Last Provision</th>
+                      <th>Status</th>
+                      {!bulkEditMode && <th style={{ textAlign: 'center' }}>Actions</th>}
                     </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {items.map((ext) => {
+                      const canEditThisType = canEdit && canAccessExtensionType(ext.type || 'user', 'edit')
+                      const canDeleteThisType = canDelete && canAccessExtensionType(ext.type || 'user', 'delete')
+                      const ips = Array.isArray(ext.ips) ? ext.ips : []
+                      const ipText = formatIps(ips)
+                      const lpText = formatProvision(ext.lastProvision)
+                      const s = ext.status === 'online' ? 'online' : 'offline'
+                      const devs = Array.isArray(ext.devices) ? ext.devices : []
+                      const devLabel = (d: any) => {
+                        const label = String(d?.label || '').trim()
+                        const makeModel = [d?.make, d?.model].filter(Boolean).join(' ').trim()
+                        if (label) return [label, d?.model].filter(Boolean).join(' ').trim()
+                        return makeModel || '\u2014'
+                      }
+                      const devTitle = devs.map(devLabel).filter(Boolean).join(', ')
+                      const devText = (() => {
+                        if (!devs.length) return '\u2014'
+                        const parts = devs.map(devLabel).filter(Boolean)
+                        if (parts.length <= 2) return parts.join(', ')
+                        return `${parts.slice(0, 2).join(', ')} +${parts.length - 2}`
+                      })()
+                      const isSelected = selectedExtIds.has(ext.extensionId)
+                      return (
+                        <tr key={ext.extensionId} className={isSelected ? 'row-selected' : ''}>
+                          {bulkEditMode && (
+                            <td style={{ textAlign: 'center', verticalAlign: 'middle' }}>
+                              {bulkSelectableExtensionIds.has(ext.extensionId) ? (
+                                <button
+                                  type="button"
+                                  className={`icon-action bulk-check ${isSelected ? 'bulk-check-selected' : ''}`}
+                                  onClick={() => toggleBulkSelect(ext.extensionId)}
+                                  title={isSelected ? 'Deselect' : 'Select'}
+                                >
+                                  {isSelected ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                                </button>
+                              ) : (
+                                <span className="bulk-check-spacer" />
+                              )}
+                            </td>
+                          )}
+                          <td className="ext-number">{ext.extensionId}</td>
+                          <td className="type-cell">{TYPE_LABELS[ext.type] || TYPE_LABELS.user}</td>
+                          <td className="text-cell">{ext.name || '\u2014'}</td>
+                          <td className="assigned-cell">
+                            {(() => {
+                              const assignedUser = ext.assignedUser
+                              if (!assignedUser) return '\u2014'
+                              const name = [assignedUser.firstName, assignedUser.lastName].filter(Boolean).join(' ').trim()
+                              return name || assignedUser.email || 'Unknown'
+                            })()}
+                          </td>
+                          <td className="text-cell">
+                            {(() => {
+                              // For user extensions, voicemail emails route to the assigned user's address.
+                              // For non-user extensions, the per-extension voicemail_to_email is the destination.
+                              const isUserType = (ext.type || 'user') === 'user'
+                              const email = isUserType
+                                ? (ext.assignedUser?.email || '')
+                                : (ext.voicemailToEmail || '')
+                              return email ? <span title={email}>{email}</span> : '\u2014'
+                            })()}
+                          </td>
+                          <td className="text-cell">{ext.outboundCid || '\u2014'}</td>
+                          <td className="device-cell" title={devTitle}>{devText}</td>
+                          {showIpColumn && <td className="ip-cell" title={ips.join(', ')}>{ipText || '\u2014'}</td>}
+                          <td className="provision-cell" title={lpText}>{lpText || '\u2014'}</td>
+                          <td className="status-cell">
+                            <span className={`status-badge ${s === 'online' ? 'status-online' : 'status-offline'}`}>
+                              {s === 'online' ? 'Online' : 'Offline'}
+                            </span>
+                            {ext.webphoneRegistered && (
+                              <span className="webphone-online-icon" title="Webphone online">
+                                <Globe size={13} strokeWidth={2} />
+                              </span>
+                            )}
+                          </td>
+                          {!bulkEditMode && (
+                            <td>
+                              <div className="actions-cell">
+                                {canEditThisType && (
+                                  <button
+                                    className="icon-action"
+                                    onClick={() => handleOpenEdit(ext)}
+                                    title="Edit extension"
+                                  >
+                                    <PenSquare size={13} />
+                                  </button>
+                                )}
+                                {canDeleteThisType && (
+                                  <button
+                                    className="icon-action delete"
+                                    onClick={() => setDeleteTarget(ext)}
+                                    disabled={deleteMutation.isPending}
+                                    title="Delete extension"
+                                  >
+                                    <Trash size={13} />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
-      {/* Unified Create / Edit Modal */}
       {showModal && (
         <div className="modal-overlay" onClick={handleCloseModal}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -486,7 +1067,6 @@ export default function ExtensionsPage() {
               </div>
             )}
 
-            {/* Extension Fields */}
             {isCreating && (
               <div className="modal-field">
                 <label>Extension Number *</label>
@@ -506,23 +1086,58 @@ export default function ExtensionsPage() {
             )}
 
             <div className="modal-field">
-              <label>Display Name *</label>
-              <input
-                type="text"
+              <label>Type</label>
+              <select
                 className="text-input"
-                placeholder="e.g. John Smith"
-                value={form.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                value={form.type}
+                onChange={(e) => handleTypeChange(e.target.value)}
                 autoFocus={!isCreating}
-              />
+              >
+                {editableExtensionTypes.map((t) => (
+                  <option key={t} value={t}>{TYPE_LABELS[t]}</option>
+                ))}
+              </select>
             </div>
+
+            {form.type === 'user' && (
+              <div className="modal-field">
+                <label>Assigned User</label>
+                {assignError && (
+                  <div className="notification error" style={{ marginBottom: 8 }}>{assignError}</div>
+                )}
+                <select
+                  className="text-input"
+                  value={form.assignedUserId}
+                  onChange={(e) => handleAssignedUserChange(e.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {assignableUsers.map((u) => (
+                    <option key={u.id} value={u.id}>{u.label}</option>
+                  ))}
+                </select>
+                <span className="field-hint">The user&apos;s full name will be synced as the extension display name.</span>
+              </div>
+            )}
+
+            {(form.type === 'department' || form.type === 'common_area' || form.type === 'room') && (
+              <div className="modal-field">
+                <label>Display Name</label>
+                <input
+                  type="text"
+                  className={`text-input${form.type === 'room' ? ' input-disabled' : ''}`}
+                  value={form.name}
+                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                  readOnly={form.type === 'room'}
+                  tabIndex={form.type === 'room' ? -1 : undefined}
+                />
+              </div>
+            )}
 
             <div className="modal-field">
               <label>Outbound CID</label>
               <input
                 type="text"
                 className="text-input"
-                placeholder="e.g. 2125551234"
                 value={form.outboundCid}
                 onChange={(e) => setForm((p) => ({ ...p, outboundCid: e.target.value }))}
               />
@@ -560,15 +1175,17 @@ export default function ExtensionsPage() {
               <span className="field-hint">SIP registration password for the phone</span>
             </div>
 
-            <div className="modal-field">
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={form.vmEnable}
-                  onChange={(e) => setForm((p) => ({ ...p, vmEnable: e.target.checked }))}
-                />
-                Enable Voicemail
-              </label>
+            <div
+              className="modal-field check-row"
+              onClick={() => setForm((p) => ({ ...p, vmEnable: !p.vmEnable }))}
+            >
+              <button
+                type="button"
+                className={`icon-action bulk-check ${form.vmEnable ? 'bulk-check-selected' : ''}`}
+              >
+                {form.vmEnable ? <CheckSquare2 size={15} /> : <Square size={15} />}
+              </button>
+              <span>Enable Voicemail</span>
             </div>
 
             {form.vmEnable && (
@@ -590,161 +1207,168 @@ export default function ExtensionsPage() {
               </div>
             )}
 
-            {/* Divider */}
+            {Boolean(accountSettings?.freepbxSettings?.webphone_enabled) && (
+              <>
+                <div
+                  className="modal-field check-row"
+                  onClick={() => setForm((p) => ({ ...p, webphoneEnabled: !p.webphoneEnabled }))}
+                >
+                  <button
+                    type="button"
+                    className={`icon-action bulk-check ${form.webphoneEnabled ? 'bulk-check-selected' : ''}`}
+                  >
+                    {form.webphoneEnabled ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                  </button>
+                  <span>Enable Webphone</span>
+                </div>
+                {form.webphoneEnabled && editTarget?.webphoneEnabled && editTarget?.webphoneWebrtcExt && (
+                  <div className="modal-field">
+                    <span className="field-hint">
+                      WebRTC extension {editTarget.webphoneWebrtcExt}
+                      {editTarget.webphoneStatus ? ` — ${editTarget.webphoneStatus}` : ''}.
+                      The assigned user can launch it from their dashboard.
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+
+            {(() => {
+              const isUserType = (form.type || 'user') === 'user'
+              if (isUserType) {
+                // For user extensions, voicemail emails always go to the assigned user's address.
+                // The field is read-only and previews that destination so admins can see where VMs will be delivered.
+                const assignedUser = assignableUsers.find((u) => u.id === form.assignedUserId) || null
+                const previewEmail = assignedUser?.email || ''
+                return (
+                  <div className="modal-field">
+                    <label>Voicemail to email</label>
+                    <input
+                      type="email"
+                      className="text-input"
+                      value={previewEmail}
+                      placeholder="Assign a user to set the destination"
+                      disabled
+                    />
+                    <span className="field-hint">
+                      User extensions automatically email voicemails to the assigned user&apos;s address.
+                    </span>
+                  </div>
+                )
+              }
+              return (
+                <div className="modal-field">
+                  <label>Voicemail to email</label>
+                  <input
+                    type="email"
+                    className="text-input"
+                    placeholder="name@example.com"
+                    value={form.voicemailToEmail}
+                    onChange={(e) => setForm((p) => ({ ...p, voicemailToEmail: e.target.value }))}
+                  />
+                  <span className="field-hint">
+                    Optional. When voicemail-to-email is enabled for the account, voicemails received at this
+                    extension are sent here. Leave blank to disable for this extension.
+                  </span>
+                </div>
+              )
+            })()}
+
             <div className="section-divider">
-              <span>Phone Provisioning</span>
+              <span>Devices</span>
             </div>
 
             <div className="modal-field">
-              <label>MAC Address</label>
-              <input
-                type="text"
-                className="text-input mono-input"
-                placeholder="AA:BB:CC:DD:EE:FF"
-                value={form.macAddress}
-                onChange={(e) => {
-                  setForm((p) => ({ ...p, macAddress: autoFormatMac(e.target.value) }))
-                }}
-              />
-              <span className="field-hint">Leave blank to skip provisioning. Enter the 12-character hex address from the phone label.</span>
-            </div>
-
-            {form.macAddress.replace(/[^0-9a-fA-F]/g, '').length > 0 && (
-              <div className="modal-field">
-                <label>Line Keys</label>
-                <table className="linekey-table">
-                  <thead>
-                    <tr>
-                      <th>Key</th>
-                      <th>Type</th>
-                      <th>Label</th>
-                      <th>Value</th>
-                      <th>Account</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {form.lineKeys.map((lk, idx) => {
-                      const keyType = lk.type || 'disabled'
+              {(() => {
+                const devs = editTarget?.devices || []
+                if (!devs.length) return <span className="device-none">No devices assigned</span>
+                return (
+                  <div className="device-readonly-list">
+                    {devs.map((d: any) => {
+                      const name = [d?.make, d?.model].filter(Boolean).join(' ') || 'Device'
+                      const mac = d?.mac ? formatMac(String(d.mac)) : ''
                       return (
-                        <tr key={idx}>
-                          <td className="linekey-name">{idx + 1}</td>
-                          <td>
-                            <select
-                              className="linekey-select linekey-select-type"
-                              value={keyType}
-                              onChange={(e) => {
-                                const val = e.target.value as 'line' | 'blf' | 'disabled'
-                                setForm((p) => {
-                                  const keys = [...p.lineKeys]
-                                  if (val === 'line') keys[idx] = { type: 'line', account: lk.account || 1 }
-                                  else if (val === 'blf') keys[idx] = { type: 'blf', label: '', value: '', account: lk.account || 1 }
-                                  else keys[idx] = { type: 'disabled' }
-                                  return { ...p, lineKeys: keys }
-                                })
-                              }}
-                            >
-                              <option value="disabled">Blank</option>
-                              <option value="line">Line</option>
-                              <option value="blf">BLF</option>
-                            </select>
-                          </td>
-                          <td className="linekey-cell-label">
-                            {keyType === 'blf' ? (
-                              <input
-                                className="linekey-input"
-                                type="text"
-                                placeholder="Label"
-                                value={lk.label || ''}
-                                onChange={(e) => setForm((p) => {
-                                  const keys = [...p.lineKeys]
-                                  keys[idx] = { ...keys[idx], label: e.target.value }
-                                  return { ...p, lineKeys: keys }
-                                })}
-                              />
-                            ) : keyType === 'line' ? (
-                              <span className="linekey-static">
-                                {[form.extensionId, form.name].filter(Boolean).join(' ')}
-                              </span>
-                            ) : (
-                              <span className="linekey-placeholder" />
-                            )}
-                          </td>
-                          <td className="linekey-cell-value">
-                            {keyType === 'blf' ? (
-                              <input
-                                className="linekey-input"
-                                type="text"
-                                placeholder="Ext #"
-                                value={lk.value || ''}
-                                onChange={(e) => setForm((p) => {
-                                  const keys = [...p.lineKeys]
-                                  keys[idx] = { ...keys[idx], value: e.target.value }
-                                  return { ...p, lineKeys: keys }
-                                })}
-                              />
-                            ) : (
-                              <span className="linekey-placeholder" />
-                            )}
-                          </td>
-                          <td className="linekey-cell-account">
-                            {keyType !== 'disabled' ? (
-                              <select
-                                className="linekey-select linekey-select-account"
-                                value={lk.account || 1}
-                                onChange={(e) => setForm((p) => {
-                                  const keys = [...p.lineKeys]
-                                  keys[idx] = { ...keys[idx], account: Number(e.target.value) }
-                                  return { ...p, lineKeys: keys }
-                                })}
-                              >
-                                <option value={1}>1</option>
-                                <option value={2}>2</option>
-                                <option value={3}>3</option>
-                                <option value={4}>4</option>
-                              </select>
-                            ) : (
-                              <span className="linekey-placeholder" />
-                            )}
-                          </td>
-                        </tr>
+                        <div key={d.deviceId} className="device-readonly-item">
+                          {name}{mac ? ` (${mac})` : ''}
+                        </div>
                       )
                     })}
-                  </tbody>
-                </table>
-                <span className="field-hint">Disabled keys will be explicitly cleared on the phone.</span>
-              </div>
-            )}
+                  </div>
+                )
+              })()}
+              <span className="field-hint">Manage device assignments from the Devices page.</span>
+            </div>
 
             <div className="modal-actions">
               <button className="ghost-btn" onClick={handleCloseModal}>
                 Cancel
               </button>
-              <button
-                className="primary-btn"
-                onClick={handleSave}
-                disabled={isSaving}
-              >
-                {isSaving ? 'Saving...' : (isCreating ? 'Create Extension' : 'Save Changes')}
+              {canEdit && (
+                <button
+                  className="primary-btn"
+                  onClick={handleSave}
+                  disabled={isSaving}
+                >
+                  {isSaving ? 'Saving...' : (isCreating ? 'Create Extension' : 'Save Changes')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeviceModal && (
+        <div className="modal-overlay" onClick={() => setShowDeviceModal(false)}>
+          <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
+            <h2 className="modal-title">New Device</h2>
+            {deviceModalError && (
+              <div className="notification error" style={{ marginBottom: 12 }}>
+                {deviceModalError}
+              </div>
+            )}
+            <div className="modal-field">
+              <label>MAC Address *</label>
+              <input
+                type="text"
+                className="text-input mono-input"
+                placeholder="AA:BB:CC:DD:EE:FF"
+                value={deviceDraft.mac}
+                onChange={(e) => setDeviceDraft((p) => ({ ...p, mac: autoFormatMac(e.target.value) }))}
+                autoFocus
+              />
+            </div>
+            <div className="modal-field">
+              <label>Model</label>
+              <input
+                type="text"
+                className="text-input"
+                placeholder="e.g. Yealink SIP-T54W"
+                value={deviceDraft.model}
+                onChange={(e) => setDeviceDraft((p) => ({ ...p, model: e.target.value }))}
+              />
+            </div>
+            <div className="modal-actions">
+              <button className="ghost-btn" onClick={() => setShowDeviceModal(false)}>
+                Cancel
+              </button>
+              <button className="primary-btn" onClick={createDeviceInline} disabled={isSavingDevice}>
+                {isSavingDevice ? 'Saving...' : 'Create Device'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
       {deleteTarget && (() => {
-        const isOrphanedDel = (deleteTarget as ExtensionOverview).deletedFromPbx === true
         return (
           <div className="modal-overlay" onClick={() => setDeleteTarget(null)}>
             <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
               <h2 className="modal-title">
-                {isOrphanedDel ? 'Remove Provision Record' : 'Delete Extension'}
+                Delete Extension
               </h2>
               <p className="modal-body">
-                {isOrphanedDel
-                  ? <>Remove the orphaned provision record for extension <strong>{deleteTarget.extensionId}</strong>? The extension no longer exists on FreePBX.</>
-                  : <>Are you sure you want to delete extension <strong>{deleteTarget.extensionId}</strong>
-                    {deleteTarget.name ? ` (${deleteTarget.name})` : ''}? This cannot be undone.</>}
+                <>Are you sure you want to delete extension <strong>{deleteTarget.extensionId}</strong>
+                  {deleteTarget.name ? ` (${deleteTarget.name})` : ''}? This cannot be undone.</>
               </p>
               <div className="modal-actions">
                 <button className="ghost-btn" onClick={() => setDeleteTarget(null)}>
@@ -755,7 +1379,81 @@ export default function ExtensionsPage() {
                   onClick={handleDelete}
                   disabled={deleteMutation.isPending}
                 >
-                  {deleteMutation.isPending ? 'Removing...' : isOrphanedDel ? 'Remove' : 'Delete'}
+                  {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {showBulkDeleteConfirm && (
+        <div className="modal-overlay" onClick={() => setShowBulkDeleteConfirm(false)}>
+          <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
+            <h2 className="modal-title">Delete Extensions</h2>
+            <p className="modal-body">
+              Are you sure you want to delete <strong>{selectedExtIds.size}</strong> extension{selectedExtIds.size !== 1 ? 's' : ''}? This cannot be undone.
+            </p>
+            <div className="modal-actions">
+              <button className="ghost-btn" onClick={() => setShowBulkDeleteConfirm(false)}>
+                Cancel
+              </button>
+              <button
+                className="delete-btn-confirm"
+                onClick={handleBulkDelete}
+                disabled={bulkDeleteMutation.isPending}
+              >
+                {bulkDeleteMutation.isPending ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBulkTypeModal && (() => {
+        const eligibleIds = Array.from(selectedExtIds).filter((id) => typeChangeableVisibleExtensionIds.has(id))
+        const skippedCount = selectedExtIds.size - eligibleIds.length
+        return (
+          <div className="modal-overlay" onClick={() => setShowBulkTypeModal(false)}>
+            <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
+              <h2 className="modal-title">Change Extension Type</h2>
+              <p className="modal-body">
+                Set type for <strong>{eligibleIds.length}</strong> extension{eligibleIds.length !== 1 ? 's' : ''}.
+                Display names will not be changed.
+                {skippedCount > 0 && (
+                  <>
+                    {' '}
+                    <span className="sub-text-muted">
+                      ({skippedCount} not editable, will be skipped.)
+                    </span>
+                  </>
+                )}
+              </p>
+              <div className="form-group" style={{ marginTop: 12 }}>
+                <label className="form-label">Type</label>
+                <select
+                  className="form-input"
+                  value={bulkTypeChoice}
+                  onChange={(e) => setBulkTypeChoice(e.target.value as 'room' | 'department' | 'common_area')}
+                >
+                  {bulkTypeTargets.map((t) => (
+                    <option key={t} value={t}>{TYPE_LABELS[t]}</option>
+                  ))}
+                </select>
+                <p className="card-hint" style={{ marginTop: 6 }}>
+                  To assign a specific user, edit each extension individually.
+                </p>
+              </div>
+              <div className="modal-actions">
+                <button className="ghost-btn" onClick={() => setShowBulkTypeModal(false)}>
+                  Cancel
+                </button>
+                <button
+                  className="primary-btn"
+                  onClick={handleBulkChangeType}
+                  disabled={eligibleIds.length === 0 || bulkUpdateTypeMutation.isPending}
+                >
+                  {bulkUpdateTypeMutation.isPending ? 'Saving...' : 'Change Type'}
                 </button>
               </div>
             </div>
@@ -787,6 +1485,48 @@ export default function ExtensionsPage() {
           color: #787774;
           font-size: 13px;
         }
+        .sub-text-link {
+          background: none;
+          border: none;
+          padding: 0;
+          font-size: 13px;
+          color: #787774;
+          cursor: pointer;
+          text-decoration: underline;
+          font-family: inherit;
+        }
+        .sub-text-link:hover {
+          color: #37352f;
+        }
+        .sub-text-muted {
+          font-size: 13px;
+          color: #787774;
+        }
+        .bulk-check {
+          padding: 4px;
+          color: #787774;
+        }
+        .bulk-check:hover {
+          color: var(--app-accent);
+        }
+        .bulk-check.bulk-check-selected {
+          color: var(--app-accent);
+        }
+        .bulk-check-spacer {
+          display: inline-block;
+          width: 24px;
+          height: 24px;
+        }
+        .check-row {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          cursor: pointer;
+          font-size: 13px;
+        }
+        .row-selected {
+          background: #f0f4ff;
+        }
         .header-actions {
           display: flex;
           gap: 10px;
@@ -796,7 +1536,7 @@ export default function ExtensionsPage() {
           padding: 8px 16px;
           border: 1px solid #d7d5d1;
           background: #fff;
-          border-radius: 6px;
+          border-radius: 7px;
           font-size: 13px;
           cursor: pointer;
           color: #37352f;
@@ -819,7 +1559,7 @@ export default function ExtensionsPage() {
           background: var(--app-accent);
           color: #fff;
           border: none;
-          border-radius: 6px;
+          border-radius: 7px;
           font-size: 13px;
           font-weight: 500;
           cursor: pointer;
@@ -835,7 +1575,7 @@ export default function ExtensionsPage() {
         }
         .notification {
           padding: 10px 16px;
-          border-radius: 6px;
+          border-radius: 8px;
           font-size: 13px;
           margin-bottom: 16px;
         }
@@ -868,15 +1608,22 @@ export default function ExtensionsPage() {
           font-size: 13px;
           color: #a5a5a0;
         }
+        .table-stack {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
         .table-wrap {
           background: #fff;
           border: 1px solid #e9e9e7;
-          border-radius: 6px;
-          overflow: auto;
+          border-radius: 8px;
+          overflow-x: hidden;
+          overflow-y: visible;
         }
         .ext-table {
           width: 100%;
           border-collapse: collapse;
+          table-layout: fixed;
           font-size: 13px;
           font-family: inherit;
         }
@@ -906,6 +1653,12 @@ export default function ExtensionsPage() {
         .ext-number {
           font-weight: 600;
           font-variant-numeric: tabular-nums;
+        }
+        .text-cell {
+          font-size: 12px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .password-row {
           display: flex;
@@ -937,43 +1690,72 @@ export default function ExtensionsPage() {
           color: #37352f;
           background: #f0f0ee;
         }
-        .mac-cell {
-          font-family: 'SF Mono', 'Menlo', 'Monaco', monospace;
+        .type-cell {
           font-size: 12px;
           white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .input-disabled {
+          background: #f7f6f3 !important;
+          color: #a5a5a0 !important;
+          cursor: not-allowed;
+        }
+        .assigned-cell {
+          font-size: 12px;
+          white-space: nowrap;
+          max-width: 200px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .device-cell {
+          font-size: 12px;
+          white-space: nowrap;
+          max-width: 260px;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .ip-cell {
           font-size: 12px;
           white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .provision-cell {
           font-size: 12px;
           white-space: nowrap;
-        }
-        .orphaned-row {
-          background: #fafaf9;
-        }
-        .orphaned-row td {
-          color: #a5a5a0;
-        }
-        .orphaned-row .ext-number {
-          color: #a5a5a0;
-        }
-        .deleted-label {
-          color: #c0362c;
-          font-size: 12px;
-          font-style: italic;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .status-cell {
           white-space: nowrap;
         }
-        .status-text {
-          font-size: 13px;
-          color: inherit;
-        }
-        .status-text.online {
+        .webphone-online-icon {
+          display: inline-flex;
+          align-items: center;
+          margin-left: 6px;
           color: var(--app-accent);
-          font-weight: 600;
+          vertical-align: middle;
+        }
+        .status-badge {
+          display: inline-flex;
+          align-items: center;
+          padding: 2px 8px;
+          border-radius: 3px;
+          font-size: 12px;
+          font-weight: 400;
+          letter-spacing: 0;
+          white-space: nowrap;
+          line-height: 1.4;
+          border: none;
+        }
+        .status-badge.status-online {
+          background-color: var(--app-accent-soft-bg);
+          color: var(--app-accent-hover);
+        }
+        .status-badge.status-offline {
+          background-color: rgba(55, 53, 47, 0.09);
+          color: #37352f;
         }
         .actions-cell {
           display: flex;
@@ -987,7 +1769,7 @@ export default function ExtensionsPage() {
           justify-content: center;
           width: 28px;
           height: 28px;
-          border-radius: 6px;
+          border-radius: 7px;
           border: none;
           background: none;
           color: #5f5e59;
@@ -1005,11 +1787,6 @@ export default function ExtensionsPage() {
         .icon-action:disabled {
           opacity: 0.35;
           cursor: not-allowed;
-        }
-        .icon-action-placeholder {
-          display: inline-block;
-          width: 28px;
-          height: 28px;
         }
 
         /* Modal */
@@ -1063,7 +1840,7 @@ export default function ExtensionsPage() {
         .text-input {
           width: 100%;
           border: 1px solid #e9e9e7;
-          border-radius: 6px;
+          border-radius: 7px;
           padding: 9px 12px;
           background: #fff;
           font-size: 13px;
@@ -1103,91 +1880,24 @@ export default function ExtensionsPage() {
           height: 1px;
           background: #e9e9e7;
         }
-        .linekey-table {
-          width: 100%;
-          table-layout: fixed;
-          border-collapse: collapse;
-          font-size: 13px;
+        .device-readonly-list {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
         }
-        .linekey-table th:nth-child(1) { width: 8%; }
-        .linekey-table th:nth-child(2) { width: 18%; }
-        .linekey-table th:nth-child(3) { width: 30%; }
-        .linekey-table th:nth-child(4) { width: 30%; }
-        .linekey-table th:nth-child(5) { width: 14%; }
-        .linekey-table th {
-          text-align: left;
+        .device-readonly-item {
+          font-size: 13px;
+          color: #37352f;
+          padding: 2px 0;
+        }
+        .device-none {
+          font-size: 13px;
+          color: #a5a5a0;
+        }
+        .user-email-hint {
           font-size: 11px;
-          font-weight: 600;
           color: #787774;
-          text-transform: uppercase;
-          letter-spacing: 0.3px;
-          padding: 6px 6px 6px 0;
-          border-bottom: 1px solid #e9e9e7;
-        }
-        .linekey-table td {
-          padding: 6px 6px 6px 0;
-          vertical-align: middle;
-          border-bottom: 1px solid #f0f0ee;
-        }
-        .linekey-placeholder {
-          display: inline-block;
-          min-height: 18px;
-          width: 100%;
-          color: #c4c4bf;
-          font-size: 13px;
-        }
-        .linekey-table tr:last-child td {
-          border-bottom: none;
-        }
-        .linekey-table th:first-child { text-align: center; }
-        .linekey-table td:nth-child(2),
-        .linekey-table th:nth-child(2) {
-          padding-left: 10px;
-        }
-        .linekey-name {
-          font-weight: 500;
-          color: #37352f;
-          white-space: nowrap;
-          text-align: center;
-        }
-        .linekey-select {
-          width: 100%;
-          padding: 4px 6px;
-          border: 1px solid #e0e0de;
-          border-radius: 4px;
-          font-size: 13px;
-          font-family: inherit;
-          background: #fff;
-          color: #37352f;
-        }
-        .linekey-select-account {
-          width: 46px;
-          padding-right: 0;
-        }
-        .linekey-cell-account {
-          white-space: nowrap;
-        }
-        .linekey-select:focus {
-          outline: none;
-          border-color: var(--app-accent, #7c5cfc);
-        }
-        .linekey-input {
-          width: 100%;
-          padding: 4px 6px;
-          border: 1px solid #e0e0de;
-          border-radius: 4px;
-          font-size: 13px;
-          font-family: inherit;
-          color: #37352f;
-          box-sizing: border-box;
-        }
-        .linekey-input:focus {
-          outline: none;
-          border-color: var(--app-accent, #7c5cfc);
-        }
-        .linekey-static {
-          color: #787774;
-          font-size: 13px;
+          margin-left: 6px;
         }
         .modal-actions {
           display: flex;
@@ -1200,7 +1910,7 @@ export default function ExtensionsPage() {
           background: #c0362c;
           color: #fff;
           border: none;
-          border-radius: 6px;
+          border-radius: 7px;
           font-size: 13px;
           font-weight: 500;
           cursor: pointer;

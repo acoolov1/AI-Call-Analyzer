@@ -1,10 +1,12 @@
 import { FreePbxService } from '../services/freepbx.service.js';
-import { Call } from '../models/Call.js';
+import { Interaction } from '../models/Interaction.js';
 import { CALL_SOURCE, CALL_STATUS } from '../utils/constants.js';
 import { CallProcessingService } from '../services/call-processing.service.js';
+import { OpenAIService } from '../services/openai.service.js';
 import { logger } from '../utils/logger.js';
 import { config } from '../config/env.js';
 import { User } from '../models/User.js';
+import { AccountSettings } from '../models/AccountSettings.js';
 
 let schedulerHandle = null;
 let lastRun = null;
@@ -21,10 +23,22 @@ export function getFreePbxSyncStatus() {
   };
 }
 
-export async function runFreePbxSync({ reason = 'manual', userId } = {}) {
+export async function runFreePbxSync({ reason = 'manual', userId, accountId } = {}) {
   const targetUserId = userId || getTargetUserId();
-  const freepbxSettings = await User.getFreePbxSettingsRaw(targetUserId);
-  const openaiSettings = await User.getOpenAISettingsRaw(targetUserId);
+
+  let freepbxSettings;
+  let openaiSettings;
+
+  if (accountId) {
+    freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
+  } else {
+    const resolvedAccountId = await User.getAccountIdForUser(targetUserId);
+    freepbxSettings = resolvedAccountId
+      ? await AccountSettings.getFreepbxSettings(resolvedAccountId)
+      : null;
+  }
+
+  openaiSettings = await OpenAIService.getSettingsForUser(targetUserId);
 
   if (!FreePbxService.isEnabled(freepbxSettings)) {
     return { synced: 0, skipped: true, reason: 'disabled' };
@@ -36,19 +50,19 @@ export async function runFreePbxSync({ reason = 'manual', userId } = {}) {
 
   inFlight = true;
   try {
-    const latest = await Call.findLatestBySource(targetUserId, CALL_SOURCE.FREEPBX);
+    const latest = await Interaction.findLatestBySource(targetUserId, CALL_SOURCE.FREEPBX);
     const since = latest?.externalCreatedAt || latest?.createdAt;
 
     const recordings = await FreePbxService.listRecordings({ since, settings: freepbxSettings });
     let synced = 0;
 
     for (const recording of recordings) {
-      const existing = await Call.findBySourceAndExternalId(CALL_SOURCE.FREEPBX, recording.name);
+      const existing = await Interaction.findBySourceAndExternalId(CALL_SOURCE.FREEPBX, recording.name);
       if (existing) {
         continue;
       }
 
-      const call = await Call.create({
+      const call = await Interaction.create({
         userId: targetUserId,
         callSid: `freepbx-${recording.name}`,
         recordingSid: recording.name,
@@ -119,4 +133,3 @@ export function scheduleFreePbxSync() {
 
   logger.info({ intervalMinutes }, 'Scheduled FreePBX sync job');
 }
-

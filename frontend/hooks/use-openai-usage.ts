@@ -13,18 +13,22 @@ export type OpenAIUsageHistoryPoint = {
 
 export function useOpenAIUsageHistory(params: {
   viewingUserId?: string | null
+  viewingAccountId?: string | null
   scope?: 'all' | 'user'
   startDate?: string | null
   endDate?: string | null
   enabled?: boolean
 }) {
-  const { viewingUserId, scope, startDate, endDate, enabled = true } = params || {}
+  const { viewingUserId, viewingAccountId, scope, startDate, endDate, enabled = true } = params || {}
 
   return useQuery<{ points: OpenAIUsageHistoryPoint[] }>({
-    queryKey: ['openai-usage-history', { viewingUserId, scope, startDate, endDate }],
+    queryKey: ['openai-usage-history', { viewingUserId, viewingAccountId, scope, startDate, endDate }],
     enabled,
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/integrations/openai/usage-history', viewingUserId)
+      const url = buildApiUrl('/api/v1/integrations/openai/usage-history', {
+        userId: viewingUserId,
+        accountId: viewingAccountId,
+      })
       const q: any = {}
       if (startDate) q.startDate = startDate
       if (endDate) q.endDate = endDate

@@ -96,7 +96,7 @@ export async function initializeWorkers() {
       
       const { OpenAIService: OpenAIServiceForTranscribe } = await import('../services/openai.service.js');
       const { PciRedactionService } = await import('../services/pci-redaction.service.js');
-      const { Call } = await import('../models/Call.js');
+      const { Interaction } = await import('../models/Interaction.js');
       const { REDACTION_STATUS } = await import('../utils/constants.js');
       
       const tempFilePath = path.join(process.cwd(), `temp-recording-${callId}.wav`);
@@ -129,7 +129,7 @@ export async function initializeWorkers() {
             reason: String(s.reason || 'unknown'),
           }));
 
-          await Call.update(callId, null, {
+          await Interaction.update(callId, null, {
             redactionStatus: REDACTION_STATUS.COMPLETED,
             redacted: true,
             redactedSegments: JSON.stringify(cleanSegments),
@@ -139,13 +139,13 @@ export async function initializeWorkers() {
           });
         } catch (error) {
           logger.error({ error: error.message, callId }, 'Redaction/muting failed in transcription worker');
-          await Call.update(callId, null, {
+          await Interaction.update(callId, null, {
             redactionStatus: REDACTION_STATUS.FAILED,
           }).catch(() => {});
         }
       } else if (textWasSanitized) {
         // No audio spans, but text was sanitized (e.g., DOB with no detectable audio timeline)
-        await Call.update(callId, null, {
+        await Interaction.update(callId, null, {
           redactionStatus: REDACTION_STATUS.COMPLETED,
           redacted: true,
           redactedSegments: JSON.stringify([]),
@@ -153,7 +153,7 @@ export async function initializeWorkers() {
         }).catch(() => {});
       } else {
         // Mark as not needed (no redaction required)
-        await Call.update(callId, null, {
+        await Interaction.update(callId, null, {
           redactionStatus: REDACTION_STATUS.NOT_NEEDED,
           redacted: false,
           redactedSegments: JSON.stringify([]),
@@ -209,10 +209,10 @@ export async function initializeWorkers() {
       const gptTotalTokens = usage?.total_tokens ?? null;
       
       // Update call and save metadata
-      const { Call } = await import('../models/Call.js');
+      const { Interaction } = await import('../models/Interaction.js');
       const { CALL_STATUS } = await import('../utils/constants.js');
       
-      await Call.update(callId, null, {
+      await Interaction.update(callId, null, {
         transcript,
         analysis: analysisText,
         status: CALL_STATUS.COMPLETED,
@@ -287,7 +287,7 @@ export async function queueAnalysis(callId, transcript) {
     // Fallback to synchronous processing
     logger.info({ callId }, 'Redis not available, processing synchronously');
     const { OpenAIService } = await import('../services/openai.service.js');
-    const { Call } = await import('../models/Call.js');
+    const { Interaction } = await import('../models/Interaction.js');
     const { CallProcessingService } = await import('../services/call-processing.service.js');
     const { CALL_STATUS } = await import('../utils/constants.js');
     
@@ -301,7 +301,7 @@ export async function queueAnalysis(callId, transcript) {
     const gptOutputTokens = usage?.completion_tokens ?? null;
     const gptTotalTokens = usage?.total_tokens ?? null;
     
-    await Call.update(callId, null, {
+    await Interaction.update(callId, null, {
       transcript,
       analysis: analysisText,
       status: CALL_STATUS.COMPLETED,

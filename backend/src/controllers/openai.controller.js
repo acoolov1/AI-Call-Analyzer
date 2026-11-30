@@ -30,13 +30,12 @@ export class OpenAIController {
       const userId = OpenAIController.getTargetUserId(req);
       const { apiKey, whisperModel, gptModel } = req.body;
       
-      // If no API key provided in request, try to get saved one from user settings
+      // If no API key provided in request, try to get saved one
       let finalApiKey = apiKey;
       
       if (!finalApiKey || !finalApiKey.trim()) {
-        const { User } = await import('../models/User.js');
-        const savedSettings = await User.getOpenAISettingsRaw(userId);
-        finalApiKey = savedSettings?.api_key;
+        const settings = await OpenAIService.getSettingsForUser(userId);
+        finalApiKey = settings?.api_key;
         
         if (!finalApiKey) {
           return res.status(400).json({

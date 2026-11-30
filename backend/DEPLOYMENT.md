@@ -57,8 +57,8 @@ free -h   # Should show 4.0Gi under Swap total
 ### Using PostgreSQL Directly
 
 1. Install PostgreSQL on your VPS
-2. Create database: `createdb ai_call_analysis`
-3. Run schema: `psql ai_call_analysis < src/config/schema.sql`
+2. Create database: `createdb wisecall`
+3. Run schema: `psql wisecall < src/config/schema.sql`
 4. Add connection string to `.env`
 
 ## Redis Setup
@@ -104,7 +104,7 @@ Example Nginx configuration:
 ```nginx
 server {
     listen 80;
-    server_name api.yourdomain.com;
+    server_name api.wisecall.co;
 
     location / {
         proxy_pass http://localhost:3000;
@@ -122,7 +122,7 @@ server {
 
 Then set up SSL with Let's Encrypt:
 ```bash
-sudo certbot --nginx -d api.yourdomain.com
+sudo certbot --nginx -d api.wisecall.co
 ```
 
 ## Environment Variables

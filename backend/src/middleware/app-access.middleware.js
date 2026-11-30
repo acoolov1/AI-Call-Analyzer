@@ -15,15 +15,22 @@ export async function requireAppAccess(req, res, next) {
       ? req.user
       : await User.getAuthContext(req.user.id);
 
-    const allowed = authContext?.role === 'super_admin' || authContext?.canUseApp !== false;
-    if (!allowed) {
+    const isSuperAdmin = authContext?.role === 'super_admin';
+    const hasAppAccess = authContext?.canUseApp !== false;
+    const accountActive = authContext?.accountActive !== false;
+
+    if (!isSuperAdmin && !accountActive) {
+      throw new ForbiddenError('Account is inactive');
+    }
+
+    if (!isSuperAdmin && !hasAppAccess) {
       throw new ForbiddenError('App access required');
     }
 
     req.user.role = authContext?.role || req.user.role || 'user';
     req.user.isAdmin = authContext?.isAdmin === true;
     req.user.canUseApp = authContext?.canUseApp !== false;
-    req.user.canUseFreepbxManager = authContext?.canUseFreepbxManager === true;
+    req.user.accountStatus = authContext?.accountStatus || null;
     next();
   } catch (error) {
     next(error);

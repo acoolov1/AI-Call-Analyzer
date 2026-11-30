@@ -13,6 +13,10 @@ function shellEscapeSingleQuotes(value) {
 }
 
 export class FreePbxSshService {
+  static shellEscape(value) {
+    return shellEscapeSingleQuotes(value);
+  }
+
   static resolveRemotePath(recordingPath, settings) {
     if (!recordingPath) {
       throw new Error('Recording path is required for SSH download');
@@ -81,6 +85,75 @@ export class FreePbxSshService {
     }
 
     return config;
+  }
+
+  static async connect(settings) {
+    const sshConfig = this.getSshConfig(settings);
+    const { Client } = await import('ssh2');
+    const conn = new Client();
+
+    await new Promise((resolve, reject) => {
+      conn
+        .on('ready', resolve)
+        .on('error', reject)
+        .connect({
+          ...sshConfig,
+          privateKey: sshConfig.privateKey,
+        });
+    });
+
+    return conn;
+  }
+
+  static execWithTimeout(conn, command, timeoutMs = 25000, options = {}) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        try {
+          conn.end();
+        } catch {}
+        reject(new Error(`SSH command timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+
+      conn.exec(command, { pty: false, ...options }, (err, stream) => {
+        if (err) {
+          clearTimeout(timer);
+          return reject(err);
+        }
+
+        let stdout = '';
+        let stderr = '';
+        stream
+          .on('close', (code) => {
+            clearTimeout(timer);
+            if (code && code !== 0) {
+              return reject(new Error(stderr.trim() || `Remote command exited with code ${code}`));
+            }
+            resolve({ stdout, stderr, code });
+          })
+          .on('data', (data) => {
+            stdout += data.toString('utf-8');
+          });
+
+        stream.stderr.on('data', (data) => {
+          stderr += data.toString('utf-8');
+        });
+      });
+    });
+  }
+
+  static async withConnection(settings, callback) {
+    const conn = await this.connect(settings);
+    try {
+      return await callback(conn);
+    } finally {
+      try {
+        conn.end();
+      } catch {}
+    }
+  }
+
+  static async exec(settings, command, timeoutMs = 25000, options = {}) {
+    return this.withConnection(settings, (conn) => this.execWithTimeout(conn, command, timeoutMs, options));
   }
 
   /**
@@ -154,71 +227,22 @@ export class FreePbxSshService {
   static async getFolderStats(settings) {
     const basePath = (settings?.ssh_base_path || DEFAULT_BASE_PATH).replace(/\/+$/, '');
     const quotedBase = shellEscapeSingleQuotes(basePath);
-    const sshConfig = this.getSshConfig(settings);
-
-    // Use SSH exec for fast server-side counting (avoid slow recursive SFTP listing).
-    const { Client } = await import('ssh2');
-
-    const execWithTimeout = (conn, command, timeoutMs = 25000) =>
-      new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          try {
-            conn.end();
-          } catch {}
-          reject(new Error(`SSH command timed out after ${timeoutMs}ms`));
-        }, timeoutMs);
-
-        conn.exec(command, (err, stream) => {
-          if (err) {
-            clearTimeout(timer);
-            return reject(err);
-          }
-          let stdout = '';
-          let stderr = '';
-          stream
-            .on('close', (code) => {
-              clearTimeout(timer);
-              if (code && code !== 0 && stderr) {
-                return reject(new Error(stderr.trim()));
-              }
-              resolve({ stdout, stderr });
-            })
-            .on('data', (data) => {
-              stdout += data.toString('utf-8');
-            });
-          stream.stderr.on('data', (data) => {
-            stderr += data.toString('utf-8');
-          });
-        });
-      });
-
-    const conn = new Client();
-    try {
-      await new Promise((resolve, reject) => {
-        conn
-          .on('ready', resolve)
-          .on('error', reject)
-          .connect({
-            ...sshConfig,
-            // ssh2 expects string for privateKey too; Buffer works, but be explicit.
-            privateKey: sshConfig.privateKey,
-          });
-      });
+    return this.withConnection(settings, async (conn) => {
 
       // 1) File count
       const countCmd = `bash -lc "if [ -d ${quotedBase} ]; then find ${quotedBase} -type f 2>/dev/null | wc -l; else echo 0; fi"`;
-      const { stdout: countOut } = await execWithTimeout(conn, countCmd);
+      const { stdout: countOut } = await this.execWithTimeout(conn, countCmd);
       const fileCount = Number.parseInt(String(countOut).trim(), 10) || 0;
 
       // 2) Total size
       // Prefer bytes if du supports -b; fallback to KB.
       const duBytesCmd = `bash -lc "if command -v du >/dev/null 2>&1; then du -sb ${quotedBase} 2>/dev/null | awk '{print \\$1}'; fi"`;
-      const { stdout: duBytesOut } = await execWithTimeout(conn, duBytesCmd);
+      const { stdout: duBytesOut } = await this.execWithTimeout(conn, duBytesCmd);
       let totalBytes = Number.parseInt(String(duBytesOut).trim(), 10);
 
       if (!Number.isFinite(totalBytes) || totalBytes < 0) {
         const duKbCmd = `bash -lc "if command -v du >/dev/null 2>&1; then du -sk ${quotedBase} 2>/dev/null | awk '{print \\$1}'; fi"`;
-        const { stdout: duKbOut } = await execWithTimeout(conn, duKbCmd);
+        const { stdout: duKbOut } = await this.execWithTimeout(conn, duKbCmd);
         const totalKb = Number.parseInt(String(duKbOut).trim(), 10);
         totalBytes = Number.isFinite(totalKb) && totalKb >= 0 ? totalKb * 1024 : 0;
       }
@@ -228,8 +252,8 @@ export class FreePbxSshService {
       const firstCmd = `bash -lc "ls -d ${dayGlob} 2>/dev/null | sort | head -n 1"`;
       const lastCmd = `bash -lc "ls -d ${dayGlob} 2>/dev/null | sort | tail -n 1"`;
       const [{ stdout: firstOut }, { stdout: lastOut }] = await Promise.all([
-        execWithTimeout(conn, firstCmd),
-        execWithTimeout(conn, lastCmd),
+        this.execWithTimeout(conn, firstCmd),
+        this.execWithTimeout(conn, lastCmd),
       ]);
 
       const parseYmdFromPath = (p) => {
@@ -255,11 +279,7 @@ export class FreePbxSshService {
         firstDay,
         lastDay,
       };
-    } finally {
-      try {
-        conn.end();
-      } catch {}
-    }
+    });
   }
 
   static async deleteOldRecordingsByDays(settings, days, options = {}) {
@@ -279,53 +299,7 @@ export class FreePbxSshService {
 
     const basePath = (settings?.ssh_base_path || DEFAULT_BASE_PATH).replace(/\/+$/, '');
     const quotedBase = shellEscapeSingleQuotes(basePath);
-    const sshConfig = this.getSshConfig(settings);
-    const { Client } = await import('ssh2');
-
-    const execWithTimeout = (conn, command, timeoutMs = 120000) =>
-      new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          try {
-            conn.end();
-          } catch {}
-          reject(new Error(`SSH command timed out after ${timeoutMs}ms`));
-        }, timeoutMs);
-
-        conn.exec(command, (err, stream) => {
-          if (err) {
-            clearTimeout(timer);
-            return reject(err);
-          }
-          let stdout = '';
-          let stderr = '';
-          stream
-            .on('close', (code) => {
-              clearTimeout(timer);
-              if (code && code !== 0 && stderr) {
-                return reject(new Error(stderr.trim()));
-              }
-              resolve({ stdout, stderr });
-            })
-            .on('data', (data) => {
-              stdout += data.toString('utf-8');
-            });
-          stream.stderr.on('data', (data) => {
-            stderr += data.toString('utf-8');
-          });
-        });
-      });
-
-    const conn = new Client();
-    try {
-      await new Promise((resolve, reject) => {
-        conn
-          .on('ready', resolve)
-          .on('error', reject)
-          .connect({
-            ...sshConfig,
-            privateKey: sshConfig.privateKey,
-          });
-      });
+    return this.withConnection(settings, async (conn) => {
 
       const keepFullPath = `${basePath}/${keepFromYmdPath}`;
       const quotedKeep = shellEscapeSingleQuotes(keepFullPath);
@@ -338,7 +312,7 @@ export class FreePbxSshService {
         `ls -d ${dayGlob} 2>/dev/null | sort | awk -v keep=${quotedKeep} '\\$0 < keep {print}' ` +
         `| xargs -r -I{} find \\\"{}\\\" -type f ${audioNameFilter} 2>/dev/null ` +
         `| wc -l; else echo 0; fi"`;
-      const { stdout: countOut } = await execWithTimeout(conn, countCmd, 120000);
+      const { stdout: countOut } = await this.execWithTimeout(conn, countCmd, 120000);
       const candidateFiles = Number.parseInt(String(countOut || '').trim(), 10) || 0;
 
       // Delete old day directories (YYYY/MM/DD) older than keepFullPath, then remove empty parents.
@@ -347,7 +321,7 @@ export class FreePbxSshService {
         `ls -d ${dayGlob} 2>/dev/null | sort | awk -v keep=${quotedKeep} '\\$0 < keep {print}' | xargs -r rm -rf; ` +
         `find ${quotedBase} -type d -empty -delete 2>/dev/null; ` +
         `echo ok; else echo ok; fi"`;
-      await execWithTimeout(conn, deleteCmd, 10 * 60 * 1000);
+      await this.execWithTimeout(conn, deleteCmd, 10 * 60 * 1000);
 
       return {
         basePath,
@@ -355,11 +329,7 @@ export class FreePbxSshService {
         retentionDays: Math.floor(retentionDays),
         keepFromYmdPath,
       };
-    } finally {
-      try {
-        conn.end();
-      } catch {}
-    }
+    });
   }
 
   static async downloadRecording(recordingPath, settings) {

@@ -5,16 +5,22 @@ import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useState, useEffect } from 'react'
-import apiClient from '@/lib/api-client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAdminUser } from '@/contexts/AdminUserContext'
-import { buildApiUrl } from '@/lib/api-helpers'
-import { useSelectedUser } from '@/hooks/use-selected-user'
+import { useAccountSettings, useSaveAccountSettings } from '@/hooks/use-account-settings'
+import { useUser } from '@/hooks/use-user'
+import { isSuperAdmin } from '@/lib/permissions'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 
 export default function TwilioSettingsPage() {
   const { data: session, status } = useSession()
-  const { selectedUserId } = useAdminUser()
-  const { data: user, isLoading, error } = useSelectedUser()
+  const { data: currentUser, isLoading: isUserLoading } = useUser()
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
+  const canEdit = hasPermission(myPermissions, 'twilio_settings.edit')
+  const { selectedAccountId } = useAdminUser()
+  const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
+  const { data: accountSettings, isLoading: isLoadingAccountSettings, error: accountSettingsError } = useAccountSettings(effectiveAccountId)
+  const saveAccountSettings = useSaveAccountSettings(effectiveAccountId)
   const queryClient = useQueryClient()
   
   const [twilioSettings, setTwilioSettings] = useState({
@@ -33,23 +39,23 @@ export default function TwilioSettingsPage() {
   const [twilioMessage, setTwilioMessage] = useState<string>('')
 
   useEffect(() => {
-    if (user?.twilioSettings) {
+    if (accountSettings?.twilioSettings) {
       setTwilioSettings({
-        forwardingEnabled: user.twilioSettings.forwardingEnabled ?? true,
-        forwardPhoneNumber: user.twilioSettings.forwardPhoneNumber || '',
-        recordingEnabled: user.twilioSettings.recordingEnabled ?? true,
-        callTimeout: user.twilioSettings.callTimeout || 30,
-        customGreeting: user.twilioSettings.customGreeting || '',
-        playRecordingBeep: user.twilioSettings.playRecordingBeep ?? true,
-        maxRecordingLength: user.twilioSettings.maxRecordingLength || 3600,
-        finishOnKey: user.twilioSettings.finishOnKey || '#',
-        afterHoursMessage: user.twilioSettings.afterHoursMessage || '',
-        recordingMode: user.twilioSettings.recordingMode || 'record-from-answer',
+        forwardingEnabled: accountSettings.twilioSettings.forwardingEnabled ?? true,
+        forwardPhoneNumber: accountSettings.twilioSettings.forwardPhoneNumber || '',
+        recordingEnabled: accountSettings.twilioSettings.recordingEnabled ?? true,
+        callTimeout: accountSettings.twilioSettings.callTimeout || 30,
+        customGreeting: accountSettings.twilioSettings.customGreeting || '',
+        playRecordingBeep: accountSettings.twilioSettings.playRecordingBeep ?? true,
+        maxRecordingLength: accountSettings.twilioSettings.maxRecordingLength || 3600,
+        finishOnKey: accountSettings.twilioSettings.finishOnKey || '#',
+        afterHoursMessage: accountSettings.twilioSettings.afterHoursMessage || '',
+        recordingMode: accountSettings.twilioSettings.recordingMode || 'record-from-answer',
       })
     }
-  }, [user])
+  }, [accountSettings])
 
-  if (status === 'loading' || isLoading) {
+  if (status === 'loading' || isUserLoading || isLoadingAccountSettings) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -57,8 +63,13 @@ export default function TwilioSettingsPage() {
     redirect('/login')
   }
 
-  if (error) {
-    console.error('Twilio settings error:', error)
+  if (!isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'twilio_settings.view')) {
+    if (!isPermsLoading) redirect('/home')
+    return null
+  }
+
+  if (accountSettingsError) {
+    console.error('Twilio settings error:', accountSettingsError)
     return (
       <DashboardLayout>
         <div className="page-header">
@@ -76,30 +87,27 @@ export default function TwilioSettingsPage() {
     setTwilioMessage('')
 
     try {
-      const url = buildApiUrl('/api/v1/user/preferences', selectedUserId)
-      const response = await apiClient.patch(url, {
+      const result = await saveAccountSettings.mutateAsync({
         twilioSettings: { [key]: value },
       })
 
-      if (response.data.success) {
-        setTwilioMessage('Settings saved successfully!')
-        
-        if (response.data.data?.twilioSettings) {
-          setTwilioSettings(response.data.data.twilioSettings)
-        }
-        
-        queryClient.invalidateQueries({ queryKey: ['user'] })
-        
-        setTimeout(() => setTwilioMessage(''), 3000)
+      setTwilioMessage('Settings saved successfully!')
+
+      if (result?.twilioSettings) {
+        setTwilioSettings(result.twilioSettings)
       }
+
+      queryClient.invalidateQueries({ queryKey: ['user'] })
+
+      setTimeout(() => setTwilioMessage(''), 3000)
     } catch (error: any) {
       console.error('Error saving Twilio settings:', error.message)
       
       const errorMsg = error.response?.data?.message || error.response?.data?.error?.message || 'Failed to save settings. Please try again.'
       setTwilioMessage(errorMsg)
       
-      if (user?.twilioSettings) {
-        setTwilioSettings(user.twilioSettings)
+      if (accountSettings?.twilioSettings) {
+        setTwilioSettings(accountSettings.twilioSettings)
       }
       
       setTimeout(() => setTwilioMessage(''), 5000)
@@ -127,7 +135,7 @@ export default function TwilioSettingsPage() {
                     type="checkbox"
                     checked={twilioSettings.forwardingEnabled}
                     onChange={(e) => handleTwilioSettingChange('forwardingEnabled', e.target.checked)}
-                    disabled={isSavingTwilio}
+                    disabled={isSavingTwilio || !canEdit}
                   />
                   <span className="toggle-slider"></span>
                   <span className="toggle-label">
@@ -147,7 +155,7 @@ export default function TwilioSettingsPage() {
                     value={twilioSettings.forwardPhoneNumber}
                     onChange={(e) => setTwilioSettings({ ...twilioSettings, forwardPhoneNumber: e.target.value })}
                     onBlur={(e) => handleTwilioSettingChange('forwardPhoneNumber', e.target.value)}
-                    disabled={isSavingTwilio}
+                    disabled={isSavingTwilio || !canEdit}
                   />
                   <div className="setting-hint">Phone number to forward calls to (include country code)</div>
                 </div>
@@ -164,7 +172,7 @@ export default function TwilioSettingsPage() {
                       step="5"
                       value={twilioSettings.callTimeout}
                       onChange={(e) => handleTwilioSettingChange('callTimeout', parseInt(e.target.value))}
-                      disabled={isSavingTwilio}
+                      disabled={isSavingTwilio || !canEdit}
                       className="slider"
                     />
                     <span className="slider-value">{twilioSettings.callTimeout} seconds</span>
@@ -181,7 +189,7 @@ export default function TwilioSettingsPage() {
                     type="checkbox"
                     checked={twilioSettings.recordingEnabled}
                     onChange={(e) => handleTwilioSettingChange('recordingEnabled', e.target.checked)}
-                    disabled={isSavingTwilio}
+                    disabled={isSavingTwilio || !canEdit}
                   />
                   <span className="toggle-slider"></span>
                   <span className="toggle-label">
@@ -198,7 +206,7 @@ export default function TwilioSettingsPage() {
                     <select
                       value={twilioSettings.recordingMode}
                       onChange={(e) => handleTwilioSettingChange('recordingMode', e.target.value)}
-                      disabled={isSavingTwilio}
+                      disabled={isSavingTwilio || !canEdit}
                       className="select-input"
                     >
                       <option value="record-from-answer">Record from answer</option>
@@ -215,7 +223,7 @@ export default function TwilioSettingsPage() {
                         type="checkbox"
                         checked={twilioSettings.playRecordingBeep}
                         onChange={(e) => handleTwilioSettingChange('playRecordingBeep', e.target.checked)}
-                        disabled={isSavingTwilio}
+                        disabled={isSavingTwilio || !canEdit}
                       />
                       <span className="toggle-slider"></span>
                       <span className="toggle-label">
@@ -235,7 +243,7 @@ export default function TwilioSettingsPage() {
                         step="60"
                         value={twilioSettings.maxRecordingLength}
                         onChange={(e) => handleTwilioSettingChange('maxRecordingLength', parseInt(e.target.value))}
-                        disabled={isSavingTwilio}
+                        disabled={isSavingTwilio || !canEdit}
                         className="slider"
                       />
                       <span className="slider-value">{Math.floor(twilioSettings.maxRecordingLength / 60)} minutes</span>
@@ -248,7 +256,7 @@ export default function TwilioSettingsPage() {
                     <select
                       value={twilioSettings.finishOnKey}
                       onChange={(e) => handleTwilioSettingChange('finishOnKey', e.target.value)}
-                      disabled={isSavingTwilio}
+                      disabled={isSavingTwilio || !canEdit}
                       className="select-input"
                     >
                       <option value="#"># (Pound)</option>
@@ -270,7 +278,7 @@ export default function TwilioSettingsPage() {
                   value={twilioSettings.customGreeting}
                   onChange={(e) => setTwilioSettings({ ...twilioSettings, customGreeting: e.target.value })}
                   onBlur={(e) => handleTwilioSettingChange('customGreeting', e.target.value)}
-                  disabled={isSavingTwilio}
+                  disabled={isSavingTwilio || !canEdit}
                   rows={2}
                 />
                 <div className="setting-hint">Message played when someone calls (leave empty for default)</div>
@@ -284,7 +292,7 @@ export default function TwilioSettingsPage() {
                   value={twilioSettings.afterHoursMessage}
                   onChange={(e) => setTwilioSettings({ ...twilioSettings, afterHoursMessage: e.target.value })}
                   onBlur={(e) => handleTwilioSettingChange('afterHoursMessage', e.target.value)}
-                  disabled={isSavingTwilio}
+                  disabled={isSavingTwilio || !canEdit}
                   rows={2}
                 />
                 <div className="setting-hint">Message for calls outside business hours (coming soon)</div>

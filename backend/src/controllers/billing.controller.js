@@ -2,6 +2,7 @@ import { query } from '../config/database.js';
 import { BadRequestError, ForbiddenError } from '../utils/errors.js';
 import { CALL_SOURCE } from '../utils/constants.js';
 import { OpenAIService } from '../services/openai.service.js';
+import { resolveTargetAccountId } from '../utils/account-scope.js';
 
 const toUtcMonthStart = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 const addUtcMonths = (d, months) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1));
@@ -56,9 +57,9 @@ async function getWhisperOurPricePerMinuteDisplay() {
   }
 }
 
-async function getUserBillingPlanSnapshot(userId) {
+async function getBillingPlanSnapshot(accountId) {
   const { User } = await import('../models/User.js');
-  const raw = await User.getBillingSettingsRaw(userId);
+  const raw = await User.getBillingSettingsByAccountId(accountId);
   const basePlanMonthlyChargeUsd = parseNonNegativeNumberOrNull(
     raw?.base_plan_monthly_charge_usd ?? raw?.basePlanMonthlyChargeUsd ?? null
   );
@@ -71,26 +72,30 @@ async function getUserBillingPlanSnapshot(userId) {
   };
 }
 
-async function computeMonthlyAudioSeconds({ userId, monthStart, nextMonthStart }) {
+async function computeMonthlyAudioSeconds({ accountId, monthStart, nextMonthStart }) {
   const sql = `
     SELECT
       COALESCE(SUM(COALESCE(c.duration, 0))::bigint, 0)::bigint AS audio_seconds
-    FROM calls c
+    FROM interactions c
     WHERE
       c.source = $1
       AND c.processed_at IS NOT NULL
-      AND c.user_id = $2
+      AND c.account_id = $2
       AND COALESCE(c.external_created_at, c.created_at) >= $3
       AND COALESCE(c.external_created_at, c.created_at) < $4
   `;
-  const result = await query(sql, [CALL_SOURCE.FREEPBX_CDR, userId, monthStart, nextMonthStart]);
+  const result = await query(sql, [CALL_SOURCE.FREEPBX_CDR, accountId, monthStart, nextMonthStart]);
   return Number(result.rows?.[0]?.audio_seconds ?? 0);
 }
 
-async function ensureBillingMonthRow({ userId, monthStartDate }) {
+async function ensureBillingMonthRow({ accountId, monthStartDate }) {
   const month = monthKeyUTC(monthStartDate);
   if (!month) {
     throw new BadRequestError('Invalid month');
+  }
+
+  if (!accountId) {
+    throw new BadRequestError('Account context is required');
   }
 
   const now = new Date();
@@ -98,25 +103,39 @@ async function ensureBillingMonthRow({ userId, monthStartDate }) {
   const isCurrentMonth = toUtcMonthStart(monthStartDate).getTime() === currentMonthStart.getTime();
   const shouldFinalize = !isCurrentMonth && toUtcMonthStart(monthStartDate).getTime() < currentMonthStart.getTime();
 
+  const { User } = await import('../models/User.js');
+  const ownerUserId = await User.getPreferredUserIdByAccountId(accountId);
+
   const existingResult = await query(
-    `SELECT *
-     FROM billing_months
-     WHERE user_id = $1 AND month = $2
-     LIMIT 1`,
-    [userId, month]
+    `SELECT * FROM billing_months WHERE account_id = $1 AND month = $2 LIMIT 1`,
+    [accountId, month]
   );
-  const existing = existingResult.rows?.[0] || null;
+  let existing = existingResult.rows?.[0] || null;
+
+  if (!existing && ownerUserId) {
+    const legacyResult = await query(
+      `SELECT * FROM billing_months WHERE user_id = $1 AND month = $2 AND account_id IS NULL LIMIT 1`,
+      [ownerUserId, month]
+    );
+    existing = legacyResult.rows?.[0] || null;
+    if (existing) {
+      const migrated = await query(
+        `UPDATE billing_months SET account_id = $2, updated_at = NOW() WHERE id = $1 RETURNING *`,
+        [existing.id, accountId]
+      );
+      existing = migrated.rows?.[0] || existing;
+    }
+  }
+
   if (existing && existing.is_finalized === true) {
     return existing;
   }
 
   const nextMonthStart = addUtcMonths(monthStartDate, 1);
   const whisperOurPricePerMinute = await getWhisperOurPricePerMinute();
-
-  const currentPlan = await getUserBillingPlanSnapshot(userId);
+  const currentPlan = await getBillingPlanSnapshot(accountId);
 
   const chooseSnapshot = () => {
-    // For past months, preserve existing snapshot if present (prevents retroactive plan changes).
     if (!isCurrentMonth && existing) {
       const monthly = parseNonNegativeNumberOrNull(existing.base_plan_monthly_charge_usd);
       const included = parseNonNegativeNumberOrNull(existing.base_plan_included_audio_hours);
@@ -135,7 +154,7 @@ async function ensureBillingMonthRow({ userId, monthStartDate }) {
 
   const audioSeconds = Math.max(
     0,
-    await computeMonthlyAudioSeconds({ userId, monthStart: monthStartDate, nextMonthStart })
+    await computeMonthlyAudioSeconds({ accountId, monthStart: monthStartDate, nextMonthStart })
   );
   const overageSeconds = Math.max(0, audioSeconds - includedSeconds);
 
@@ -145,8 +164,43 @@ async function ensureBillingMonthRow({ userId, monthStartDate }) {
     whisperOurPricePerMinute !== null ? (overageSeconds / 60) * whisperOurPricePerMinute : 0;
   const totalChargeUsd = basePlanMonthlyChargeUsd + overageChargeUsd;
 
-  const upsertSql = `
-    INSERT INTO billing_months (
+  if (existing) {
+    const updateResult = await query(
+      `UPDATE billing_months
+       SET user_id = $2,
+           base_plan_monthly_charge_usd = $3,
+           base_plan_included_audio_hours = $4,
+           audio_seconds = $5,
+           audio_minutes = $6,
+           overage_seconds = $7,
+           overage_minutes = $8,
+           overage_charge_usd = $9,
+           total_charge_usd = $10,
+           is_finalized = $11,
+           calculated_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [
+        existing.id,
+        ownerUserId || existing.user_id || null,
+        basePlanMonthlyChargeUsd,
+        basePlanIncludedAudioHours,
+        Math.round(audioSeconds),
+        audioMinutes,
+        Math.round(overageSeconds),
+        overageMinutes,
+        overageChargeUsd,
+        totalChargeUsd,
+        shouldFinalize,
+      ]
+    );
+    return updateResult.rows?.[0] || null;
+  }
+
+  const insertResult = await query(
+    `INSERT INTO billing_months (
+      account_id,
       user_id,
       month,
       base_plan_monthly_charge_usd,
@@ -161,42 +215,31 @@ async function ensureBillingMonthRow({ userId, monthStartDate }) {
       calculated_at,
       updated_at
     ) VALUES (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW()
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW()
     )
-    ON CONFLICT (user_id, month) DO UPDATE SET
-      base_plan_monthly_charge_usd = EXCLUDED.base_plan_monthly_charge_usd,
-      base_plan_included_audio_hours = EXCLUDED.base_plan_included_audio_hours,
-      audio_seconds = EXCLUDED.audio_seconds,
-      audio_minutes = EXCLUDED.audio_minutes,
-      overage_seconds = EXCLUDED.overage_seconds,
-      overage_minutes = EXCLUDED.overage_minutes,
-      overage_charge_usd = EXCLUDED.overage_charge_usd,
-      total_charge_usd = EXCLUDED.total_charge_usd,
-      is_finalized = EXCLUDED.is_finalized,
-      calculated_at = EXCLUDED.calculated_at,
-      updated_at = NOW()
-    RETURNING *
-  `;
-  const upsertResult = await query(upsertSql, [
-    userId,
-    month,
-    basePlanMonthlyChargeUsd,
-    basePlanIncludedAudioHours,
-    Math.round(audioSeconds),
-    audioMinutes,
-    Math.round(overageSeconds),
-    overageMinutes,
-    overageChargeUsd,
-    totalChargeUsd,
-    shouldFinalize,
-  ]);
-  return upsertResult.rows?.[0] || null;
+    RETURNING *`,
+    [
+      accountId,
+      ownerUserId || null,
+      month,
+      basePlanMonthlyChargeUsd,
+      basePlanIncludedAudioHours,
+      Math.round(audioSeconds),
+      audioMinutes,
+      Math.round(overageSeconds),
+      overageMinutes,
+      overageChargeUsd,
+      totalChargeUsd,
+      shouldFinalize,
+    ]
+  );
+  return insertResult.rows?.[0] || null;
 }
 
 export class BillingController {
   static async audioDaily(req, res, next) {
     try {
-      const { startDate, endDate, userId } = req.query;
+      const { startDate, endDate } = req.query;
 
       const range = {
         start: startDate ? parseDate(startDate, 'startDate') : null,
@@ -210,10 +253,8 @@ export class BillingController {
         throw new BadRequestError('startDate must be before endDate');
       }
 
-      const targetUserId = userId ? String(userId) : req.user.id;
-      if (userId && req.user?.role !== 'super_admin') {
-        throw new ForbiddenError('Only super admins can query another user');
-      }
+      const targetAccountId = await resolveTargetAccountId(req);
+      if (!targetAccountId) throw new ForbiddenError('No account selected for billing');
 
       const startDay = new Date(range.start);
       startDay.setUTCHours(0, 0, 0, 0);
@@ -233,7 +274,7 @@ export class BillingController {
         const nextMonthStart = addUtcMonths(monthStart, 1);
 
         // Ensure we have a month row (and get the included threshold)
-        const monthRow = await ensureBillingMonthRow({ userId: targetUserId, monthStartDate: monthStart });
+        const monthRow = await ensureBillingMonthRow({ accountId: targetAccountId, monthStartDate: monthStart });
         const includedHours = parseNonNegativeNumberOrNull(monthRow?.base_plan_included_audio_hours) ?? 0;
         const includedSeconds = Math.max(0, includedHours * 3600);
 
@@ -242,11 +283,11 @@ export class BillingController {
           SELECT
             to_char(date_trunc('day', COALESCE(c.external_created_at, c.created_at) AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
             COALESCE(SUM(COALESCE(c.duration, 0))::bigint, 0)::bigint AS audio_seconds
-          FROM calls c
+          FROM interactions c
           WHERE
             c.source = $1
             AND c.processed_at IS NOT NULL
-            AND c.user_id = $2
+            AND c.account_id = $2
             AND COALESCE(c.external_created_at, c.created_at) >= $3
             AND COALESCE(c.external_created_at, c.created_at) < $4
             AND COALESCE(c.external_created_at, c.created_at) <= $5
@@ -255,7 +296,7 @@ export class BillingController {
         `;
         const dailyResult = await query(dailySql, [
           CALL_SOURCE.FREEPBX_CDR,
-          targetUserId,
+          targetAccountId,
           monthStart,
           nextMonthStart,
           range.end,
@@ -318,12 +359,9 @@ export class BillingController {
 
   static async monthlyHistory(req, res, next) {
     try {
-      const { months, userId } = req.query;
-
-      const targetUserId = userId ? String(userId) : req.user.id;
-      if (userId && req.user?.role !== 'super_admin') {
-        throw new ForbiddenError('Only super admins can query another user');
-      }
+      const { months } = req.query;
+      const targetAccountId = await resolveTargetAccountId(req);
+      if (!targetAccountId) throw new ForbiddenError('No account selected for billing');
 
       const countRaw = months === undefined ? 12 : Number.parseInt(String(months), 10);
       const count = Number.isFinite(countRaw) && countRaw > 0 ? Math.min(countRaw, 120) : 12;
@@ -334,8 +372,7 @@ export class BillingController {
       const whisperOurPricePerMinute = await getWhisperOurPricePerMinute();
       const whisperOurPricePerMinuteDisplay = await getWhisperOurPricePerMinuteDisplay();
 
-      // Do not return months before the user existed.
-      const createdResult = await query(`SELECT created_at FROM users WHERE id = $1`, [targetUserId]);
+      const createdResult = await query(`SELECT created_at FROM accounts WHERE id = $1`, [targetAccountId]);
       const createdAtRaw = createdResult.rows?.[0]?.created_at ?? null;
       const createdAt = createdAtRaw ? new Date(createdAtRaw) : null;
       const createdMonthStart =
@@ -345,7 +382,7 @@ export class BillingController {
       for (let i = 0; i < count; i++) {
         const monthStart = addUtcMonths(currentMonthStart, -i);
         if (createdMonthStart && monthStart < createdMonthStart) break;
-        const row = await ensureBillingMonthRow({ userId: targetUserId, monthStartDate: monthStart });
+        const row = await ensureBillingMonthRow({ accountId: targetAccountId, monthStartDate: monthStart });
         if (row) out.push(row);
       }
 

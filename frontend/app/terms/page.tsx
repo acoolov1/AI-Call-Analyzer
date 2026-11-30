@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
-  title: 'Terms of Service | AI Call Analysis',
-  description: 'Terms of Service for AI Call Analysis (Beta).',
+  title: 'Terms of Service | WiseCall',
+  description: 'Terms of Service for WiseCall (Beta).',
 }
 
 const LAST_UPDATED = 'January 26, 2026'
@@ -29,8 +29,8 @@ export default function TermsPage() {
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-gray-900">1) Overview and acceptance</h2>
             <p>
-              These Terms of Service (the “Terms”) govern your access to and use of AI Call Analysis (the “Service”). By
-              creating an account, accessing, or using the Service, you agree to these Terms.
+              These Terms of Service (the “Terms”) govern your access to and use of WiseCall (the “Service”). By creating
+              an account, accessing, or using the Service, you agree to these Terms.
             </p>
             <p className="text-xs text-gray-600">
               This is a template intended to be reviewed by your legal counsel before broad release.
@@ -172,8 +172,8 @@ export default function TermsPage() {
             <h2 className="text-base font-semibold text-gray-900">12) Contact</h2>
             <p>
               Questions about these Terms? Contact support at{' '}
-              <a className="text-indigo-600 hover:text-indigo-900 underline" href="mailto:support@komilio.com">
-                support@komilio.com
+              <a className="text-indigo-600 hover:text-indigo-900 underline" href="mailto:support@wisecall.co">
+                support@wisecall.co
               </a>
               .
             </p>

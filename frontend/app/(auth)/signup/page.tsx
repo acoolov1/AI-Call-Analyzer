@@ -1,13 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { supabase } from '@/lib/auth'
 
 export default function SignupPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [fullName, setFullName] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
   const [companyName, setCompanyName] = useState('')
   const [phone, setPhone] = useState('')
   const [addressLine1, setAddressLine1] = useState('')
@@ -28,7 +28,8 @@ export default function SignupPage() {
     setSuccess(false)
 
     const requiredFields: Array<[string, string]> = [
-      ['Full name', fullName],
+      ['First name', firstName],
+      ['Last name', lastName],
       ['Company name', companyName],
       ['Phone', phone],
       ['Address line 1', addressLine1],
@@ -57,47 +58,42 @@ export default function SignupPage() {
       return
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters')
-      setLoading(false)
-      return
-    }
-
-    if (!supabase) {
-      setError('Supabase not configured')
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters')
       setLoading(false)
       return
     }
 
     try {
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/dashboard`,
-          data: {
-            full_name: fullName.trim(),
-            company_name: companyName.trim(),
-            phone: phone.trim(),
-            address_line1: addressLine1.trim(),
-            address_line2: addressLine2.trim(),
-            city: city.trim(),
-            state: state.trim(),
-            postal_code: postalCode.trim(),
-            country: country.trim(),
-            tos_accepted: true,
-            privacy_accepted: true,
-            tos_version: 'v1',
-            privacy_version: 'v1',
-          },
+      const response = await fetch('/api/v1/public/auth/signup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          companyName: companyName.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim(),
+          addressLine1: addressLine1.trim(),
+          addressLine2: addressLine2.trim(),
+          city: city.trim(),
+          state: state.trim(),
+          postalCode: postalCode.trim(),
+          country: country.trim(),
+          agreeToTerms: true,
+        }),
       })
+      const payload = await response.json().catch(() => null)
 
-      if (signUpError) {
-        setError(signUpError.message)
-      } else if (data.user) {
-        setSuccess(true)
+      if (!response.ok) {
+        setError(payload?.error || 'Unable to create your account right now. Please try again.')
+        return
       }
+
+      setSuccess(true)
     } catch (err: any) {
       setError(err?.message || 'An error occurred. Please try again.')
       console.error('Signup error:', err)
@@ -113,7 +109,7 @@ export default function SignupPage() {
           <div>
             <h2 className="text-3xl font-bold text-center">Check your email</h2>
             <p className="mt-2 text-center text-sm text-gray-600">
-              We sent a confirmation email to <span className="font-medium text-gray-900">{email}</span>.
+              We sent a WiseCall confirmation email to <span className="font-medium text-gray-900">{email}</span>.
             </p>
           </div>
 
@@ -145,7 +141,7 @@ export default function SignupPage() {
         <div>
           <h2 className="text-3xl font-bold text-center">Sign up</h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Create your AI Call Analysis account
+            Create your WiseCall account
           </p>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
@@ -155,19 +151,35 @@ export default function SignupPage() {
             </div>
           )}
           <div className="space-y-4">
-            <div>
-              <label htmlFor="fullName" className="block text-sm font-medium text-gray-700">
-                Full name
-              </label>
-              <input
-                id="fullName"
-                name="fullName"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-              />
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="firstName" className="block text-sm font-medium text-gray-700">
+                  First name
+                </label>
+                <input
+                  id="firstName"
+                  name="firstName"
+                  type="text"
+                  required
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label htmlFor="lastName" className="block text-sm font-medium text-gray-700">
+                  Last name
+                </label>
+                <input
+                  id="lastName"
+                  name="lastName"
+                  type="text"
+                  required
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
             </div>
 
             <div>
@@ -197,6 +209,7 @@ export default function SignupPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                autoComplete="email"
               />
             </div>
 
@@ -316,8 +329,9 @@ export default function SignupPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                autoComplete="new-password"
               />
-              <p className="mt-1 text-xs text-gray-500">Must be at least 6 characters</p>
+              <p className="mt-1 text-xs text-gray-500">Must be at least 8 characters</p>
             </div>
             <div>
               <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700">
@@ -331,6 +345,7 @@ export default function SignupPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                autoComplete="new-password"
               />
             </div>
           </div>

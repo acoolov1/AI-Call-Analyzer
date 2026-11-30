@@ -1,0 +1,92 @@
+import { config } from '../../../config/env.js';
+import { signWebphoneToken } from '../../../services/webphone-signaling.service.js';
+import { AsteriskExtension } from '../extensions/extension.model.js';
+import { applyExtensions } from '../extensions/extension.service.js';
+import { logger } from '../../../utils/logger.js';
+
+// --------------------------------------------------------------------------------------
+// Webphone (WebRTC softphone) for the native Asterisk stack.
+//
+// VitalPBX model: the browser phone is its OWN device (WSS transport) under the extension,
+// separate from any desk device. "Enabling" the webphone idempotently ensures that
+// dedicated "<base>-wp" device and re-applies the tenant config. The browser dialer reuses
+// the shared SIP.js UI + WiseCall WSS signaling proxy (one app cert); the proxy routes an
+// "asterisk" token to the tenant's Asterisk box /ws (8089). Media is DTLS-SRTP direct.
+// --------------------------------------------------------------------------------------
+
+/** Build a safe RTCIceServer[] from config (STUN always present; optional TURN). */
+function buildIceServers() {
+  const isValidIceUrl = (u) => typeof u === 'string' && /^(stuns?|turns?):\S+$/i.test(u.trim());
+  let stunList = (config.webphone.stunUrls || []).filter(isValidIceUrl);
+  if (stunList.length === 0) stunList = ['stun:stun.l.google.com:19302'];
+  const iceServers = stunList.map((urls) => ({ urls }));
+  if (config.webphone.turnUrl && isValidIceUrl(config.webphone.turnUrl)) {
+    iceServers.push({
+      urls: config.webphone.turnUrl,
+      username: config.webphone.turnUsername,
+      credential: config.webphone.turnPassword,
+    });
+  }
+  return iceServers;
+}
+
+/** Enable the webphone on an extension: ensure the "<base>-wp" device, then apply. */
+export async function enableWebphone(tenant, extensionId) {
+  const device = await AsteriskExtension.ensureWebphoneDevice(extensionId);
+  if (!device) {
+    const err = new Error('Extension not found');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+  await applyExtensions(tenant.id);
+  logger.info({ tenantId: tenant.id, extensionId, sipUsername: device.sipUsername }, 'Webphone enabled');
+  return device;
+}
+
+/** Disable the webphone on an extension: remove the "<base>-wp" device, then apply. */
+export async function disableWebphone(tenant, extensionId) {
+  const removed = await AsteriskExtension.removeWebphoneDevice(extensionId);
+  if (removed) await applyExtensions(tenant.id);
+  logger.info({ tenantId: tenant.id, extensionId, removed }, 'Webphone disabled');
+  return removed;
+}
+
+/**
+ * Build dialer credentials for an extension's webphone device. If the device does not
+ * exist yet it is created + applied on the fly (so "Launch" works with one click); if it
+ * already exists this is cheap (no reload).
+ */
+export async function buildWebphoneCredentials(tenant, extensionId) {
+  const ext = await AsteriskExtension.getById(extensionId);
+  if (!ext || !ext.device) {
+    const err = new Error('Extension not found');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  const webphoneUsername = `${ext.device.sipUsername}${AsteriskExtension.WEBPHONE_SUFFIX}`;
+  let device = await AsteriskExtension.getDeviceByUsername(tenant.id, webphoneUsername, { internal: true });
+  if (!device) {
+    device = await AsteriskExtension.ensureWebphoneDevice(extensionId);
+    await applyExtensions(tenant.id);
+  }
+
+  const proxyToken = signWebphoneToken({
+    target: 'asterisk',
+    tenantId: tenant.id,
+    serverId: tenant.serverId,
+    sipUsername: device.sipUsername,
+  });
+
+  return {
+    wssUrl: config.webphone.signalingWssUrl || '',
+    wsPath: config.webphone.wsPath,
+    sipUri: `sip:${device.sipUsername}@${tenant.domain}`,
+    authUser: device.sipUsername,
+    password: device.sipSecret,
+    displayName: ext.displayName || `Extension ${ext.extension}`,
+    deskExtension: ext.extension,
+    iceServers: buildIceServers(),
+    proxyToken,
+  };
+}

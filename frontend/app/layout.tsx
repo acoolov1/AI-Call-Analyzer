@@ -3,8 +3,8 @@ import './globals.css'
 import { Providers } from './providers'
 
 export const metadata: Metadata = {
-  title: 'AI Call Analysis',
-  description: 'AI-powered call analysis and insights',
+  title: 'WiseCall',
+  description: 'WiseCall phone system with AI analytics',
 }
 
 export default function RootLayout({

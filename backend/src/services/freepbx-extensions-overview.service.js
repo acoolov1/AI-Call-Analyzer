@@ -1,94 +1,24 @@
 import { Client } from 'ssh2';
 import { logger } from '../utils/logger.js';
 import { FreePbxSshService } from './freepbx-ssh.service.js';
-import { ProvisionLog } from '../models/ProvisionLog.js';
+import { FreepbxGraphqlService } from './freepbx-graphql.service.js';
 import { Extension } from '../models/Extension.js';
+import { DeviceExtension } from '../models/DeviceExtension.js';
+import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 
-function parseCsvLine(line) {
-  const out = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        const next = line[i + 1];
-        if (next === '"') {
-          cur += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cur += ch;
-      }
-    } else {
-      if (ch === '"') inQuotes = true;
-      else if (ch === ',') {
-        out.push(cur);
-        cur = '';
-      } else {
-        cur += ch;
-      }
-    }
-  }
-  out.push(cur);
-  return out;
-}
-
-function parseCsv(text) {
-  const lines = String(text || '')
-    .split(/\r?\n/)
-    .filter((l) => l.trim().length > 0);
-  if (lines.length < 1) return { headers: [], rows: [] };
-  const headers = parseCsvLine(lines[0]).map((h) => String(h || '').trim());
-  const rows = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = parseCsvLine(lines[i]);
-    if (cols.length !== headers.length) continue;
-    const row = {};
-    for (let j = 0; j < headers.length; j++) row[headers[j]] = cols[j] ?? '';
-    rows.push(row);
-  }
-  return { headers, rows };
-}
-
-function mapRowToExtension(row) {
-  const extensionId = String(row?.extension || row?.extensionId || '').trim();
-  const tech = String(row?.tech || '').trim() || 'pjsip';
-  const dial = String(row?.dial || '').trim();
-  const name = row?.name !== undefined ? String(row.name) : '';
-  const outboundCid = row?.outboundcid !== undefined ? String(row.outboundcid || '') : '';
-  const vmEnableRaw = String(row?.voicemail_enable ?? '').trim().toLowerCase();
-  const vmEnabled = vmEnableRaw === 'yes' || vmEnableRaw === 'true' || vmEnableRaw === 'enabled';
-  const secret = row?.secret !== undefined ? String(row.secret || '') : '';
-
-  return {
-    extensionId,
-    name: name ? name : null,
-    outboundCid,
-    vmEnabled,
-    vmPassword: '',
-    extPassword: secret,
-    tech,
-    dial,
-  };
-}
+// ---------------------------------------------------------------------------
+// SSH helpers (reused from freepbx-extensions-overview.service.js)
+// ---------------------------------------------------------------------------
 
 async function execWithTimeout(conn, command, timeoutMs = 30000) {
   return await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      try {
-        conn.end();
-      } catch {}
+      try { conn.end(); } catch {}
       reject(new Error(`SSH command timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
     conn.exec(command, { pty: false }, (err, stream) => {
-      if (err) {
-        clearTimeout(timer);
-        return reject(err);
-      }
+      if (err) { clearTimeout(timer); return reject(err); }
       let stdout = '';
       let stderr = '';
       stream
@@ -109,7 +39,6 @@ function stripPort(host) {
   const value = String(host || '').trim();
   if (!value) return null;
   if (value.startsWith('[') && value.includes(']')) return value.replace(/^\[/, '').replace(/\].*$/, '');
-  // IPv4/hostname with port
   if (value.includes(':') && (value.match(/\./g) || []).length >= 1) return value.split(':')[0];
   return value;
 }
@@ -195,10 +124,7 @@ function parseEndpointContacts(statusOutput) {
       const parts = trimmed.split(/\s+/);
       if (parts.length >= 2) {
         const endpointPart = parts[1].split('/')[0];
-        if (endpointPart.startsWith('<')) {
-          currentEndpoint = null;
-          continue;
-        }
+        if (endpointPart.startsWith('<')) { currentEndpoint = null; continue; }
         currentEndpoint = endpointPart;
         statusMap[currentEndpoint] = 'offline';
         contactEntriesByEndpoint[currentEndpoint] ||= [];
@@ -255,28 +181,38 @@ function buildRegistrationsMap({ registrarContactsByEndpoint, contactEntriesByEn
   return registrationsMap;
 }
 
+// ---------------------------------------------------------------------------
+// Overview service
+// ---------------------------------------------------------------------------
+
 export class FreepbxExtensionsOverviewService {
   /**
-   * One SSH session total:
-   * - Bulkhandler export (extensions list/config)
-   * - Asterisk runtime (PJSIP endpoint status + registrar contacts for Source IPs)
-   *
-   * DB (no SSH):
-   * - Yealink provisions (MAC + stored model)
-   * - Provision logs (last provision time/result per extension)
+   * Fetch extensions via GraphQL + PJSIP status via SSH.
+   * Reconcile cache in extensions table atomically.
+   * Operates on accountId (account-scoped).
    */
-  static async getOverview({ userId, freepbxSettings }) {
+  static async getOverview({ accountId, freepbxSettings }) {
     const settings = freepbxSettings;
-    const sshConfig = FreePbxSshService.getSshConfig(settings);
-
-    const conn = new Client();
-    let csvText = '';
-    let statusOut = '';
-    let registrarOut = '';
     const startedAt = new Date();
-    let pbxOk = false;
 
+    // 1) Fetch extension list from GraphQL (no fallback — fail hard)
+    let gqlExtensions = [];
     try {
+      const result = await FreepbxGraphqlService.fetchAllExtensions(settings);
+      gqlExtensions = (result.extensions || []).filter((e) => /^\d+$/.test(e.extensionId));
+    } catch (err) {
+      logger.error({ err: err?.message || String(err), accountId }, 'GraphQL fetchAllExtensions failed');
+      throw new Error('GraphQL API is unreachable. Check your FreePBX connection settings.');
+    }
+
+    // 2) Fetch PJSIP status + registrar contacts via SSH
+    let statusMap = {};
+    let registrationsMap = {};
+    let sshOk = false;
+    try {
+      const sshConfig = FreePbxSshService.getSshConfig(settings);
+      const conn = new Client();
+
       await new Promise((resolve, reject) => {
         conn
           .on('ready', resolve)
@@ -284,102 +220,128 @@ export class FreepbxExtensionsOverviewService {
           .connect({ ...sshConfig, privateKey: sshConfig.privateKey });
       });
 
-      // 1) Export extensions CSV (FreePBX bulkhandler)
-      const exportCmd =
-        `php -r 'require_once \"/etc/freepbx.conf\"; ` +
-        `$f=FreePBX::Create(); $f->Bulkhandler()->export(\"extensions\", array());' 2>&1`;
-      csvText = await execWithTimeout(conn, exportCmd, 120000);
-
-      // 2) Runtime status (Asterisk)
-      statusOut = await execWithTimeout(conn, `asterisk -rx \"pjsip show endpoints\" 2>&1`, 20000);
-      registrarOut = await execWithTimeout(conn, `asterisk -rx \"database show registrar\" 2>&1`, 20000);
-      pbxOk = true;
-    } finally {
+      let statusOut = '';
+      let registrarOut = '';
       try {
-        conn.end();
-      } catch {}
-    }
-
-    const { headers, rows } = parseCsv(csvText);
-    const liveExtensions = headers.length
-      ? rows
-          .map(mapRowToExtension)
-          .filter((e) => /^\d+$/.test(e.extensionId))
-          .filter((e) => String(e.tech || '').toLowerCase() === 'pjsip')
-      : [];
-
-    const { statusMap, contactEntriesByEndpoint } = parseEndpointContacts(statusOut);
-    const registrarContactsByEndpoint = parseRegistrarContacts(registrarOut);
-    const registrationsMap = buildRegistrationsMap({ registrarContactsByEndpoint, contactEntriesByEndpoint });
-
-    // DB: extensions (provision fields live here) + last provision logs
-    const [extRows, lastLogs] = await Promise.all([
-      Extension.findByUser(userId),
-      ProvisionLog.findLatestByUser(userId),
-    ]);
-    const extMap = {};
-    for (const r of extRows || []) extMap[String(r.extensionId)] = r;
-    const lastLogMap = {};
-    for (const l of lastLogs || []) lastLogMap[String(l.extensionId)] = l;
-
-    // Reconcile cache from PBX only if PBX fetch/export succeeded AND CSV parsed as valid.
-    if (pbxOk && headers.length > 0) {
-      try {
-        for (const e of liveExtensions) {
-          await Extension.upsertPbx(
-            userId,
-            {
-              extensionId: e.extensionId,
-              name: e.name,
-              outboundCid: e.outboundCid,
-              tech: e.tech,
-              dial: e.dial,
-              vmEnabled: e.vmEnabled,
-              sipSecret: e.extPassword,
-            },
-            { seenAt: startedAt }
-          );
-        }
-        // Auto-delete anything not seen (ONLY after a successful PBX refresh).
-        await Extension.deleteMissingSince(userId, startedAt.toISOString());
-      } catch (err) {
-        // If DB cache update fails, do not break the endpoint; we can still return live PBX data.
-        logger.error({ err: err?.message || String(err), userId }, 'Failed to reconcile extensions cache');
+        statusOut = await execWithTimeout(conn, `asterisk -rx "pjsip show endpoints" 2>&1`, 20000);
+        registrarOut = await execWithTimeout(conn, `asterisk -rx "database show registrar" 2>&1`, 20000);
+        sshOk = true;
+      } finally {
+        try { conn.end(); } catch {}
       }
+
+      const { statusMap: sm, contactEntriesByEndpoint } = parseEndpointContacts(statusOut);
+      statusMap = sm;
+      const registrarContactsByEndpoint = parseRegistrarContacts(registrarOut);
+      registrationsMap = buildRegistrationsMap({ registrarContactsByEndpoint, contactEntriesByEndpoint });
+    } catch (err) {
+      logger.warn({ err: err?.message || String(err), accountId }, 'SSH PJSIP status fetch failed');
     }
 
-    const source = pbxOk && headers.length > 0
-      ? liveExtensions
-      : (extRows || []).map((r) => ({
-          extensionId: String(r.extensionId),
-          name: r.name,
-          outboundCid: r.outboundCid || '',
-          vmEnabled: r.vmEnabled !== false,
-          vmPassword: '',
-          extPassword: r.sipSecret || '',
-          tech: r.tech || 'pjsip',
-          dial: r.dial || '',
-        }));
+    // 3) Reconcile DB cache (atomic batch upsert + prune) + fetch device data
+    const [extRows, devicesByExt, lastProvisionByExt] = await Promise.all([
+      Extension.findByAccount(accountId),
+      DeviceExtension.listDeviceSummariesByAccount(accountId),
+      DeviceProvisionLog.findLatestByAccountGroupedByExtNumber(accountId),
+    ]);
+    try {
+      await Extension.batchUpsertPbx(
+        accountId,
+        gqlExtensions.map((e) => ({
+          extensionId: e.extensionId,
+          name: e.name,
+          outboundCid: e.outboundCid,
+          tech: e.tech,
+          dial: e.dial,
+          vmEnabled: e.vmEnabled,
+          sipSecret: e.extPassword,
+        })),
+        { seenAt: startedAt }
+      );
+    } catch (err) {
+      logger.error({ err: err?.message || String(err), accountId }, 'Failed to reconcile extensions cache');
+    }
 
-    const enriched = source.map((e) => {
+    // 4) Build response from live GraphQL data only
+    const source = gqlExtensions.map((e) => ({
+      extensionId: e.extensionId,
+      name: e.name,
+      outboundCid: e.outboundCid || '',
+      vmEnabled: e.vmEnabled !== false,
+      vmPassword: e.vmPassword || '',
+      extPassword: e.extPassword || '',
+      tech: e.tech || 'pjsip',
+      dial: e.dial || '',
+    }));
+
+    // Build maps from the DB-cached extensions
+    const assignedUserMap = new Map();
+    const extTypeMap = new Map();
+    const voicemailToEmailMap = new Map();
+    const webphoneMap = new Map();
+    // WebRTC extensions (the auto-provisioned per-extension webphone endpoints) are a
+    // WiseCall-internal concept and must never surface in the extensions list. We hide them
+    // by both their WiseCall-only `type === 'webrtc'` tag and the set of webphone_webrtc_ext
+    // numbers (covers rows tagged before a cache sync refreshes the type).
+    const webrtcExtSet = new Set();
+    for (const ext of extRows) {
+      if (ext.assignedUser) {
+        assignedUserMap.set(ext.extNumber, ext.assignedUser);
+      }
+      if (ext.type) {
+        extTypeMap.set(ext.extNumber, ext.type);
+      }
+      if (ext.voicemailToEmail) {
+        voicemailToEmailMap.set(ext.extNumber, ext.voicemailToEmail);
+      }
+      if (ext.webphoneWebrtcExt) {
+        webrtcExtSet.add(String(ext.webphoneWebrtcExt).trim());
+      }
+      webphoneMap.set(ext.extNumber, {
+        webphoneEnabled: Boolean(ext.webphoneEnabled),
+        webphoneWebrtcExt: ext.webphoneWebrtcExt || null,
+        webphoneStatus: ext.webphoneStatus || null,
+        webphoneProvisionedAt: ext.webphoneProvisionedAt || null,
+      });
+    }
+
+    const visibleSource = source.filter((e) => {
+      if (webrtcExtSet.has(String(e.extensionId).trim())) return false;
+      if ((extTypeMap.get(e.extensionId) || 'user') === 'webrtc') return false;
+      return true;
+    });
+
+    const enriched = visibleSource.map((e) => {
       const regs = registrationsMap[e.extensionId] || [];
       const ips = regs.map((r) => r.ip);
-      const row = extMap[e.extensionId] || null;
-      const last = lastLogMap[e.extensionId] || null;
+      const devices = devicesByExt.get(e.extensionId) || [];
+      const last = lastProvisionByExt.get(e.extensionId) || null;
+      const webphone = webphoneMap.get(e.extensionId) || {
+        webphoneEnabled: false,
+        webphoneWebrtcExt: null,
+        webphoneStatus: null,
+        webphoneProvisionedAt: null,
+      };
+      // Live registration presence of the paired (hidden) webrtc endpoint, derived from the
+      // same `pjsip show endpoints` status we already fetched for the desk endpoint. True only
+      // when the webphone is enabled and its browser endpoint is currently registered/reachable.
+      const webphoneRegistered = Boolean(
+        sshOk &&
+          webphone.webphoneEnabled &&
+          webphone.webphoneWebrtcExt &&
+          statusMap[String(webphone.webphoneWebrtcExt)] === 'online',
+      );
       return {
         ...e,
-        status: pbxOk ? (statusMap[e.extensionId] || 'offline') : 'offline',
-        ips: pbxOk ? ips : [],
-        provision: row?.macAddress
-          ? {
-              macAddress: row.macAddress,
-              model: row.deviceModel || '',
-              sipPort: row.sipPort || 5060,
-              transportType: row.transportType ?? 0,
-              lineKeys: Array.isArray(row.lineKeys) ? row.lineKeys : [],
-              hasWebPassword: Boolean(row.hasWebPassword),
-            }
-          : null,
+        type: extTypeMap.get(e.extensionId) || 'user',
+        status: sshOk ? (statusMap[e.extensionId] || 'offline') : 'offline',
+        ips: sshOk ? ips : [],
+        devices,
+        deviceCount: devices.length,
+        assignedUser: assignedUserMap.get(e.extensionId) || null,
+        voicemailToEmail: voicemailToEmailMap.get(e.extensionId) || null,
+        ...webphone,
+        webphoneRegistered,
         lastProvision: last
           ? {
               status: last.status,
@@ -393,7 +355,8 @@ export class FreepbxExtensionsOverviewService {
     return {
       totalCount: enriched.length,
       extensions: enriched,
+      graphqlOk: true,
+      sshOk,
     };
   }
 }
-

@@ -1,6 +1,6 @@
 @echo off
 REM Force unbuffered output for real-time logging
-title AI Call Analysis - Backend (Real-time Logs)
+title WiseCall - Backend (Real-time Logs)
 echo ========================================
 echo   Backend Server - Real-time Logging
 echo ========================================

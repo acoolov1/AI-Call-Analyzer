@@ -10,18 +10,17 @@ export class OpenAIService {
    */
   static async getPlatformSettings() {
     try {
-      const { User } = await import('../models/User.js');
-      
-      // Try to get from the first admin user (you)
-      // For now, use DEFAULT_USER_ID from env as the admin
-      const adminUserId = process.env.DEFAULT_USER_ID || config.freepbx.defaultUserId;
-      
-      if (adminUserId) {
-        const settings = await User.getOpenAISettingsRaw(adminUserId);
-        logger.debug({ hasApiKey: Boolean(settings?.api_key) }, 'Loaded platform OpenAI settings');
-        return settings;
-      }
-      return null;
+      const { query } = await import('../config/database.js');
+      const result = await query(
+        `SELECT a.openai_settings
+         FROM users u
+         JOIN accounts a ON a.id = u.account_id
+         WHERE u.role = 'super_admin' AND a.openai_settings IS NOT NULL
+         LIMIT 1`
+      );
+      const settings = result.rows[0]?.openai_settings || null;
+      logger.debug({ hasApiKey: Boolean(settings?.api_key) }, 'Loaded platform OpenAI settings');
+      return settings;
     } catch (error) {
       logger.warn({ error: error.message }, 'Could not fetch platform OpenAI settings');
       return null;
@@ -29,39 +28,69 @@ export class OpenAIService {
   }
 
   /**
-   * Get OpenAI settings with user-specific prompt override
-   * Uses superadmin's API key/models but user's custom prompt
-   * @param {string} userId - The user ID to get custom prompt from
-   * @returns {Object} Combined settings (admin's API key + user's prompt)
+   * Get merged OpenAI settings for a given user:
+   *   - Platform-wide API key, models, pricing from super admin's account
+   *   - Per-account analysis prompt from the user's own account
+   *
+   * Call analysis is per-account (not per-user). The prompt is stored once
+   * on accounts.openai_settings and shared by all users in that account.
+   *
+   * @param {string} userId - Any user ID; their account's prompt is resolved via account_id
+   * @returns {Object|null} Combined settings or null when platform key is missing
    */
   static async getSettingsForUser(userId) {
     try {
       const { User } = await import('../models/User.js');
-      
-      // Get admin settings for API key and models
+      const { AccountSettings } = await import('../models/AccountSettings.js');
+
       const adminSettings = await this.getPlatformSettings();
-      
       if (!adminSettings) {
-        logger.warn('No admin OpenAI settings found');
+        logger.warn('No platform OpenAI settings found (super admin has no API key configured)');
         return null;
       }
-      
-      // Get user's custom prompt if they have one
+
       if (userId) {
-        const userSettings = await User.getOpenAISettingsRaw(userId);
-        
-        // Merge: Use admin's API key and models, but user's custom prompt
-        return {
-          ...adminSettings, // API key, models, enabled from admin
-          analysis_prompt: userSettings?.analysis_prompt || adminSettings.analysis_prompt,
-          analysisPrompt: userSettings?.analysis_prompt || adminSettings.analysis_prompt,
-        };
+        const accountId = await User.getAccountIdForUser(userId);
+        if (accountId) {
+          const acctSettings = await AccountSettings.getOpenaiSettings(accountId);
+          return {
+            ...adminSettings,
+            analysis_prompt: acctSettings?.analysis_prompt || adminSettings.analysis_prompt,
+            analysisPrompt: acctSettings?.analysis_prompt || adminSettings.analysis_prompt,
+          };
+        }
       }
-      
+
       return adminSettings;
     } catch (error) {
       logger.error({ error: error.message, userId }, 'Error getting OpenAI settings for user');
-      return await this.getPlatformSettings(); // Fallback to admin settings
+      return await this.getPlatformSettings();
+    }
+  }
+
+  static async getSettingsForAccount(accountId) {
+    try {
+      const { AccountSettings } = await import('../models/AccountSettings.js');
+
+      const adminSettings = await this.getPlatformSettings();
+      if (!adminSettings) {
+        logger.warn('No platform OpenAI settings found (super admin has no API key configured)');
+        return null;
+      }
+
+      if (!accountId) {
+        return adminSettings;
+      }
+
+      const acctSettings = await AccountSettings.getOpenaiSettings(accountId);
+      return {
+        ...adminSettings,
+        analysis_prompt: acctSettings?.analysis_prompt || adminSettings.analysis_prompt,
+        analysisPrompt: acctSettings?.analysis_prompt || adminSettings.analysis_prompt,
+      };
+    } catch (error) {
+      logger.error({ error: error.message, accountId }, 'Error getting OpenAI settings for account');
+      return await this.getPlatformSettings();
     }
   }
   /**

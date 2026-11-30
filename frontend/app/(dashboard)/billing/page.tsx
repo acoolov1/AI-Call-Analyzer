@@ -5,12 +5,11 @@ import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import DashboardLayout from '@/components/DashboardLayout'
-import apiClient from '@/lib/api-client'
-import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminUser } from '@/contexts/AdminUserContext'
-import { useSelectedUser } from '@/hooks/use-selected-user'
+import { useAccountSettings, useSaveAccountSettings } from '@/hooks/use-account-settings'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin as isSuperAdminUser } from '@/lib/permissions'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useBillingAudioDaily, useBillingMonthlyHistory } from '@/hooks/use-billing-usage'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
@@ -58,14 +57,16 @@ const getPresetRange = (preset: DatePreset) => {
 
 export default function BillingPage() {
   const { status } = useSession()
-  const { selectedUserId, selectedUserEmail, isViewingAsAdmin } = useAdminUser()
+  const { selectedUserId, selectedAccountId, selectedUserEmail, isViewingAsAdmin } = useAdminUser()
   const { data: currentUser } = useUser()
-  const { data: user, isLoading: isUserLoading, error: userError } = useSelectedUser()
+  const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
+  const { data: accountSettings, isLoading: isLoadingAccountSettings, error: accountSettingsError } = useAccountSettings(effectiveAccountId)
+  const saveAccountSettings = useSaveAccountSettings(effectiveAccountId)
   const queryClient = useQueryClient()
 
+  const { data: myPermissions } = useMyPermissions({ enabled: !!currentUser })
+  const canEdit = hasPermission(myPermissions, 'billing.edit')
   const isSuperAdmin = isSuperAdminUser(currentUser)
-  const isViewingOtherUser = Boolean(selectedUserId && currentUser?.id && selectedUserId !== currentUser.id)
-  const viewingUserId = isViewingOtherUser ? selectedUserId : null
 
   const [planForm, setPlanForm] = useState({
     basePlanMonthlyChargeUsdInput: '',
@@ -76,15 +77,15 @@ export default function BillingPage() {
   const [planSaving, setPlanSaving] = useState(false)
 
   useEffect(() => {
-    const rawMonthly = (user as any)?.billingSettings?.basePlanMonthlyChargeUsd
-    const rawHours = (user as any)?.billingSettings?.basePlanIncludedAudioHours
+    const rawMonthly = accountSettings?.billingSettings?.basePlanMonthlyChargeUsd
+    const rawHours = accountSettings?.billingSettings?.basePlanIncludedAudioHours
     setPlanForm({
       basePlanMonthlyChargeUsdInput:
         typeof rawMonthly === 'number' && Number.isFinite(rawMonthly) && rawMonthly >= 0 ? String(rawMonthly) : '',
       basePlanIncludedAudioHoursInput:
         typeof rawHours === 'number' && Number.isFinite(rawHours) && rawHours >= 0 ? String(rawHours) : '',
     })
-  }, [user?.id, (user as any)?.billingSettings])
+  }, [accountSettings?.billingSettings])
 
   const [datePreset, setDatePreset] = useState<DatePreset>('thisMonth')
   const [dateRange, setDateRange] = useState(() => getPresetRange('thisMonth'))
@@ -95,14 +96,14 @@ export default function BillingPage() {
   const canEditPlan = isSuperAdmin
 
   const dailyQuery = useBillingAudioDaily({
-    viewingUserId,
+    viewingAccountId: effectiveAccountId,
     startDate: dateRange.start,
     endDate: dateRange.end,
     enabled: Boolean(currentUser?.id),
   })
 
   const monthlyHistoryQuery = useBillingMonthlyHistory({
-    viewingUserId,
+    viewingAccountId: effectiveAccountId,
     months: 12,
     enabled: Boolean(currentUser?.id),
   })
@@ -141,7 +142,7 @@ export default function BillingPage() {
     return Math.floor((endMs - startMs) / msPerDay) + 1
   }, [dateRange.start, dateRange.end])
 
-  if (status === 'loading' || isUserLoading) {
+  if (status === 'loading' || isLoadingAccountSettings) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -149,7 +150,7 @@ export default function BillingPage() {
     redirect('/login')
   }
 
-  if (userError) {
+  if (accountSettingsError) {
     return (
       <DashboardLayout>
         <div className="page-header">
@@ -206,8 +207,7 @@ export default function BillingPage() {
         billingSettings.base_plan_included_audio_hours = hours
       }
 
-      const url = buildApiUrl('/api/v1/user/preferences', viewingUserId)
-      await apiClient.patch(url, { billingSettings })
+      await saveAccountSettings.mutateAsync({ billingSettings })
 
       await queryClient.invalidateQueries({ queryKey: ['user'] })
       await queryClient.invalidateQueries({ queryKey: ['user', selectedUserId || 'current'] })
@@ -277,7 +277,7 @@ export default function BillingPage() {
               <div className="section-subtitle">Base plan details and included usage</div>
             </div>
             {canEditPlan && (
-              <button className="primary-btn" type="button" onClick={handleSavePlan} disabled={planSaving}>
+              <button className="primary-btn" type="button" onClick={handleSavePlan} disabled={planSaving || !canEdit}>
                 {planSaving ? 'Saving…' : 'Save'}
               </button>
             )}
@@ -301,7 +301,7 @@ export default function BillingPage() {
               ) : (
                 <div className="static-value">
                   {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
-                    Number((user as any)?.billingSettings?.basePlanMonthlyChargeUsd ?? 0)
+                    Number(accountSettings?.billingSettings?.basePlanMonthlyChargeUsd ?? 0)
                   )}
                 </div>
               )}
@@ -321,7 +321,7 @@ export default function BillingPage() {
                 />
               ) : (
                 <div className="static-value">
-                  {Number((user as any)?.billingSettings?.basePlanIncludedAudioHours ?? 0).toFixed(1)}h
+                  {Number(accountSettings?.billingSettings?.basePlanIncludedAudioHours ?? 0).toFixed(1)}h
                 </div>
               )}
             </div>

@@ -1,0 +1,634 @@
+import { AsteriskExtension } from '../pbx/asterisk/extensions/extension.model.js';
+import { AsteriskTenant } from '../pbx/asterisk/tenant/tenant.model.js';
+import { AsteriskServer } from '../pbx/asterisk/servers/server.model.js';
+import { applyExtensions, getExtensionStatuses } from '../pbx/asterisk/extensions/extension.service.js';
+import { enableWebphone, disableWebphone, buildWebphoneCredentials } from '../pbx/asterisk/webphone/webphone.service.js';
+import { isAsteriskDbConfigured } from '../config/asterisk-database.js';
+import { resolveTargetAccountId } from '../utils/account-scope.js';
+import { generateStrongPassword } from '../utils/crypto.js';
+import { BadRequestError, NotFoundError, ForbiddenError } from '../utils/errors.js';
+import { hasPermission, requirePermission } from '../utils/require-permission.js';
+import { logger } from '../utils/logger.js';
+
+// FreePBX-parity extension types. These drive both the type grouping on the Extensions
+// page and the per-type permission keys (extensions.users|departments|common_area|rooms).
+const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room'];
+const EXTENSION_TYPE_PERMISSION_SEGMENTS = {
+  user: 'users',
+  department: 'departments',
+  common_area: 'common_area',
+  room: 'rooms',
+};
+
+function normalizeExtensionType(type) {
+  return EXTENSION_TYPES.includes(type) ? type : 'user';
+}
+
+/** Per-type permission key, identical scheme to the FreePBX side. */
+function getExtensionTypePermission(type, action) {
+  const segment =
+    EXTENSION_TYPE_PERMISSION_SEGMENTS[normalizeExtensionType(type)] ||
+    EXTENSION_TYPE_PERMISSION_SEGMENTS.user;
+  return `extensions.${segment}.${action}`;
+}
+
+/** Throw unless the caller may perform `action` on an extension of `type`. */
+async function requireExtensionTypePermission(req, type, action) {
+  const allowed = await hasPermission(req, getExtensionTypePermission(type, action));
+  if (!allowed) {
+    throw new ForbiddenError('You do not have permission to perform this action for this extension type');
+  }
+}
+
+/** Build the phone-registration connection block for a tenant (shown in the UI). */
+async function buildConnectionInfo(tenant) {
+  const server = await AsteriskServer.getById(tenant.serverId);
+  const host = server?.sshHost || server?.baseDomain || tenant.domain;
+  return {
+    sipDomain: tenant.domain,
+    host,
+    wssUrl: `wss://${host}:8089/ws`,
+    // FreePBX default ports. UDP and plain TCP share 5060; TLS uses 5061; WSS (WebRTC)
+    // is served by the HTTP TLS listener on 8089. A box provisioned with custom ports
+    // would surface them here (sourced from the server record) in the future.
+    transports: { udp: 5060, tcp: 5060, tls: 5061, wss: 8089 },
+  };
+}
+
+function ensureConfigured() {
+  if (!isAsteriskDbConfigured()) {
+    throw new BadRequestError(
+      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
+    );
+  }
+}
+
+/**
+ * Next numbered device username for an extension (VitalPBX style): the base device is
+ * "<tag>-<ext>", the webphone is "<tag>-<ext>-wp", and additional SIP devices are
+ * "<tag>-<ext>-1", "-2", ... This scans existing devices and returns the next free index.
+ */
+function nextDeviceUsername(baseUsername, devices) {
+  const esc = baseUsername.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^${esc}-(\\d+)$`);
+  let max = 0;
+  for (const d of devices || []) {
+    const m = re.exec(d.sipUsername);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `${baseUsername}-${max + 1}`;
+}
+
+/** Resolve the current account's active Asterisk tenant, or throw a clear error. */
+async function resolveTenant(req) {
+  const accountId = await resolveTargetAccountId(req);
+  if (!accountId) throw new BadRequestError('No account context available');
+  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
+  if (!tenant) {
+    throw new BadRequestError('This account is not connected to an Asterisk tenant.');
+  }
+  return tenant;
+}
+
+/**
+ * Load an extension scoped to the tenant AND enforce the per-type permission for `action`
+ * (matching the FreePBX getScopedExtensionOrThrow pattern). Throws NotFound when the
+ * extension doesn't belong to the tenant and Forbidden when the caller lacks the per-type
+ * permission. `requireDevice` ensures a primary device exists (for secret/device flows).
+ */
+async function getScopedExtensionOrThrow(req, tenant, id, action, { requireDevice = false } = {}) {
+  const ext = await AsteriskExtension.getById(id);
+  if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
+  if (requireDevice && !ext.device) throw new NotFoundError('Extension');
+  await requireExtensionTypePermission(req, ext.type, action);
+  return ext;
+}
+
+/**
+ * Per-account Asterisk extensions. Gated by asterisk_integration.view/edit. Operates on
+ * the account's active tenant; DB is the source of truth and every change regenerates +
+ * reloads the tenant's PJSIP/dialplan on the server.
+ */
+export class AsteriskExtensionController {
+  /** GET /integrations/asterisk/extensions */
+  static async list(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.view');
+      const tenant = await resolveTenant(req);
+      const all = await AsteriskExtension.listByTenant(tenant.id);
+      // Per-type visibility: only return extension types the caller can view (FreePBX parity).
+      const extensions = [];
+      for (const ext of all) {
+        if (await hasPermission(req, getExtensionTypePermission(ext.type, 'view'))) {
+          extensions.push(ext);
+        }
+      }
+      const connection = await buildConnectionInfo(tenant);
+      res.json({
+        success: true,
+        data: {
+          tenant: { id: tenant.id, domain: tenant.domain, tenantIdTag: tenant.tenantIdTag, connection },
+          extensions,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** GET /integrations/asterisk/extensions/status — live registration map (over AMI). */
+  static async status(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.view');
+      const tenant = await resolveTenant(req);
+      const statuses = await getExtensionStatuses(tenant);
+      res.json({ success: true, data: statuses });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** POST /integrations/asterisk/extensions */
+  static async create(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const b = req.body || {};
+
+      // Extension type (FreePBX parity) gates both grouping and the per-type permission.
+      const type = normalizeExtensionType(String(b.type || 'user'));
+      if (b.type && !EXTENSION_TYPES.includes(String(b.type))) {
+        throw new BadRequestError(`Type must be one of: ${EXTENSION_TYPES.join(', ')}.`);
+      }
+      await requireExtensionTypePermission(req, type, 'edit');
+
+      // Assigned user (loose ref to a core app user) only applies to 'user'-type extensions;
+      // shared types (room/department/common_area) are never assigned to a single user.
+      const assignedUserId = type === 'user' ? (String(b.assignedUserId || '').trim() || null) : null;
+      if (assignedUserId && !/^[0-9a-f-]{36}$/i.test(assignedUserId)) {
+        throw new BadRequestError('assignedUserId must be a valid user id.');
+      }
+
+      const extension = String(b.extension || '').trim();
+      if (!/^\d{3,6}$/.test(extension)) {
+        throw new BadRequestError('Extension must be 3 to 6 digits.');
+      }
+      if (await AsteriskExtension.existsInTenant(tenant.id, extension)) {
+        throw new BadRequestError(`Extension ${extension} already exists for this tenant.`);
+      }
+
+      // Enforce the tenant's max_extensions limit when configured.
+      const maxExt = Number(tenant.limits?.max_extensions) || 0;
+      if (maxExt > 0 && (await AsteriskExtension.countByTenant(tenant.id)) >= maxExt) {
+        throw new BadRequestError(`Tenant extension limit (${maxExt}) reached.`);
+      }
+
+      // Voicemail: when enabled, a numeric PIN is required (lands in voicemail.conf).
+      const voicemailEnabled = Boolean(b.voicemailEnabled);
+      const voicemailPin = String(b.voicemailPin || '').trim();
+      if (voicemailEnabled && !/^\d{3,10}$/.test(voicemailPin)) {
+        throw new BadRequestError('Voicemail PIN must be 3 to 10 digits when voicemail is enabled.');
+      }
+
+      // Transport (FreePBX model): per-extension choice of udp/tcp/tls, or '' = Auto
+      // (Asterisk honors whatever the device registered with). WebRTC endpoints always
+      // use wss regardless, so transport is irrelevant for a browser-only extension.
+      const transport = String(b.transport || '').trim().toLowerCase();
+      if (transport && !['udp', 'tcp', 'tls'].includes(transport)) {
+        throw new BadRequestError('Transport must be one of: udp, tcp, tls (or empty for Auto).');
+      }
+
+      // Registration identity is globally unique: <tag>-<extension> (e.g. t1003-1000).
+      const sipUsername = `${tenant.tenantIdTag}-${extension}`;
+      const sipSecret = b.sipSecret && String(b.sipSecret).length >= 10
+        ? String(b.sipSecret)
+        : generateStrongPassword(28);
+
+      const created = await AsteriskExtension.create({
+        tenantId: tenant.id,
+        extension,
+        type,
+        assignedUserId,
+        displayName: b.displayName || '',
+        email: b.email || null,
+        outboundCid: b.outboundCid || null,
+        voicemailEnabled,
+        voicemailPin: voicemailEnabled ? voicemailPin : null,
+        sipUsername,
+        sipSecret,
+        webrtc: b.webrtc !== undefined ? Boolean(b.webrtc) : true,
+        maxContacts: b.maxContacts,
+        codecs: b.codecs,
+        transport: transport || null,
+      });
+
+      // Push config + reload. If this fails, surface it but keep the DB row (it can be
+      // re-applied); report the apply error so the operator knows registration won't work.
+      try {
+        await applyExtensions(tenant.id);
+      } catch (applyErr) {
+        logger.error({ tenantId: tenant.id, extension, error: applyErr.message }, 'Extension apply failed');
+        return res.status(201).json({
+          success: true,
+          data: created,
+          warning: `Extension saved but applying to Asterisk failed: ${applyErr.message}`,
+        });
+      }
+
+      logger.info({ tenantId: tenant.id, extension, sipUsername }, 'Asterisk extension created');
+      res.status(201).json({ success: true, data: created });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * PATCH /integrations/asterisk/extensions/:id — edit an extension (FreePBX edit form).
+   * Editable: type, assignedUserId, displayName, email, outboundCid, voicemail(+pin),
+   * transport + password (primary device). Changing `type` requires per-type edit on BOTH
+   * the old and new type. Re-applies to Asterisk only when a field that affects generated
+   * config (display/voicemail/transport/password) changed; pure UI metadata (type/assigned
+   * user) does not reload.
+   */
+  static async update(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await getScopedExtensionOrThrow(req, tenant, req.params.id, 'edit');
+      const b = req.body || {};
+      const patch = {};
+
+      if (b.type !== undefined) {
+        const newType = normalizeExtensionType(String(b.type));
+        if (!EXTENSION_TYPES.includes(String(b.type))) {
+          throw new BadRequestError(`Type must be one of: ${EXTENSION_TYPES.join(', ')}.`);
+        }
+        if (newType !== ext.type) await requireExtensionTypePermission(req, newType, 'edit');
+        patch.type = newType;
+        // Assigned user only makes sense for 'user'; clear it when leaving that type.
+        if (newType !== 'user') patch.assignedUserId = null;
+      }
+
+      // Assigned user (user-type only). Honour an explicit change on the current/new type.
+      const effectiveType = patch.type || ext.type;
+      if (b.assignedUserId !== undefined && effectiveType === 'user') {
+        const assignedUserId = String(b.assignedUserId || '').trim() || null;
+        if (assignedUserId && !/^[0-9a-f-]{36}$/i.test(assignedUserId)) {
+          throw new BadRequestError('assignedUserId must be a valid user id.');
+        }
+        patch.assignedUserId = assignedUserId;
+      }
+
+      if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
+      if (b.email !== undefined) patch.email = String(b.email || '') || null;
+      if (b.outboundCid !== undefined) patch.outboundCid = String(b.outboundCid || '') || null;
+
+      if (b.voicemailEnabled !== undefined) {
+        patch.voicemailEnabled = Boolean(b.voicemailEnabled);
+        if (patch.voicemailEnabled) {
+          const pin = String(b.voicemailPin || '').trim();
+          if (pin) {
+            if (!/^\d{3,10}$/.test(pin)) {
+              throw new BadRequestError('Voicemail PIN must be 3 to 10 digits.');
+            }
+            patch.voicemailPin = pin;
+          }
+        } else {
+          patch.voicemailPin = null;
+        }
+      } else if (b.voicemailPin !== undefined) {
+        const pin = String(b.voicemailPin || '').trim();
+        if (pin && !/^\d{3,10}$/.test(pin)) {
+          throw new BadRequestError('Voicemail PIN must be 3 to 10 digits.');
+        }
+        patch.voicemailPin = pin || null;
+      }
+
+      if (b.transport !== undefined) {
+        const transport = String(b.transport || '').trim().toLowerCase();
+        if (transport && !['udp', 'tcp', 'tls'].includes(transport)) {
+          throw new BadRequestError('Transport must be one of: udp, tcp, tls (or empty for Auto).');
+        }
+        patch.transport = transport || null;
+      }
+
+      // Optional: set a specific SIP password on the PRIMARY device (FreePBX password field).
+      const newSecret = b.sipSecret && String(b.sipSecret).length >= 10 ? String(b.sipSecret) : null;
+
+      const updated = await AsteriskExtension.update(ext.id, patch);
+      if (newSecret) await AsteriskExtension.setSecret(ext.id, newSecret);
+
+      // Only reload Asterisk when the change affects generated config.
+      const needsApply = Boolean(newSecret) ||
+        ['displayName', 'email', 'outboundCid', 'voicemailEnabled', 'voicemailPin', 'transport']
+          .some((k) => k in patch);
+      if (needsApply) {
+        try {
+          await applyExtensions(tenant.id);
+        } catch (applyErr) {
+          logger.error({ tenantId: tenant.id, extId: ext.id, error: applyErr.message }, 'Update apply failed');
+          return res.json({
+            success: true,
+            data: updated,
+            warning: `Extension updated but applying to Asterisk failed: ${applyErr.message}`,
+          });
+        }
+      }
+
+      logger.info({ tenantId: tenant.id, extId: ext.id }, 'Asterisk extension updated');
+      res.json({ success: true, data: updated });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** GET /integrations/asterisk/extensions/:id/secret — reveal decrypted SIP secret. */
+  static async secret(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getByIdInternal(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id || !ext.device) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      res.json({
+        success: true,
+        data: { sipUsername: ext.device.sipUsername, sipSecret: ext.device.sipSecret },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** POST /integrations/asterisk/extensions/:id/regenerate-secret — new secret + re-apply. */
+  static async regenerateSecret(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id || !ext.device) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      const newSecret = generateStrongPassword(28);
+      await AsteriskExtension.setSecret(ext.id, newSecret);
+      try {
+        await applyExtensions(tenant.id);
+      } catch (applyErr) {
+        logger.error({ tenantId: tenant.id, extId: ext.id, error: applyErr.message }, 'Regenerate apply failed');
+        return res.json({
+          success: true,
+          data: { sipUsername: ext.device.sipUsername, sipSecret: newSecret },
+          warning: `Secret updated but applying to Asterisk failed: ${applyErr.message}`,
+        });
+      }
+      res.json({ success: true, data: { sipUsername: ext.device.sipUsername, sipSecret: newSecret } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * POST /integrations/asterisk/extensions/:id/devices — add an additional SIP device
+   * (VitalPBX multi-device model). Auto-generates "<tag>-<ext>-<n>" + a strong secret
+   * (optional custom via body.sipSecret). Each device is its own AOR (max_contacts=1) and
+   * inherits the extension's codec set; transport is per-device (udp/tcp/tls or Auto).
+   */
+  static async addDevice(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id || !ext.device) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      const b = req.body || {};
+
+      const transport = String(b.transport || '').trim().toLowerCase();
+      if (transport && !['udp', 'tcp', 'tls'].includes(transport)) {
+        throw new BadRequestError('Transport must be one of: udp, tcp, tls (or empty for Auto).');
+      }
+
+      const sipUsername = nextDeviceUsername(ext.device.sipUsername, ext.devices);
+      const sipSecret = b.sipSecret && String(b.sipSecret).length >= 10
+        ? String(b.sipSecret)
+        : generateStrongPassword(28);
+      const label = String(b.label || '').trim().slice(0, 60) || sipUsername;
+
+      await AsteriskExtension.addDevice({
+        tenantId: tenant.id,
+        extensionId: ext.id,
+        sipUsername,
+        sipSecret,
+        webrtc: false, // a SIP device (desk/mobile); the WebRTC webphone has its own flow
+        transport: transport || null,
+        codecs: ext.device.codecs, // inherit the extension's codec set
+        maxContacts: 1,
+        label,
+        ring: b.ring !== undefined ? Boolean(b.ring) : true,
+      });
+
+      try {
+        await applyExtensions(tenant.id);
+      } catch (applyErr) {
+        logger.error({ tenantId: tenant.id, extId: ext.id, sipUsername, error: applyErr.message }, 'Add device apply failed');
+        return res.status(201).json({
+          success: true,
+          data: { sipUsername },
+          warning: `Device saved but applying to Asterisk failed: ${applyErr.message}`,
+        });
+      }
+
+      logger.info({ tenantId: tenant.id, extId: ext.id, sipUsername }, 'Asterisk device added');
+      res.status(201).json({ success: true, data: { sipUsername } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** DELETE /integrations/asterisk/extensions/:id/devices/:deviceId — remove a device. */
+  static async removeDevice(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id || !ext.device) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      const device = await AsteriskExtension.getDeviceById(req.params.deviceId);
+      if (!device || device.tenantId !== tenant.id || device.extensionId !== ext.id) throw new NotFoundError('Device');
+      if (device.sipUsername === ext.device.sipUsername) {
+        throw new BadRequestError('Cannot remove the primary device. Delete the extension instead.');
+      }
+      await AsteriskExtension.removeDevice(device.id);
+      await applyExtensions(tenant.id);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** GET /integrations/asterisk/extensions/:id/devices/:deviceId/secret — reveal one device. */
+  static async deviceSecret(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      const device = await AsteriskExtension.getDeviceById(req.params.deviceId, { internal: true });
+      if (!device || device.tenantId !== tenant.id || device.extensionId !== ext.id) throw new NotFoundError('Device');
+      res.json({ success: true, data: { sipUsername: device.sipUsername, sipSecret: device.sipSecret } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** POST /integrations/asterisk/extensions/:id/devices/:deviceId/regenerate-secret. */
+  static async regenerateDeviceSecret(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      const device = await AsteriskExtension.getDeviceById(req.params.deviceId);
+      if (!device || device.tenantId !== tenant.id || device.extensionId !== ext.id) throw new NotFoundError('Device');
+      const newSecret = generateStrongPassword(28);
+      await AsteriskExtension.setDeviceSecret(device.id, newSecret);
+      try {
+        await applyExtensions(tenant.id);
+      } catch (applyErr) {
+        logger.error({ tenantId: tenant.id, deviceId: device.id, error: applyErr.message }, 'Regenerate device apply failed');
+        return res.json({
+          success: true,
+          data: { sipUsername: device.sipUsername, sipSecret: newSecret },
+          warning: `Secret updated but applying to Asterisk failed: ${applyErr.message}`,
+        });
+      }
+      res.json({ success: true, data: { sipUsername: device.sipUsername, sipSecret: newSecret } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** POST /integrations/asterisk/extensions/:id/webphone/enable — ensure the -wp device. */
+  static async webphoneEnable(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      const device = await enableWebphone(tenant, ext.id);
+      res.json({ success: true, data: { webphoneEnabled: true, device: { sipUsername: device.sipUsername } } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** POST /integrations/asterisk/extensions/:id/webphone/disable — remove the -wp device. */
+  static async webphoneDisable(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      await disableWebphone(tenant, ext.id);
+      res.json({ success: true, data: { webphoneEnabled: false } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** GET /integrations/asterisk/extensions/:id/webphone/credentials — dialer creds. */
+  static async webphoneCredentials(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.edit');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'edit');
+      const creds = await buildWebphoneCredentials(tenant, ext.id);
+      res.json({ success: true, data: creds });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** DELETE /integrations/asterisk/extensions/:id */
+  static async remove(req, res, next) {
+    try {
+      ensureConfigured();
+      await requirePermission(req, 'extensions.delete');
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.getById(req.params.id);
+      if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
+      await requireExtensionTypePermission(req, ext.type, 'delete');
+      await AsteriskExtension.remove(ext.id);
+      await applyExtensions(tenant.id);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /integrations/asterisk/webphone/me — per-user launcher state (parity with the
+   * FreePBX /webphone/me). Auth-only: resolves the logged-in user's OWN webphone-enabled
+   * extension in the current account's tenant. Returns { enabled:false } (never errors)
+   * when the account has no tenant, the user owns no extension, or the webphone isn't on,
+   * so the sidebar simply hides the launcher.
+   */
+  static async webphoneMe(req, res, next) {
+    try {
+      if (!isAsteriskDbConfigured()) return res.json({ success: true, data: { enabled: false } });
+      let tenant;
+      try {
+        tenant = await resolveTenant(req);
+      } catch {
+        return res.json({ success: true, data: { enabled: false } });
+      }
+      const ext = await AsteriskExtension.findWebphoneEnabledByAssignedUser(tenant.id, req.user.id);
+      if (!ext) return res.json({ success: true, data: { enabled: false } });
+      res.json({
+        success: true,
+        data: {
+          enabled: true,
+          extensionId: ext.id,
+          deskExtension: ext.extension,
+          name: ext.displayName || `Extension ${ext.extension}`,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /integrations/asterisk/webphone/my-credentials — dialer creds for the logged-in
+   * user's OWN webphone (parity with FreePBX). Auth-only; resolves the owner's extension
+   * then builds credentials. 404 when the user owns no webphone-enabled extension.
+   */
+  static async webphoneMyCredentials(req, res, next) {
+    try {
+      ensureConfigured();
+      const tenant = await resolveTenant(req);
+      const ext = await AsteriskExtension.findWebphoneEnabledByAssignedUser(tenant.id, req.user.id);
+      if (!ext) throw new NotFoundError('Webphone');
+      const creds = await buildWebphoneCredentials(tenant, ext.id);
+      res.json({ success: true, data: creds });
+    } catch (error) {
+      next(error);
+    }
+  }
+}

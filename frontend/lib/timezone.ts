@@ -60,6 +60,118 @@ export function formatDetailedDate(
   });
 }
 
+type ZonedDateParts = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+function getDateTimeParts(date: Date, timezone: string): ZonedDateParts {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone || 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+
+  const parts = formatter.formatToParts(date);
+  const read = (type: Intl.DateTimeFormatPartTypes, fallback: string) =>
+    Number(parts.find((part) => part.type === type)?.value || fallback);
+
+  return {
+    year: read('year', '1970'),
+    month: read('month', '01'),
+    day: read('day', '01'),
+    hour: read('hour', '00'),
+    minute: read('minute', '00'),
+    second: read('second', '00'),
+  };
+}
+
+function zonedDateTimeToUtcDate(
+  dateParts: Pick<ZonedDateParts, 'year' | 'month' | 'day'>,
+  timeParts: Pick<ZonedDateParts, 'hour' | 'minute' | 'second'>,
+  timezone: string,
+  milliseconds: number = 0
+): Date {
+  const guessUtc = Date.UTC(
+    dateParts.year,
+    dateParts.month - 1,
+    dateParts.day,
+    timeParts.hour,
+    timeParts.minute,
+    timeParts.second,
+    milliseconds
+  );
+
+  const localAtGuess = getDateTimeParts(new Date(guessUtc), timezone);
+  const normalizedHour = localAtGuess.hour === 24 ? 0 : localAtGuess.hour;
+  const offsetMs =
+    Date.UTC(
+      localAtGuess.year,
+      localAtGuess.month - 1,
+      localAtGuess.day,
+      normalizedHour,
+      localAtGuess.minute,
+      localAtGuess.second,
+      milliseconds
+    ) - guessUtc;
+
+  return new Date(guessUtc - offsetMs);
+}
+
+export function getCurrentDatePartsInTimezone(timezone: string = 'UTC') {
+  return getDateTimeParts(new Date(), timezone);
+}
+
+export function getCurrentLocalDateInTimezone(timezone: string = 'UTC'): string {
+  const parts = getCurrentDatePartsInTimezone(timezone);
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+}
+
+export function startOfDayInTimezoneISO(date: Date, timezone: string = 'UTC'): string {
+  const parts = getDateTimeParts(date, timezone);
+  return zonedDateTimeToUtcDate(parts, { hour: 0, minute: 0, second: 0 }, timezone, 0).toISOString();
+}
+
+export function endOfDayInTimezoneISO(date: Date, timezone: string = 'UTC'): string {
+  const parts = getDateTimeParts(date, timezone);
+  return zonedDateTimeToUtcDate(parts, { hour: 23, minute: 59, second: 59 }, timezone, 999).toISOString();
+}
+
+export function startOfLocalDateInTimezoneISO(localDate: string, timezone: string = 'UTC'): string {
+  const match = String(localDate || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return '';
+
+  const [, year, month, day] = match;
+  return zonedDateTimeToUtcDate(
+    { year: Number(year), month: Number(month), day: Number(day) },
+    { hour: 0, minute: 0, second: 0 },
+    timezone,
+    0
+  ).toISOString();
+}
+
+export function endOfLocalDateInTimezoneISO(localDate: string, timezone: string = 'UTC'): string {
+  const match = String(localDate || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return '';
+
+  const [, year, month, day] = match;
+  return zonedDateTimeToUtcDate(
+    { year: Number(year), month: Number(month), day: Number(day) },
+    { hour: 23, minute: 59, second: 59 },
+    timezone,
+    999
+  ).toISOString();
+}
+
 /**
  * Get a list of common timezones with their labels
  * @returns Array of timezone options for selection

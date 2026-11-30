@@ -246,7 +246,13 @@ export class FreePbxVoicemailService {
     };
   }
 
-  static async deleteVoicemailOnPbx(freepbxSettings, { metadataPath, recordingPath, msgId }) {
+  /**
+   * Derive every on-disk file path that belongs to a single voicemail message
+   * (the .txt metadata plus every known audio extension for msg####). Shared by the
+   * single-message delete and the auto-delete job so both agree on exactly which files
+   * belong to a message. Returns a de-duplicated array (may be empty).
+   */
+  static buildVoicemailCandidatePaths({ metadataPath, recordingPath, msgId }) {
     const meta = metadataPath ? String(metadataPath) : '';
     const rec = recordingPath ? String(recordingPath) : '';
     const mid = String(msgId || '').trim();
@@ -274,7 +280,11 @@ export class FreePbxVoicemailService {
     }
     if (rec) candidates.push(rec);
 
-    const unique = Array.from(new Set(candidates.map((x) => String(x || '').trim()).filter(Boolean)));
+    return Array.from(new Set(candidates.map((x) => String(x || '').trim()).filter(Boolean)));
+  }
+
+  static async deleteVoicemailOnPbx(freepbxSettings, { metadataPath, recordingPath, msgId }) {
+    const unique = this.buildVoicemailCandidatePaths({ metadataPath, recordingPath, msgId });
     if (unique.length === 0) {
       throw new Error('No voicemail file paths available for deletion');
     }
@@ -285,6 +295,63 @@ export class FreePbxVoicemailService {
     return await this.withSshConn(freepbxSettings, async (conn) => {
       await this.execWithTimeout(conn, cmd, 60000);
       return { ok: true, deletedPaths: unique };
+    });
+  }
+
+  /**
+   * Batch-delete an arbitrary list of voicemail file paths over a single SSH connection.
+   * Used by the auto-delete job to remove many messages efficiently. Paths are chunked to
+   * stay well under ARG_MAX and shell-escaped. Only `rm -f` of the given files is issued,
+   * so greetings (which are never in the list) are untouched. Idempotent.
+   */
+  static async deleteVoicemailFilesOnPbx(freepbxSettings, filePaths) {
+    const unique = Array.from(
+      new Set((Array.isArray(filePaths) ? filePaths : []).map((x) => String(x || '').trim()).filter(Boolean))
+    );
+    if (unique.length === 0) return { ok: true, deletedCount: 0 };
+
+    const chunkSize = 150;
+    return await this.withSshConn(freepbxSettings, async (conn) => {
+      for (let i = 0; i < unique.length; i += chunkSize) {
+        const chunk = unique.slice(i, i + chunkSize);
+        const quoted = chunk.map(shellEscapeSingleQuotes).join(' ');
+        const cmd = `bash -lc \"rm -f ${quoted} 2>/dev/null; echo ok\"`;
+        await this.execWithTimeout(conn, cmd, 60000);
+      }
+      return { ok: true, deletedCount: unique.length };
+    });
+  }
+
+  /**
+   * Delete EVERY voicemail message for a mailbox on the PBX, across all configured
+   * folders (INBOX/Old/Urgent). Only the per-message `msg*` files are removed; mailbox
+   * greetings (unavail/busy/greet/tempgreet) live in the mailbox root and are preserved.
+   * Idempotent: a missing mailbox dir or empty folders are a no-op.
+   */
+  static async deleteMailboxVoicemailsOnPbx(freepbxSettings, { mailbox }) {
+    const { basePath, context, folders } = this.getVoicemailConfig(freepbxSettings);
+    const mb = String(mailbox || '').trim();
+    if (!mb) throw new Error('mailbox is required');
+
+    const mailboxDir = `${basePath}/${context}/${mb}`.replace(/\/+$/, '');
+    const quotedBase = shellEscapeSingleQuotes(mailboxDir);
+    const foldersSafe = folders
+      .map((f) => String(f).replace(/[^A-Za-z0-9_-]/g, ''))
+      .filter(Boolean);
+    const folderList = foldersSafe.length ? foldersSafe : ['INBOX', 'Old'];
+
+    const cmd =
+      `bash -lc 'base=${quotedBase}; ` +
+      `if [ -d "$base" ]; then ` +
+      `  for folder in ${folderList.map((f) => `'${f}'`).join(' ')}; do ` +
+      `    rm -f "$base/$folder"/msg* 2>/dev/null; ` +
+      `  done; ` +
+      `fi; echo ok'`;
+
+    return await this.withSshConn(freepbxSettings, async (conn) => {
+      await this.execWithTimeout(conn, cmd, 60000);
+      logger.debug({ mailboxDir, folders: folderList }, '[voicemail] deleteMailboxVoicemailsOnPbx: done');
+      return { ok: true, mailbox: mb };
     });
   }
 

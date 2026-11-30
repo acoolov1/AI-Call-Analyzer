@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy | AI Call Analysis',
-  description: 'Privacy Policy for AI Call Analysis (Beta).',
+  title: 'Privacy Policy | WiseCall',
+  description: 'Privacy Policy for WiseCall (Beta).',
 }
 
 const LAST_UPDATED = 'January 26, 2026'
@@ -29,8 +29,8 @@ export default function PrivacyPage() {
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-gray-900">1) Overview</h2>
             <p>
-              This Privacy Policy explains how AI Call Analysis (“we”, “us”) collects, uses, and shares information when
-              you use the Service.
+              This Privacy Policy explains how WiseCall (“we”, “us”) collects, uses, and shares information when you use
+              the Service.
             </p>
             <p className="text-xs text-gray-600">
               This is a template intended to be reviewed by your legal counsel before broad release.
@@ -111,8 +111,8 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-gray-900">9) Contact</h2>
             <p>
               Privacy questions? Contact{' '}
-              <a className="text-indigo-600 hover:text-indigo-900 underline" href="mailto:privacy@komilio.com">
-                privacy@komilio.com
+              <a className="text-indigo-600 hover:text-indigo-900 underline" href="mailto:privacy@wisecall.co">
+                privacy@wisecall.co
               </a>
               .
             </p>

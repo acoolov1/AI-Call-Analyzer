@@ -1,0 +1,182 @@
+import { AsteriskServer } from '../pbx/asterisk/servers/server.model.js';
+import { AsteriskTenant } from '../pbx/asterisk/tenant/tenant.model.js';
+import { checkServerHealth } from '../pbx/asterisk/servers/health.service.js';
+import { provisionServer } from '../pbx/asterisk/servers/provisioning/orchestrator.js';
+import { verifyServerDns, issueCertificate } from '../pbx/asterisk/servers/tls.service.js';
+import { isAsteriskDbConfigured } from '../config/asterisk-database.js';
+import { config } from '../config/env.js';
+import { BadRequestError, NotFoundError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
+
+function ensureConfigured() {
+  if (!isAsteriskDbConfigured()) {
+    throw new BadRequestError(
+      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
+    );
+  }
+}
+
+/**
+ * Fleet management of Asterisk servers. Gated by `asterisk_servers.manage`
+ * (super-admin / platform operator), not per-account.
+ */
+export class AsteriskServersController {
+  static async list(req, res, next) {
+    try {
+      ensureConfigured();
+      const servers = await AsteriskServer.listWithCounts();
+      res.json({ success: true, data: servers });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async get(req, res, next) {
+    try {
+      ensureConfigured();
+      const server = await AsteriskServer.getById(req.params.id);
+      if (!server) throw new NotFoundError('Asterisk server');
+      res.json({ success: true, data: server });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async create(req, res, next) {
+    try {
+      ensureConfigured();
+      const b = req.body || {};
+      if (!b.name || !b.sshHost) {
+        throw new BadRequestError('name and sshHost are required');
+      }
+      if (!b.sshPrivateKey && !b.sshPassword) {
+        throw new BadRequestError('An SSH private key (or password) is required to manage the server');
+      }
+      const baseDomain = (b.baseDomain || config.asterisk.defaultBaseDomain || '').trim();
+      if (!baseDomain) throw new BadRequestError('baseDomain is required');
+
+      const server = await AsteriskServer.create({
+        ...b,
+        baseDomain,
+        targetVersion: b.targetVersion || config.asterisk.defaultVersion || '22',
+      });
+      logger.info({ serverId: server.id, name: server.name }, 'Asterisk server registered');
+      res.status(201).json({ success: true, data: server });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async update(req, res, next) {
+    try {
+      ensureConfigured();
+      const server = await AsteriskServer.update(req.params.id, req.body || {});
+      if (!server) throw new NotFoundError('Asterisk server');
+      res.json({ success: true, data: server });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async remove(req, res, next) {
+    try {
+      ensureConfigured();
+      const server = await AsteriskServer.getById(req.params.id);
+      if (!server) throw new NotFoundError('Asterisk server');
+      const activeTenants = await AsteriskTenant.countActiveByServer(server.id);
+      if (activeTenants > 0) {
+        throw new BadRequestError(
+          `Cannot delete server with ${activeTenants} active tenant(s). Move or disconnect them first.`
+        );
+      }
+      await AsteriskServer.remove(server.id);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Run the composite health check (SSH + AMI + ARI + version + include present). */
+  static async health(req, res, next) {
+    try {
+      ensureConfigured();
+      const result = await checkServerHealth(req.params.id);
+      res.json({ success: true, data: result });
+    } catch (error) {
+      if (error.code === 'NOT_FOUND') return next(new NotFoundError('Asterisk server'));
+      next(error);
+    }
+  }
+
+  /**
+   * Kick off provisioning as a BACKGROUND job: install Asterisk 22 (from source),
+   * harden it, lay down the wisecall config tree, and set up TLS/WSS. This returns
+   * immediately (202) with status 'provisioning'; the long-running work streams
+   * progress into last_health.provision, which the UI polls via GET /servers.
+   */
+  static async provision(req, res, next) {
+    try {
+      ensureConfigured();
+      const server = await AsteriskServer.getById(req.params.id);
+      if (!server) throw new NotFoundError('Asterisk server');
+
+      if (server.status === 'provisioning') {
+        throw new BadRequestError('Provisioning is already in progress for this server.');
+      }
+
+      const serverId = req.params.id;
+      // Mark as provisioning before responding so the UI immediately reflects it.
+      await AsteriskServer.setProvisionProgress(
+        serverId,
+        { status: 'running', phase: 'starting', startedAt: new Date().toISOString() },
+        'provisioning'
+      );
+
+      // Fire-and-forget: the orchestrator manages all its own DB state + error handling.
+      provisionServer(serverId).catch((error) => {
+        logger.error({ serverId, error: error.message }, 'Background provisioning crashed');
+        AsteriskServer.setProvisionProgress(
+          serverId,
+          { status: 'failed', phase: 'crashed', error: error.message, finishedAt: new Date().toISOString() },
+          'offline'
+        ).catch(() => {});
+      });
+
+      res.status(202).json({ success: true, data: { status: 'provisioning', serverId } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Check whether the requested node FQDN resolves to this box (gates the issue button). */
+  static async verifyDns(req, res, next) {
+    try {
+      ensureConfigured();
+      const { fqdn } = req.body || {};
+      if (!fqdn) throw new BadRequestError('fqdn is required');
+      const result = await verifyServerDns(req.params.id, fqdn);
+      res.json({ success: true, data: result });
+    } catch (error) {
+      if (error.code === 'NOT_FOUND') return next(new NotFoundError('Asterisk server'));
+      next(error);
+    }
+  }
+
+  /**
+   * Issue + install a real Let's Encrypt cert (HTTP-01) for the node FQDN so ARI/WSS are
+   * served over trusted TLS. Synchronous: certbot standalone typically completes in under
+   * a minute. Returns the updated server + refreshed health snapshot.
+   */
+  static async issueCert(req, res, next) {
+    try {
+      ensureConfigured();
+      const { fqdn, email } = req.body || {};
+      if (!fqdn) throw new BadRequestError('fqdn is required');
+      const result = await issueCertificate(req.params.id, { fqdn, email });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      if (error.code === 'NOT_FOUND') return next(new NotFoundError('Asterisk server'));
+      next(error);
+    }
+  }
+}

@@ -28,6 +28,12 @@ body {
   line-height: 1.5;
 }
 
+input[type="checkbox"] {
+  -webkit-appearance: checkbox;
+  appearance: checkbox;
+  accent-color: var(--app-accent);
+}
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;

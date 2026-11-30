@@ -1,19 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { supabase } from '@/lib/auth'
 
-type Stage = 'loading' | 'ready' | 'no_token' | 'error' | 'success'
-
-function parseHashParams(hash: string): Record<string, string> {
-  const raw = (hash || '').replace(/^#/, '')
-  const params = new URLSearchParams(raw)
-  const out: Record<string, string> = {}
-  params.forEach((value, key) => {
-    out[key] = value
-  })
-  return out
-}
+type Stage = 'loading' | 'ready' | 'no_token' | 'success'
 
 export default function ResetPasswordPage() {
   const [stage, setStage] = useState<Stage>('loading')
@@ -22,86 +11,27 @@ export default function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const urlInfo = useMemo(() => {
-    if (typeof window === 'undefined') return { hasCode: false, code: '', hash: {} as Record<string, string> }
-    const url = new URL(window.location.href)
-    const code = url.searchParams.get('code') || ''
-    const hash = parseHashParams(window.location.hash || '')
-    return { hasCode: Boolean(code), code, hash }
+  // Self-hosted reset links look like /reset-password?token=<single-use token>.
+  const token = useMemo(() => {
+    if (typeof window === 'undefined') return ''
+    return new URL(window.location.href).searchParams.get('token') || ''
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-
-    async function initRecoverySession() {
-      try {
-        if (!supabase) {
-          setStage('error')
-          setError('Supabase not configured')
-          return
-        }
-
-        // Newer Supabase flows can send `?code=...` (PKCE). Handle that first.
-        if (urlInfo.hasCode) {
-          const { error: exErr } = await supabase.auth.exchangeCodeForSession(window.location.href)
-          if (exErr) {
-            setStage('error')
-            setError(exErr.message)
-            return
-          }
-          if (!cancelled) setStage('ready')
-          return
-        }
-
-        // Older/implicit recovery links often include tokens in the URL hash:
-        // #access_token=...&refresh_token=...&type=recovery
-        const access_token = urlInfo.hash['access_token']
-        const refresh_token = urlInfo.hash['refresh_token']
-        const type = urlInfo.hash['type']
-
-        if (access_token && refresh_token) {
-          const { error: setErr } = await supabase.auth.setSession({ access_token, refresh_token })
-          if (setErr) {
-            setStage('error')
-            setError(setErr.message)
-            return
-          }
-          if (!cancelled) setStage('ready')
-          return
-        }
-
-        // If we reached here, there is no usable recovery token.
-        // Note: some links may include only `type=recovery` in the hash without tokens.
-        if (type === 'recovery') {
-          setStage('error')
-          setError('Recovery link is missing session tokens. Please request a new reset email.')
-          return
-        }
-
-        setStage('no_token')
-      } catch (err: any) {
-        setStage('error')
-        setError(err?.message || 'Failed to initialize password reset')
-      }
-    }
-
-    initRecoverySession()
-    return () => {
-      cancelled = true
-    }
-  }, [urlInfo.hasCode, urlInfo.code, urlInfo.hash])
+    setStage(token ? 'ready' : 'no_token')
+  }, [token])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    if (!supabase) {
-      setError('Supabase not configured')
+    if (!token) {
+      setError('This reset link is invalid. Please request a new one.')
       return
     }
 
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters')
+    if (newPassword.length < 8) {
+      setError('Password must be at least 8 characters')
       return
     }
 
@@ -112,14 +42,16 @@ export default function ResetPasswordPage() {
 
     setSaving(true)
     try {
-      const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword })
-      if (updateErr) {
-        setError(updateErr.message)
+      const res = await fetch('/api/v1/public/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, password: newPassword }),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success) {
+        setError(json?.error || json?.message || 'This reset link is invalid or has expired.')
         return
       }
-
-      // Optional: sign out the recovery session so user logs in fresh.
-      await supabase.auth.signOut()
       setStage('success')
     } catch (err: any) {
       setError(err?.message || 'Failed to update password')
@@ -215,7 +147,7 @@ export default function ResetPasswordPage() {
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                 autoComplete="new-password"
               />
-              <p className="mt-1 text-xs text-gray-500">Must be at least 6 characters</p>
+              <p className="mt-1 text-xs text-gray-500">Must be at least 8 characters</p>
             </div>
 
             <div>

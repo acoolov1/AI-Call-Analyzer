@@ -1,14 +1,15 @@
 import { FreePbxCdrService } from '../services/freepbx-cdr.service.js';
-import { Call } from '../models/Call.js';
+import { Interaction } from '../models/Interaction.js';
 import { CALL_SOURCE, CALL_STATUS } from '../utils/constants.js';
 import { CallProcessingService } from '../services/call-processing.service.js';
 import { logger } from '../utils/logger.js';
 import { config } from '../config/env.js';
 import { User } from '../models/User.js';
-import { FreepbxExtensionDirectory } from '../models/FreepbxExtensionDirectory.js';
+import { AccountSettings } from '../models/AccountSettings.js';
+import { ExtensionDisplayNameService } from '../services/extension-display-name.service.js';
 
 let schedulerHandle = null;
-let lastRuns = {}; // Track last 3 syncs per user
+let lastRuns = {}; // Track last 3 syncs per account
 let inFlight = false;
 
 export function getFreePbxCdrSyncStatus() {
@@ -18,10 +19,35 @@ export function getFreePbxCdrSyncStatus() {
   };
 }
 
-export async function runFreePbxCdrSync({ reason = 'manual', userId } = {}) {
-  // If a specific userId is provided (manual sync), sync only that user
-  if (userId) {
-    return await syncUserCdrRecords(userId, reason);
+async function resolveSyncTarget({ userId = null, accountId = null } = {}) {
+  let resolvedAccountId = accountId || null;
+  if (!resolvedAccountId && userId) {
+    resolvedAccountId = await User.getAccountIdForUser(userId);
+  }
+
+  const resolvedUserId = resolvedAccountId
+    ? (await User.getPreferredUserIdByAccountId(resolvedAccountId)) || userId
+    : userId;
+
+  if (!resolvedUserId) {
+    return null;
+  }
+
+  const user = await User.findById(resolvedUserId);
+  return {
+    accountId: resolvedAccountId || user?.accountId || null,
+    userId: resolvedUserId,
+    email: user?.email || null,
+  };
+}
+
+export async function runFreePbxCdrSync({ reason = 'manual', userId, accountId } = {}) {
+  if (userId || accountId) {
+    const target = await resolveSyncTarget({ userId, accountId });
+    if (!target) {
+      return { synced: 0, skipped: true, reason: 'missing-target' };
+    }
+    return await syncAccountCdrRecords(target, reason);
   }
 
   // Otherwise, sync all users with FreePBX enabled
@@ -35,54 +61,78 @@ export async function runFreePbxCdrSync({ reason = 'manual', userId } = {}) {
   const syncResults = [];
   
   try {
-    // Get all users from database
     const { getPool } = await import('../config/database.js');
     const pool = getPool();
     const result = await pool.query(`
-      SELECT id, email, freepbx_settings 
-      FROM users 
-      WHERE freepbx_settings IS NOT NULL
+      SELECT
+        a.id AS account_id,
+        owner.id AS user_id,
+        owner.email
+      FROM accounts a
+      JOIN LATERAL (
+        SELECT u.id, u.email
+        FROM users u
+        WHERE u.account_id = a.id
+          AND u.role IN ('account_owner', 'account_admin', 'user')
+        ORDER BY
+          CASE u.role
+            WHEN 'account_owner' THEN 0
+            WHEN 'account_admin' THEN 1
+            ELSE 2
+          END,
+          u.updated_at DESC,
+          u.created_at ASC
+        LIMIT 1
+      ) owner ON TRUE
+      ORDER BY a.created_at DESC
     `);
 
-    logger.info(`Starting multi-user FreePBX CDR sync for ${result.rows.length} users with settings`);
+    logger.info(`Starting account-scoped FreePBX CDR sync scan for ${result.rows.length} tenant accounts`);
 
-    // Sync users sequentially to avoid overwhelming the database pool
-    for (const user of result.rows) {
-      const settings = user.freepbx_settings;
+    for (const row of result.rows) {
+      const settings = await User.getFreePbxSettingsByAccountId(row.account_id);
       
-      // Check if FreePBX is enabled for this user
       if (!FreePbxCdrService.isEnabled(settings)) {
-        logger.info(`Skipping user ${user.email}: FreePBX not enabled or not configured`);
+        logger.info(`Skipping account ${row.account_id}: FreePBX not enabled or not configured`);
         continue;
       }
       
-      logger.info(`Syncing FreePBX CDR for user: ${user.email}`);
+      logger.info(`Syncing FreePBX CDR for account owner: ${row.email}`);
       try {
-        const syncResult = await syncUserCdrRecords(user.id, reason);
+        const syncResult = await syncAccountCdrRecords({
+          accountId: row.account_id,
+          userId: row.user_id,
+          email: row.email,
+        }, reason);
         totalSynced += syncResult.synced || 0;
         syncResults.push({
-          userId: user.id,
-          email: user.email,
+          accountId: row.account_id,
+          userId: row.user_id,
+          email: row.email,
           ...syncResult
         });
-        logger.info(`Completed sync for ${user.email}: ${syncResult.synced} records synced`);
+        logger.info(`Completed sync for ${row.email}: ${syncResult.synced} records synced`);
       } catch (error) {
-        logger.error({ error: error.message, userId: user.id, email: user.email }, 'Failed to sync user CDR records');
+        logger.error(
+          { error: error.message, accountId: row.account_id, userId: row.user_id, email: row.email },
+          'Failed to sync account CDR records'
+        );
         syncResults.push({
-          userId: user.id,
-          email: user.email,
+          accountId: row.account_id,
+          userId: row.user_id,
+          email: row.email,
           error: error.message,
           synced: 0
         });
       }
     }
 
-    logger.info(`FreePBX CDR sync completed: ${totalSynced} total records synced across ${syncResults.length} users`);
+    logger.info(`FreePBX CDR sync completed: ${totalSynced} total records synced across ${syncResults.length} accounts`);
     
     return { 
       synced: totalSynced, 
       reason,
-      users: syncResults.length,
+      accounts: syncResults.length,
       results: syncResults
     };
   } catch (error) {
@@ -93,16 +143,30 @@ export async function runFreePbxCdrSync({ reason = 'manual', userId } = {}) {
   }
 }
 
-async function syncUserCdrRecords(userId, reason) {
-  const freepbxSettings = await User.getFreePbxSettingsRaw(userId);
+async function syncAccountCdrRecords(target, reason) {
+  const { accountId, userId } = target;
+  const resolvedAccountId = accountId || await User.getAccountIdForUser(userId);
+  const freepbxSettings = resolvedAccountId
+    ? await AccountSettings.getFreepbxSettings(resolvedAccountId)
+    : null;
   
-  // Get OpenAI settings: uses admin's API key + user's custom prompt
   const { OpenAIService } = await import('../services/openai.service.js');
-  const openaiSettings = await OpenAIService.getSettingsForUser(userId);
+  const openaiSettings = accountId
+    ? await OpenAIService.getSettingsForAccount(accountId)
+    : await OpenAIService.getSettingsForUser(userId);
   
-  // Get user's timezone preference
-  const user = await User.findById(userId);
-  const userTimezone = user?.timezone || 'America/New_York';
+  // Normalize raw CDR wall-clock values from the CDR timezone into UTC for storage.
+  // cdr_timezone is auto-detected over SSH (MySQL clock / Asterisk usegmtime; see
+  // freepbx.controller.getCdrTimezone) and is the only source for interpreting calldate. When it is
+  // not yet detected we default to UTC (correct for our cloud FreePBX fleet) rather than the OS
+  // clock, so times never regress to the system timezone before the SSH probe runs.
+  const pbxTimezone = FreePbxCdrService.resolveCdrTimezone(freepbxSettings);
+  if (!freepbxSettings.cdr_timezone) {
+    logger.warn(
+      { accountId, userId },
+      'cdr_timezone not detected for account; CDR calldate will be interpreted as UTC until SSH auto-detect runs'
+    );
+  }
 
   if (!FreePbxCdrService.isEnabled(freepbxSettings)) {
     return { synced: 0, skipped: true, reason: 'disabled' };
@@ -110,7 +174,9 @@ async function syncUserCdrRecords(userId, reason) {
 
   try {
     // Get the latest CDR-sourced call to determine where to sync from
-    const latest = await Call.findLatestBySource(userId, CALL_SOURCE.FREEPBX_CDR);
+    const latest = accountId
+      ? await Interaction.findLatestByAccountAndSource(accountId, CALL_SOURCE.FREEPBX_CDR)
+      : await Interaction.findLatestBySource(userId, CALL_SOURCE.FREEPBX_CDR);
     let since = latest?.externalCreatedAt || latest?.createdAt;
 
     // Safety lookback: FreePBX CDR can emit multiple legs per uniqueid, and late-arriving
@@ -123,23 +189,27 @@ async function syncUserCdrRecords(userId, reason) {
         since = new Date(sinceDate.getTime() - LOOKBACK_MINUTES * 60 * 1000).toISOString();
       }
     }
-    
-    // If no existing calls and integration_date is set, use that as the starting point
-    // This prevents syncing hundreds of old calls when first setting up FreePBX
-    if (!since && freepbxSettings.integration_date) {
-      since = freepbxSettings.integration_date;
-      logger.info({ userId, integrationDate: since }, 'Using integration date as starting point for first sync');
+
+    // integration_date is a hard floor: never sync anything older than it.
+    // This is reset each time calls sync is re-enabled to prevent backfilling the gap.
+    if (freepbxSettings.integration_date) {
+      if (!since || new Date(since) < new Date(freepbxSettings.integration_date)) {
+        since = freepbxSettings.integration_date;
+        logger.info({ userId, integrationDate: since }, 'Using integration date as sync floor');
+      }
     }
 
     const cdrRecords = await FreePbxCdrService.listCdrRecords({ 
       since, 
       limit: 1000,
       freepbxSettings,
-      userTimezone 
+      pbxTimezone 
     });
 
-    // Cached extension directory (DB) for fast name lookups during ingest.
-    const extNameMap = await FreepbxExtensionDirectory.getMapByUserId(userId);
+    const extNameMap = accountId
+      ? await ExtensionDisplayNameService.listDisplayNamesByAccount(accountId)
+      : new Map();
+    const knownExtensionNumbers = new Set(extNameMap.keys());
     
     logger.debug(`📋 Found ${cdrRecords.length} CDR records to process for user ${userId}`);
     logger.debug(`📅 Syncing calls since: ${since || 'beginning of time'}`);
@@ -151,12 +221,8 @@ async function syncUserCdrRecords(userId, reason) {
       return /^\d{3,4}$/.test(s);
     };
 
-    const parseAnsweredExtensionFromDstChannel = (dstchannel) => {
-      const s = String(dstchannel || '').trim();
-      if (!s) return null;
-      const m = s.match(/(?:PJSIP|SIP)\/(\d{3,4})(?:-|$)/i);
-      return m?.[1] ? String(m[1]).trim() : null;
-    };
+    const parseAnsweredExtensionFromDstChannel = (dstchannel) =>
+      ExtensionDisplayNameService.parseAnsweredExtensionFromDstChannel(dstchannel) || null;
 
     const computeDirection = (rawCdr) => {
       const normalize = (v) => String(v ?? '').trim();
@@ -175,9 +241,8 @@ async function syncUserCdrRecords(userId, reason) {
       const isExtension = (value) => {
         const s = normalize(value);
         if (!s) return false;
-        // Prefer the directory map when available (most accurate)
-        if (extNameMap && typeof extNameMap.size === 'number' && extNameMap.size > 0) {
-          return extNameMap.has(s);
+        if (knownExtensionNumbers.size > 0) {
+          return knownExtensionNumbers.has(s);
         }
         return isInternalExtension(s);
       };
@@ -205,13 +270,19 @@ async function syncUserCdrRecords(userId, reason) {
       const disposition = String(cdrRecord.disposition || cdrRecord.rawCdr?.disposition || '').trim();
       const isAnswered = disposition.toUpperCase() === 'ANSWERED';
       const hasRecordingFile = Boolean(String(cdrRecord.recordingfile || '').trim());
-      const answeredExtension = parseAnsweredExtensionFromDstChannel(cdrRecord.rawCdr?.dstchannel);
-      const answeredName = answeredExtension ? extNameMap.get(answeredExtension) || null : null;
+      // Only attribute an answering extension to calls that were actually ANSWERED.
+      // For unanswered ring-group calls the dstchannel is just the last member that
+      // was ringing, which would otherwise be mislabeled as the callee.
+      const answeredExtension = isAnswered
+        ? parseAnsweredExtensionFromDstChannel(cdrRecord.rawCdr?.dstchannel)
+        : '';
+      const answeredName = isAnswered && answeredExtension ? extNameMap.get(answeredExtension) || null : null;
 
       // Check if this CDR record already exists by external_id
-      const existingByExternalId = await Call.findBySourceAndExternalId(
+        const existingByExternalId = await Interaction.findBySourceAndExternalId(
         CALL_SOURCE.FREEPBX_CDR, 
-        cdrRecord.uniqueid
+          cdrRecord.uniqueid,
+          accountId || null
       );
       
       if (existingByExternalId) {
@@ -226,7 +297,7 @@ async function syncUserCdrRecords(userId, reason) {
 
           if (existingLooksUnprocessed) {
             const direction = computeDirection(cdrRecord.rawCdr);
-            const updated = await Call.update(existingByExternalId.id, null, {
+            const updated = await Interaction.update(existingByExternalId.id, null, {
               status: CALL_STATUS.PENDING,
               recordingPath: cdrRecord.recordingfile,
               analysis: null,
@@ -266,12 +337,14 @@ async function syncUserCdrRecords(userId, reason) {
             !existingByExternalId.analysis || !String(existingByExternalId.analysis).includes('2. Summary');
           const hasRecordingPath = Boolean(String(existingByExternalId.recordingPath || '').trim());
           const direction = computeDirection(existingByExternalId.sourceMetadata || {});
-          const repairAnsweredExtension = parseAnsweredExtensionFromDstChannel(existingByExternalId.sourceMetadata?.dstchannel);
-          const repairAnsweredName = repairAnsweredExtension ? extNameMap.get(repairAnsweredExtension) || null : null;
+          // This branch only handles non-answered calls, so do not attribute an
+          // answering extension (the dstchannel is just the last member that rang).
+          const repairAnsweredExtension = '';
+          const repairAnsweredName = null;
 
           if (shouldRepairAnalysis || hasRecordingPath || existingByExternalId.status !== CALL_STATUS.COMPLETED) {
             const repairedAnalysis = `2. Summary\nUnanswered call`;
-            await Call.update(existingByExternalId.id, null, {
+            await Interaction.update(existingByExternalId.id, null, {
               status: CALL_STATUS.COMPLETED,
               analysis: repairedAnalysis,
               recordingPath: null,
@@ -289,8 +362,10 @@ async function syncUserCdrRecords(userId, reason) {
       }
       
       // Also check by call_sid to be extra safe
-      const callSid = `freepbx-cdr-${cdrRecord.uniqueid}`;
-      const existingByCallSid = await Call.findByCallSid(callSid);
+      const callSid = accountId
+        ? `freepbx-cdr-${accountId}-${cdrRecord.uniqueid}`
+        : `freepbx-cdr-${cdrRecord.uniqueid}`;
+      const existingByCallSid = await Interaction.findByCallSid(callSid);
       
       if (existingByCallSid) {
         logger.debug(`⏭️  Skipping existing call (call_sid): ${callSid}`);
@@ -299,46 +374,23 @@ async function syncUserCdrRecords(userId, reason) {
       
       logger.debug(`✨ Creating new call: ${cdrRecord.uniqueid} from ${cdrRecord.callerNumber}`);
 
-      // Create call record from CDR
-      // CDR calldate is in user's local timezone, we need to convert to UTC properly
+      // Prefer the true UTC instant MySQL computed for calldate (UNIX_TIMESTAMP), which interprets
+      // it in the exact timezone it was stored in — correct on every PBX regardless of OS/system
+      // timezone. Fall back to timezone-based conversion only if the epoch is unavailable.
       let isoCallDate = null;
-      if (cdrRecord.calldate) {
+      const occurredEpoch = Number.parseInt(String(cdrRecord.occurredEpoch ?? '').trim(), 10);
+      if (Number.isFinite(occurredEpoch) && occurredEpoch > 0) {
+        isoCallDate = new Date(occurredEpoch * 1000).toISOString();
+      } else if (cdrRecord.calldate) {
         try {
-          // Get the user's timezone offset
           const { FreePbxCdrService } = await import('../services/freepbx-cdr.service.js');
-          const tzOffset = FreePbxCdrService.getTimezoneOffset(userTimezone); // Hours from UTC (negative for US timezones)
-          
-          // FreePBX stores as 'YYYY-MM-DD HH:MM:SS' in local time
-          // Parse the components manually to avoid timezone confusion
-          // Example: '2025-11-25 14:45:03' in EST (offset -5) -> should become '2025-11-25T19:45:03.000Z' UTC
-          const calldate = cdrRecord.calldate.toString();
-          const parts = calldate.match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
-          
-          if (parts) {
-            // Parse as UTC components, then adjust for timezone
-            // Date.UTC creates a timestamp treating the components as UTC
-            const utcTimestamp = Date.UTC(
-              parseInt(parts[1]), // year
-              parseInt(parts[2]) - 1, // month (0-indexed)
-              parseInt(parts[3]), // day
-              parseInt(parts[4]), // hour
-              parseInt(parts[5]), // minute
-              parseInt(parts[6])  // second
-            );
-            
-            // Now adjust: the timestamp above treats "14:45" as UTC, but it's actually in user's timezone
-            // So we need to subtract the offset to get the true UTC time
-            // If offset is -5 (EST), subtracting -5 means adding 5 hours
-            const adjustedTimestamp = utcTimestamp - (tzOffset * 60 * 60 * 1000);
-            isoCallDate = new Date(adjustedTimestamp).toISOString();
-            
-            logger.debug(`🕐 Converted ${calldate} (${userTimezone}, offset ${tzOffset}) -> ${isoCallDate} (UTC)`);
-          } else {
-            throw new Error('Invalid date format');
-          }
+          isoCallDate = FreePbxCdrService.localDatetimeToUtc(
+            cdrRecord.calldate.toString(),
+            pbxTimezone || 'UTC'
+          );
+          logger.debug(`🕐 Converted ${cdrRecord.calldate} (${pbxTimezone}) -> ${isoCallDate} (UTC)`);
         } catch (e) {
           console.error('Failed to parse CDR calldate:', cdrRecord.calldate, e.message);
-          // Fallback to original parsing
           isoCallDate = new Date(cdrRecord.calldate).toISOString();
         }
       }
@@ -347,7 +399,7 @@ async function syncUserCdrRecords(userId, reason) {
       let call;
       try {
         const direction = computeDirection(cdrRecord.rawCdr);
-        call = await Call.create({
+        call = await Interaction.create({
           userId: userId,
           callSid: `freepbx-cdr-${cdrRecord.uniqueid}`,
           recordingSid: cdrRecord.uniqueid,
@@ -404,7 +456,7 @@ async function syncUserCdrRecords(userId, reason) {
           ? 'No recording available for this call'
           : `2. Summary\nUnanswered call`;
 
-        await Call.update(call.id, null, {
+        await Interaction.update(call.id, null, {
           status: CALL_STATUS.COMPLETED,
           analysis,
           recordingPath: isAnswered ? (cdrRecord.recordingfile || null) : null,
@@ -417,36 +469,38 @@ async function syncUserCdrRecords(userId, reason) {
       at: new Date().toISOString(),
       synced,
       reason,
+      accountId,
       userId,
     };
     
-    // Track last 3 runs per user
-    if (!lastRuns[userId]) {
-      lastRuns[userId] = [];
+    const runKey = accountId || userId;
+    if (!lastRuns[runKey]) {
+      lastRuns[runKey] = [];
     }
-    lastRuns[userId].unshift(syncResult);
-    if (lastRuns[userId].length > 3) {
-      lastRuns[userId] = lastRuns[userId].slice(0, 3);
+    lastRuns[runKey].unshift(syncResult);
+    if (lastRuns[runKey].length > 3) {
+      lastRuns[runKey] = lastRuns[runKey].slice(0, 3);
     }
 
-    return { synced, reason };
+    return { synced, reason, accountId, userId };
   } catch (error) {
-    logger.error({ error: error.message, userId }, 'FreePBX CDR sync failed for user');
+    logger.error({ error: error.message, accountId, userId }, 'FreePBX CDR sync failed for account');
     const syncResult = {
       at: new Date().toISOString(),
       error: error.message,
       reason,
       synced: 0,
+      accountId,
       userId,
     };
     
-    // Track last 3 runs per user
-    if (!lastRuns[userId]) {
-      lastRuns[userId] = [];
+    const runKey = accountId || userId;
+    if (!lastRuns[runKey]) {
+      lastRuns[runKey] = [];
     }
-    lastRuns[userId].unshift(syncResult);
-    if (lastRuns[userId].length > 3) {
-      lastRuns[userId] = lastRuns[userId].slice(0, 3);
+    lastRuns[runKey].unshift(syncResult);
+    if (lastRuns[runKey].length > 3) {
+      lastRuns[runKey] = lastRuns[runKey].slice(0, 3);
     }
     
     throw error;
@@ -458,7 +512,7 @@ export function scheduleFreePbxCdrSync() {
     return;
   }
 
-  const intervalMinutes = config.freepbx.syncIntervalMinutes || 10;
+  const intervalMinutes = config.freepbx.syncIntervalMinutes || 5;
   const intervalMs = intervalMinutes * 60 * 1000;
 
   schedulerHandle = setInterval(() => {

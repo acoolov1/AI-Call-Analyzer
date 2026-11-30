@@ -1,6 +1,7 @@
 import { UnauthorizedError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { User } from '../models/User.js';
+import { verifySessionToken } from '../services/auth.service.js';
 
 export async function authenticate(req, res, next) {
   try {
@@ -12,30 +13,19 @@ export async function authenticate(req, res, next) {
 
     const token = authHeader.substring(7); // Remove 'Bearer ' prefix
 
-    // TODO: Verify JWT token with Supabase
-    // For now, we'll extract user ID from token
-    // In production, use Supabase JWT verification
-    
-    // Decode token to get user ID
-    // NextAuth sends a JWT token, we need to extract the user ID
+    // Verify the signed session JWT issued by our own /auth/login (HS256, config.jwt.secret).
+    // This replaces the previous unsafe "base64-decode the payload without checking the
+    // signature" behaviour from when NextAuth talked to Supabase Auth.
     try {
-      const parts = token.split('.');
-      
-      // Try to decode the payload (second part)
       let payload;
-      if (parts.length >= 2) {
-        // Decode base64 payload
-        const decoded = Buffer.from(parts[1], 'base64').toString();
-        payload = JSON.parse(decoded);
-      } else {
-        // If not a standard JWT, try to parse as JSON directly
-        payload = JSON.parse(Buffer.from(token, 'base64').toString());
+      try {
+        payload = verifySessionToken(token);
+      } catch (verifyErr) {
+        throw new UnauthorizedError('Invalid or expired token');
       }
-      
-      // Extract user ID from token
-      // NextAuth stores user.id in token.id
+
       const userId = payload.id || payload.sub || payload.user_id || payload.userId;
-      
+
       if (!userId) {
         throw new UnauthorizedError('No user ID in token');
       }
@@ -48,8 +38,7 @@ export async function authenticate(req, res, next) {
         id: userId,
         role: 'user',
         isAdmin: false,
-        canUseApp: true,
-        canUseFreepbxManager: false,
+        canUseApp: false,
       };
     } catch (err) {
       logger.warn({ error: err.message }, 'Token decode/parse failed');

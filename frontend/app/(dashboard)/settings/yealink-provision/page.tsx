@@ -9,14 +9,17 @@ import { Eye, EyeOff } from 'lucide-react'
 import apiClient from '@/lib/api-client'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { useSelectedUser } from '@/hooks/use-selected-user'
+import { useAccountSettings, useSaveAccountSettings } from '@/hooks/use-account-settings'
 import { useUser } from '@/hooks/use-user'
-import type { ProvisionSettings } from '@/types/call'
+import { isSuperAdmin } from '@/lib/permissions'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import type { ProvisionSettings } from '@/types/interaction'
 
 interface ProvisionLogEntry {
   id: string
-  macAddress: string
-  extensionId: string
+  mac: string
+  deviceId: string | null
+  extensions: string[]
   remoteIp: string
   status: string
   createdAt: string
@@ -69,9 +72,14 @@ const defaultProvisionSettings: ProvisionSettings = {
 
 export default function YealinkProvisionSettingsPage() {
   const { data: session, status } = useSession()
-  const { selectedUserId } = useAdminUser()
-  const { data: currentUser } = useUser()
-  const { data: user, isLoading: isUserLoading, error: userError } = useSelectedUser()
+  const { selectedUserId, selectedAccountId } = useAdminUser()
+  const adminScope = { userId: selectedUserId, accountId: selectedAccountId }
+  const { data: currentUser, isLoading: isCurrentUserLoading } = useUser()
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
+  const canEdit = hasPermission(myPermissions, 'yealink_provision.edit')
+  const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
+  const { data: accountSettings, isLoading: isLoadingAccountSettings, error: accountSettingsError } = useAccountSettings(effectiveAccountId)
+  const saveAccountSettings = useSaveAccountSettings(effectiveAccountId)
   const queryClient = useQueryClient()
 
   const [form, setForm] = useState({
@@ -86,17 +94,18 @@ export default function YealinkProvisionSettingsPage() {
   const [showWebPassword, setShowWebPassword] = useState(false)
 
   const { data: logsData, isLoading: isLogsLoading } = useQuery<{ logs: ProvisionLogEntry[]; total: number }>({
-    queryKey: ['provision-logs'],
+    queryKey: ['provision-logs', selectedUserId || null, selectedAccountId || null],
     queryFn: async () => {
-      const { data } = await apiClient.get('/api/v1/yealink/provision-logs?limit=50')
+      const url = buildApiUrl('/api/v1/yealink/provision-logs?limit=50', adminScope)
+      const { data } = await apiClient.get(url)
       return data
     },
     refetchInterval: 30000,
   })
 
   useEffect(() => {
-    if (user?.provisionSettings) {
-      const ps = user.provisionSettings
+    if (accountSettings?.provisionSettings) {
+      const ps = accountSettings.provisionSettings
       setForm({
         enabled: ps.enabled !== false,
         sipHost: ps.sipHost || '',
@@ -110,9 +119,15 @@ export default function YealinkProvisionSettingsPage() {
         firmwareUrl: ps.firmwareUrl || '',
       })
     }
-  }, [user])
+  }, [accountSettings])
 
-  if (status === 'loading' || isUserLoading) {
+  const isResolvingPageAccess =
+    status === 'loading'
+    || isCurrentUserLoading
+    || (status === 'authenticated' && !currentUser)
+    || (!!currentUser && !isSuperAdmin(currentUser) && isPermsLoading)
+
+  if (isResolvingPageAccess || isLoadingAccountSettings) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -120,7 +135,12 @@ export default function YealinkProvisionSettingsPage() {
     redirect('/login')
   }
 
-  if (userError) {
+  if (!isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'yealink_provision.view')) {
+    if (!isPermsLoading) redirect('/home')
+    return null
+  }
+
+  if (accountSettingsError) {
     return (
       <DashboardLayout>
         <div className="page-header">
@@ -153,15 +173,12 @@ export default function YealinkProvisionSettingsPage() {
       payload.provisionSettings.authUsername = form.authUsername
       payload.provisionSettings.authPassword = form.authPassword
 
-      const url = buildApiUrl('/api/v1/user/preferences', selectedUserId)
-      const response = await apiClient.patch(url, payload)
+      await saveAccountSettings.mutateAsync(payload)
 
-      if (response.data.success) {
-        setMessage('Provision server settings saved successfully.')
-        setMessageType('success')
-        queryClient.invalidateQueries({ queryKey: ['user'] })
-        queryClient.invalidateQueries({ queryKey: ['selected-user'] })
-      }
+      setMessage('Provision server settings saved successfully.')
+      setMessageType('success')
+      queryClient.invalidateQueries({ queryKey: ['user'] })
+      queryClient.invalidateQueries({ queryKey: ['selected-user'] })
     } catch (error: any) {
       const msg = error.response?.data?.message || 'Failed to save provision settings.'
       setMessage(msg)
@@ -251,7 +268,7 @@ export default function YealinkProvisionSettingsPage() {
                   <input
                     type="text"
                     className="text-input"
-                    placeholder={user?.freepbxSettings?.ssh_host || 'Uses FreePBX SSH host'}
+                    placeholder={accountSettings?.freepbxSettings?.ssh_host || 'Uses FreePBX SSH host'}
                     value={form.sipHost}
                     onChange={(e) => setForm((p) => ({ ...p, sipHost: e.target.value }))}
                   />
@@ -427,7 +444,7 @@ export default function YealinkProvisionSettingsPage() {
 
           {/* Save Button */}
           <div className="form-actions">
-            <button type="submit" className="primary-btn" disabled={isSaving}>
+            <button type="submit" className="primary-btn" disabled={isSaving || !canEdit}>
               {isSaving ? 'Saving...' : 'Save Settings'}
             </button>
           </div>
@@ -456,7 +473,7 @@ export default function YealinkProvisionSettingsPage() {
                       <tr>
                         <th>Time</th>
                         <th>MAC Address</th>
-                        <th>Extension</th>
+                        <th>Extensions</th>
                         <th>IP Address</th>
                         <th>Status</th>
                       </tr>
@@ -465,8 +482,10 @@ export default function YealinkProvisionSettingsPage() {
                       {logsData.logs.map((log) => (
                         <tr key={log.id}>
                           <td className="cell-nowrap">{new Date(log.createdAt).toLocaleString()}</td>
-                          <td className="cell-mono">{formatMacDisplay(log.macAddress)}</td>
-                          <td>{log.extensionId}</td>
+                          <td className="cell-mono">{formatMacDisplay(log.mac)}</td>
+                          <td title={(log.extensions || []).join(', ')}>
+                            {(log.extensions || []).length ? (log.extensions || []).join(', ') : '\u2014'}
+                          </td>
                           <td className="cell-mono">{log.remoteIp}</td>
                           <td><span className={`status-badge ${statusClass(log.status)}`}>{statusLabel(log.status)}</span></td>
                         </tr>

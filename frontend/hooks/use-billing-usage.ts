@@ -26,17 +26,18 @@ export type BillingMonthlyRow = {
 
 export function useBillingAudioDaily(params: {
   viewingUserId?: string | null
+  viewingAccountId?: string | null
   startDate?: string | null
   endDate?: string | null
   enabled?: boolean
 }) {
-  const { viewingUserId, startDate, endDate, enabled = true } = params || {}
+  const { viewingUserId, viewingAccountId, startDate, endDate, enabled = true } = params || {}
 
   return useQuery<{ points: BillingAudioDailyPoint[] }>({
-    queryKey: ['billing-audio-daily', { viewingUserId, startDate, endDate }],
+    queryKey: ['billing-audio-daily', { viewingUserId, viewingAccountId, startDate, endDate }],
     enabled: enabled && Boolean(startDate && endDate),
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/billing/audio-daily', viewingUserId)
+      const url = buildApiUrl('/api/v1/billing/audio-daily', { userId: viewingUserId, accountId: viewingAccountId })
       const { data } = await apiClient.get(url, { params: { startDate, endDate } })
       return data
     },
@@ -47,16 +48,17 @@ export function useBillingAudioDaily(params: {
 
 export function useBillingMonthlyHistory(params: {
   viewingUserId?: string | null
+  viewingAccountId?: string | null
   months?: number
   enabled?: boolean
 }) {
-  const { viewingUserId, months = 12, enabled = true } = params || {}
+  const { viewingUserId, viewingAccountId, months = 12, enabled = true } = params || {}
 
   return useQuery<{ months: BillingMonthlyRow[]; whisperOurPricePerMinute: number | null; whisperOurPricePerMinuteDisplay: string | null }>({
-    queryKey: ['billing-monthly-history', { viewingUserId, months }],
+    queryKey: ['billing-monthly-history', { viewingUserId, viewingAccountId, months }],
     enabled,
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/billing/monthly-history', viewingUserId)
+      const url = buildApiUrl('/api/v1/billing/monthly-history', { userId: viewingUserId, accountId: viewingAccountId })
       const { data } = await apiClient.get(url, { params: { months } })
       return data
     },

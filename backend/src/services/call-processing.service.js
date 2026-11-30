@@ -2,7 +2,7 @@ import path from 'path';
 import { TwilioService } from './twilio.service.js';
 import { FreePbxService } from './freepbx.service.js';
 import { OpenAIService } from './openai.service.js';
-import { Call } from '../models/Call.js';
+import { Interaction } from '../models/Interaction.js';
 import { query } from '../config/database.js';
 import { CALL_SOURCE, CALL_STATUS, REDACTION_STATUS } from '../utils/constants.js';
 import { logger } from '../utils/logger.js';
@@ -31,7 +31,7 @@ export class CallProcessingService {
     }
 
     try {
-      const call = options.call || await Call.findById(callId);
+      const call = options.call || await Interaction.findById(callId);
       const source = options.source || call.source || CALL_SOURCE.TWILIO;
       const recordingUrl = options.recordingUrl || call.recordingUrl;
       const recordingPath = options.recordingPath || call.recordingPath;
@@ -47,7 +47,7 @@ export class CallProcessingService {
 
       // Update status to processing
       logger.debug('📊 Updating status to processing...');
-      await Call.update(callId, null, { status: CALL_STATUS.PROCESSING });
+      await Interaction.update(callId, null, { status: CALL_STATUS.PROCESSING });
 
       // Download recording
       logger.debug('⬇️  Downloading recording...');
@@ -82,7 +82,7 @@ export class CallProcessingService {
         const parsedSeconds = parseWavDurationSeconds(headerWindow);
         audioDurationSeconds = wavDurationSecondsToBillingSeconds(parsedSeconds);
         if (audioDurationSeconds && audioDurationSeconds > 0) {
-          await Call.update(callId, null, { duration: audioDurationSeconds });
+          await Interaction.update(callId, null, { duration: audioDurationSeconds });
         }
       } catch (e) {
         // Non-fatal: fall back to CDR duration estimates elsewhere.
@@ -94,7 +94,7 @@ export class CallProcessingService {
       // Track Whisper transcription request attempts (for comparing with OpenAI dashboard model requests).
       try {
         await query(
-          `UPDATE calls
+          `UPDATE interactions
            SET whisper_requests = COALESCE(whisper_requests, 0) + 1,
                whisper_requested_at = NOW(),
                updated_at = NOW()
@@ -127,7 +127,7 @@ export class CallProcessingService {
             const billingSeconds = wavDurationSecondsToBillingSeconds(secondsFloat);
             if (billingSeconds && billingSeconds > 0) {
               audioDurationSeconds = billingSeconds;
-              await Call.update(callId, null, { duration: audioDurationSeconds });
+              await Interaction.update(callId, null, { duration: audioDurationSeconds });
             }
           }
         } catch {
@@ -158,7 +158,7 @@ export class CallProcessingService {
           reason: String(s.reason || 'unknown'),
         }));
         redactionInfo.segments = cleanSegments;
-        await Call.update(callId, null, { 
+        await Interaction.update(callId, null, { 
           redactionStatus: REDACTION_STATUS.PROCESSING, 
           redactedSegments: JSON.stringify(cleanSegments) 
         });
@@ -216,7 +216,7 @@ export class CallProcessingService {
 
       // Update call with results
       logger.debug('💾 Saving transcript and analysis...');
-      await Call.update(callId, null, {
+      await Interaction.update(callId, null, {
         transcript: sanitizedTranscript,
         analysis: analysisText,
         status: CALL_STATUS.COMPLETED,
@@ -277,7 +277,7 @@ export class CallProcessingService {
       
       // Update status to failed
       try {
-        await Call.update(callId, null, { status: CALL_STATUS.FAILED });
+        await Interaction.update(callId, null, { status: CALL_STATUS.FAILED });
         logger.debug('✅ Call status updated to FAILED');
       } catch (updateError) {
         console.error('❌ Failed to update call status:', updateError.message);
@@ -303,7 +303,7 @@ export class CallProcessingService {
   static async saveCallMetadata(callId, parsed) {
     try {
       await query(
-        `INSERT INTO call_metadata (
+        `INSERT INTO interaction_metadata (
           call_id, summary, sentiment, action_items, urgent_topics, booking, created_at
         ) VALUES ($1, $2, $3, $4, $5, $6, NOW())
         ON CONFLICT (call_id) DO UPDATE SET

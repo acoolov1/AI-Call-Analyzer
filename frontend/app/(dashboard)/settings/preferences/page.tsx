@@ -10,12 +10,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useSelectedUser } from '@/hooks/use-selected-user'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 
 export default function PreferencesPage() {
   const { data: session, status } = useSession()
   const { selectedUserId } = useAdminUser()
   const { data: user, isLoading, error } = useSelectedUser()
   const queryClient = useQueryClient()
+  const { data: myPermissions } = useMyPermissions({ enabled: !!user })
+  const canEdit = hasPermission(myPermissions, 'preferences.edit')
   const [selectedTimezone, setSelectedTimezone] = useState<string>('UTC')
   const [isSavingTimezone, setIsSavingTimezone] = useState(false)
   const [timezoneMessage, setTimezoneMessage] = useState<string>('')
@@ -113,7 +116,7 @@ export default function PreferencesPage() {
                   <select
                     value={selectedTimezone}
                     onChange={(e) => handleTimezoneChange(e.target.value)}
-                    disabled={isSavingTimezone}
+                    disabled={isSavingTimezone || !canEdit}
                     className="timezone-select"
                   >
                     {timezones.map((tz) => (
@@ -125,7 +128,7 @@ export default function PreferencesPage() {
                   {detectedTimezone && detectedTimezone !== selectedTimezone && (
                     <button
                       onClick={handleUseDetectedTimezone}
-                      disabled={isSavingTimezone}
+                      disabled={isSavingTimezone || !canEdit}
                       className="detect-timezone-btn"
                     >
                       Use detected: {detectedTimezone}

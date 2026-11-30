@@ -1,9 +1,13 @@
-import { User } from '../models/User.js';
-import { Call } from '../models/Call.js';
+import { randomUUID } from 'node:crypto';
+import { User, USER_ROLE_VALUES } from '../models/User.js';
+import { Interaction } from '../models/Interaction.js';
 import { query } from '../config/database.js';
-import { BadRequestError, NotFoundError } from '../utils/errors.js';
+import { BadRequestError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { getSupabaseAdmin } from '../config/supabase-admin.js';
+import { hashPassword } from '../services/auth.service.js';
+import { UserAccountMembership } from '../models/UserAccountMembership.js';
+import { Site } from '../models/Site.js';
+import { UserLifecycleService } from '../services/user-lifecycle.service.js';
 
 export class AdminUsersController {
   /**
@@ -20,7 +24,7 @@ export class AdminUsersController {
       const enhancedUsers = await Promise.all(users.map(async (user) => {
         // Count calls for each user
         const callCountResult = await query(
-          'SELECT COUNT(*) as count FROM calls WHERE user_id = $1',
+          'SELECT COUNT(*) as count FROM interactions WHERE user_id = $1',
           [user.id]
         );
         
@@ -33,6 +37,12 @@ export class AdminUsersController {
           hasOpenAISettings: userDetail.openaiSettings?.hasApiKey || false,
           hasFreePBXSettings: userDetail.freepbxSettings?.enabled || false,
           hasTwilioSettings: Boolean(userDetail.twilioSettings),
+          accounts: (userDetail.accessibleAccounts || []).map((account) => ({
+            accountId: account.accountId,
+            accountName: account.accountName,
+            role: account.role,
+            isDefault: account.isDefault,
+          })),
         };
       }));
 
@@ -63,13 +73,14 @@ export class AdminUsersController {
       
       // Get call count
       const callCountResult = await query(
-        'SELECT COUNT(*) as count FROM calls WHERE user_id = $1',
+        'SELECT COUNT(*) as count FROM interactions WHERE user_id = $1',
         [userId]
       );
       
       const enhancedUser = {
         ...user,
         callCount: parseInt(callCountResult.rows[0].count, 10),
+        accountMemberships: user.accessibleAccounts || [],
       };
       
       console.log(`✅ Found user: ${user.email}`);
@@ -96,8 +107,8 @@ export class AdminUsersController {
       
       console.log(`\n🔧 Admin updating role for user: ${userId} to ${role}`);
       
-      if (!role || !['admin', 'user'].includes(role)) {
-        throw new BadRequestError('Invalid role. Must be "admin" or "user"');
+      if (!role || !USER_ROLE_VALUES.includes(role)) {
+        throw new BadRequestError(`Invalid role. Must be one of: ${USER_ROLE_VALUES.join(', ')}`);
       }
       
       // Prevent admin from demoting themselves
@@ -147,7 +158,7 @@ export class AdminUsersController {
       
       console.log(`\n📞 Admin fetching calls for user: ${userId}`);
       
-      const calls = await Call.findByUserId(userId, {
+      const calls = await Interaction.findByUserId(userId, {
         limit: parseInt(limit, 10),
         offset: parseInt(offset, 10),
         status,
@@ -194,55 +205,20 @@ export class AdminUsersController {
       if (userId === req.user.id) {
         throw new BadRequestError('You cannot delete your own account');
       }
-      
-      // Prevent deleting super admin accounts
-      const targetUser = await User.findById(userId);
-      if (targetUser.role === 'super_admin') {
-        throw new BadRequestError('You cannot delete a Super Admin account');
-      }
-      
-      // Get user info before deletion (for logging)
-      const user = targetUser;
-      
-      // Delete all calls associated with this user first
-      console.log(`🗑️  Deleting all calls for user: ${user.email}`);
-      const callDeleteResult = await query('DELETE FROM calls WHERE user_id = $1', [userId]);
-      const deletedCallCount = callDeleteResult.rowCount || 0;
-      console.log(`✅ Deleted ${deletedCallCount} calls for user: ${user.email}`);
-      logger.info({ userId, deletedCallCount }, 'Deleted user calls');
-      
-      // Try to delete from Supabase Auth first
-      const supabaseAdmin = getSupabaseAdmin();
-      const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
-      
-      if (deleteError) {
-        // If user doesn't exist in Supabase Auth, that's okay - they might be orphaned
-        // Just delete from our database
-        if (deleteError.status === 404 || deleteError.code === 'user_not_found') {
-          console.log(`⚠️  User not found in Supabase Auth (orphaned user), deleting from database only`);
-          logger.warn({ userId }, 'User not found in Supabase Auth, deleting from database only');
-          
-          // Delete from database (since trigger won't fire)
-          await query('DELETE FROM users WHERE id = $1', [userId]);
-        } else {
-          // Other errors should fail
-          logger.error({ error: deleteError, userId }, 'Error deleting user from Supabase Auth');
-          throw new Error(`Failed to delete user: ${deleteError.message}`);
-        }
-      } else {
-        console.log(`✅ Deleted user from Supabase Auth (database deletion will follow via trigger)`);
-      }
-      
-      console.log(`✅ Deleted user: ${user.email}`);
-      logger.info({ 
-        adminId: req.user.id, 
-        deletedUserId: userId, 
-        deletedUserEmail: user.email 
+
+      const result = await UserLifecycleService.deleteUser(userId, { deletedByUserId: req.user.id });
+
+      console.log(`✅ Deleted user: ${result.email}`);
+      logger.info({
+        adminId: req.user.id,
+        deletedUserId: userId,
+        deletedUserEmail: result.email,
       }, 'Admin deleted user');
       
       res.json({
         success: true,
-        message: `User ${user.email} and ${deletedCallCount} associated calls have been deleted`,
+        data: result,
+        message: `User ${result.email} and ${result.deletedCounts.interactions || 0} associated calls have been deleted`,
       });
     } catch (error) {
       console.error('❌ Error deleting user:', error.message);
@@ -264,11 +240,10 @@ export class AdminUsersController {
    *  - password
    *  - role: 'admin' | 'user'
    *  - canUseApp: boolean
-   *  - canUseFreepbxManager: boolean
    */
   static async createUser(req, res, next) {
     try {
-      const { email, password, role, canUseApp, canUseFreepbxManager } = req.body || {};
+      const { email, password, role, canUseApp } = req.body || {};
 
       if (!email || typeof email !== 'string') {
         throw new BadRequestError('email is required');
@@ -276,52 +251,42 @@ export class AdminUsersController {
       if (!password || typeof password !== 'string' || password.length < 8) {
         throw new BadRequestError('password is required (min 8 chars)');
       }
-      if (!role || !['admin', 'user'].includes(role)) {
-        throw new BadRequestError('role must be "admin" or "user"');
+      if (!role || !USER_ROLE_VALUES.includes(role)) {
+        throw new BadRequestError(`role must be one of: ${USER_ROLE_VALUES.join(', ')}`);
       }
 
-      const resolvedCanUseApp = canUseApp !== false;
-      const resolvedCanUseFreepbxManager = canUseFreepbxManager === true;
+      const resolvedCanUseApp =
+        typeof canUseApp === 'boolean'
+          ? canUseApp
+          : role !== 'admin';
 
-      const supabaseAdmin = getSupabaseAdmin();
-      const { data, error } = await supabaseAdmin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-      });
-
-      if (error) {
-        throw new BadRequestError(error.message || 'Failed to create auth user');
+      const normalizedEmail = email.trim().toLowerCase();
+      const existing = await User.findAuthByEmail(normalizedEmail);
+      if (existing) {
+        throw new BadRequestError('A user with this email already exists');
       }
 
-      const created = data?.user;
-      if (!created?.id) {
-        throw new Error('Supabase createUser did not return an id');
-      }
+      const userId = randomUUID();
+      const passwordHash = await hashPassword(password);
 
-      // Ensure public.users has role + capability fields set (trigger may already have created the row)
+      // Self-hosted auth: the user row in public.users is the source of truth, including the
+      // bcrypt password hash. Admin-created users are considered email-confirmed.
       await query(
         `INSERT INTO users (
           id,
           email,
           role,
           can_use_app,
-          can_use_freepbx_manager,
-          subscription_tier,
+          password_hash,
+          email_confirmed_at,
           timezone,
           created_at,
           updated_at
-        ) VALUES ($1, $2, $3, $4, $5, 'free', 'UTC', NOW(), NOW())
-        ON CONFLICT (id) DO UPDATE SET
-          email = EXCLUDED.email,
-          role = EXCLUDED.role,
-          can_use_app = EXCLUDED.can_use_app,
-          can_use_freepbx_manager = EXCLUDED.can_use_freepbx_manager,
-          updated_at = NOW()`,
-        [created.id, email, role, resolvedCanUseApp, resolvedCanUseFreepbxManager]
+        ) VALUES ($1, $2, $3, $4, $5, NOW(), 'UTC', NOW(), NOW())`,
+        [userId, normalizedEmail, role, resolvedCanUseApp, passwordHash]
       );
 
-      const user = await User.findById(created.id);
+      const user = await User.findById(userId);
 
       res.status(201).json({
         success: true,
@@ -340,7 +305,7 @@ export class AdminUsersController {
   static async updateUserAccess(req, res, next) {
     try {
       const { userId } = req.params;
-      const { canUseApp, canUseFreepbxManager } = req.body || {};
+      const { canUseApp } = req.body || {};
 
       if (userId === req.user.id) {
         throw new BadRequestError('You cannot change your own access flags');
@@ -353,7 +318,6 @@ export class AdminUsersController {
 
       const updates = {};
       if (typeof canUseApp === 'boolean') updates.canUseApp = canUseApp;
-      if (typeof canUseFreepbxManager === 'boolean') updates.canUseFreepbxManager = canUseFreepbxManager;
 
       if (Object.keys(updates).length === 0) {
         throw new BadRequestError('No valid fields to update');
@@ -365,6 +329,84 @@ export class AdminUsersController {
         success: true,
         data: updated,
         message: 'User access updated',
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async listUserMemberships(req, res, next) {
+    try {
+      const { userId } = req.params;
+      const memberships = await UserAccountMembership.listByUserId(userId);
+      res.json({
+        success: true,
+        data: memberships,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async upsertUserMembership(req, res, next) {
+    try {
+      const { userId } = req.params;
+      const { accountId, siteId, role, isDefault } = req.body || {};
+
+      if (!accountId || typeof accountId !== 'string') {
+        throw new BadRequestError('accountId is required');
+      }
+      if (!role || typeof role !== 'string') {
+        throw new BadRequestError('role is required');
+      }
+
+      const membership = await UserAccountMembership.upsert({
+        userId,
+        accountId,
+        siteId: typeof siteId === 'string' && siteId.trim() ? siteId.trim() : null,
+        role,
+        isDefault: isDefault === true,
+      });
+
+      const user = await User.findById(userId);
+      res.json({
+        success: true,
+        data: {
+          user,
+          membership,
+        },
+        message: 'User account access updated',
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async removeUserMembership(req, res, next) {
+    try {
+      const { userId, accountId } = req.params;
+      const nextMembership = await UserAccountMembership.remove(userId, accountId);
+      const user = await User.findById(userId);
+      res.json({
+        success: true,
+        data: {
+          user,
+          nextMembership,
+        },
+        message: 'User account access removed',
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async listAccountSites(req, res, next) {
+    try {
+      const { accountId } = req.params;
+      const sites = await Site.listByAccountId(accountId);
+      res.json({
+        success: true,
+        data: sites,
       });
     } catch (error) {
       next(error);

@@ -9,9 +9,14 @@ import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { useSelectedUser } from '@/hooks/use-selected-user'
 import { useUser } from '@/hooks/use-user'
+import { useAccountSettings, useSaveAccountSettings } from '@/hooks/use-account-settings'
+import { useVoicemailRecipientUsers } from '@/hooks/use-voicemail'
 import { isSuperAdmin } from '@/lib/permissions'
-import type { FreePbxSettings } from '@/types/call'
+import { NO_VOICEMAIL_EXTENSION_MESSAGE } from '@/lib/scope-messages'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import type { FreePbxSettings } from '@/types/interaction'
 import { useQueryClient } from '@tanstack/react-query'
+import { Trash } from 'lucide-react'
 
 type MailboxItem = {
   mailbox: string
@@ -38,15 +43,68 @@ type VmMessage = {
   error?: string | null
 }
 
+// Extension types that voicemail auto-delete can target. Mirrors the backend list in
+// utils/voicemail-auto-delete.js. Order here drives the UI row order.
+const VM_AUTO_DELETE_TYPES: { key: string; label: string }[] = [
+  { key: 'user', label: 'User' },
+  { key: 'department', label: 'Department' },
+  { key: 'common_area', label: 'Common Area' },
+  { key: 'room', label: 'Room' },
+]
+const DEFAULT_VM_AUTO_DELETE_DAYS = 30
+
+type VmAutoDeleteTypesConfig = Record<string, { enabled: boolean; days: number }>
+
+function buildDefaultAutoDeleteTypes(): VmAutoDeleteTypesConfig {
+  const out: VmAutoDeleteTypesConfig = {}
+  for (const { key } of VM_AUTO_DELETE_TYPES) {
+    out[key] = { enabled: false, days: DEFAULT_VM_AUTO_DELETE_DAYS }
+  }
+  return out
+}
+
+/** Normalize a stored auto-delete types blob into a complete, well-typed config. */
+function normalizeAutoDeleteTypes(raw: unknown): VmAutoDeleteTypesConfig {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, any>
+  const out: VmAutoDeleteTypesConfig = {}
+  for (const { key } of VM_AUTO_DELETE_TYPES) {
+    const entry = src[key] && typeof src[key] === 'object' ? src[key] : {}
+    const daysNum = Number.parseInt(String(entry.days), 10)
+    out[key] = {
+      enabled: Boolean(entry.enabled),
+      days: Number.isFinite(daysNum) && daysNum >= 1 ? daysNum : DEFAULT_VM_AUTO_DELETE_DAYS,
+    }
+  }
+  return out
+}
+
 const defaultVoicemailSettings: Pick<
   FreePbxSettings,
-  'voicemail_enabled' | 'voicemail_base_path' | 'voicemail_context' | 'voicemail_folders' | 'voicemail_sync_interval_minutes'
+  | 'voicemail_enabled'
+  | 'voicemail_base_path'
+  | 'voicemail_context'
+  | 'voicemail_folders'
+  | 'voicemail_sync_interval_minutes'
+  | 'voicemail_transcription_enabled'
+  | 'voicemail_email_enabled'
+  | 'voicemail_email_extra_user_id'
+  | 'voicemail_auto_delete_enabled'
+  | 'voicemail_auto_delete_run_time'
+  | 'voicemail_auto_delete_types'
 > = {
   voicemail_enabled: false,
   voicemail_base_path: '/var/spool/asterisk/voicemail',
   voicemail_context: 'default',
   voicemail_folders: ['INBOX', 'Old'],
   voicemail_sync_interval_minutes: 5,
+  // Default true preserves today's behavior; only a super admin can turn it off.
+  voicemail_transcription_enabled: true,
+  voicemail_email_enabled: false,
+  voicemail_email_extra_user_id: null,
+  // Per-extension-type auto-delete. Absent = OFF; only a super admin configures it.
+  voicemail_auto_delete_enabled: false,
+  voicemail_auto_delete_run_time: '03:00',
+  voicemail_auto_delete_types: buildDefaultAutoDeleteTypes(),
 }
 
 /** Format bold caller line for list: internal = "200 Eduard Akulov", external = full number and caller id */
@@ -84,10 +142,24 @@ const fmtLocal = (iso: string | null | undefined, tz: string) => {
 
 export default function VoicemailPage() {
   const { status } = useSession()
-  const { selectedUserId } = useAdminUser()
+  const { selectedAccountId } = useAdminUser()
   const { data: currentUser } = useUser()
   const { data: user, isLoading: isUserLoading } = useSelectedUser()
   const queryClient = useQueryClient()
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
+  const canEdit = hasPermission(myPermissions, 'voicemail.edit')
+  const canDelete = hasPermission(myPermissions, 'voicemail.delete')
+  const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
+  const { data: accountSettings, isLoading: isLoadingAccountSettings } = useAccountSettings(effectiveAccountId)
+  const saveAccountSettingsMutation = useSaveAccountSettings(effectiveAccountId)
+  const { data: recipientUsers = [] } = useVoicemailRecipientUsers(effectiveAccountId, {
+    enabled: Boolean(effectiveAccountId) && canEdit,
+  })
+  const isAllowed = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'voicemail.view')
+  const voicemailScope = useMemo(
+    () => ({ accountId: effectiveAccountId || null }),
+    [effectiveAccountId]
+  )
 
   const tz = String((user as any)?.timezone || 'UTC')
 
@@ -98,13 +170,24 @@ export default function VoicemailPage() {
   const [isSyncing, setIsSyncing] = useState(false)
   const [isLoadingMessages, setIsLoadingMessages] = useState(false)
   const [error, setError] = useState<string>('')
+  // Authoritative voicemail-enabled flag, sourced from the same (voicemail.view-gated)
+  // mailboxes endpoint as the mailbox list. null = not yet determined (still loading).
+  const [voicemailEnabled, setVoicemailEnabled] = useState<boolean | null>(null)
+  // false = regular user with no voicemail-enabled extension assigned (nothing to sync,
+  // nothing to show). Default true so we never flash the "no extension" message while
+  // the initial load is still in flight.
+  const [canSync, setCanSync] = useState<boolean>(true)
 
   const [settingsForm, setSettingsForm] = useState({ ...defaultVoicemailSettings })
   const [isSaving, setIsSaving] = useState(false)
-  const [isDeleting, setIsDeleting] = useState(false)
   const [saveMessage, setSaveMessage] = useState<string>('')
   const [saveMessageType, setSaveMessageType] = useState<'success' | 'error' | 'info'>('info')
   const [isClearingError, setIsClearingError] = useState(false)
+  const [isDeletingMessage, setIsDeletingMessage] = useState(false)
+  // Mailbox number currently being cleared via the mailbox-card trashcan (null = none).
+  const [deletingMailbox, setDeletingMailbox] = useState<string | null>(null)
+  // True while a manual "Delete now" voicemail auto-delete run is in flight.
+  const [isRunningAutoDelete, setIsRunningAutoDelete] = useState(false)
 
   const [playingAudio, setPlayingAudio] = useState<string | null>(null)
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({})
@@ -123,8 +206,8 @@ export default function VoicemailPage() {
     if (audio?.paused) {
       // Mark as listened before playing so the backend has Old path when we request audio (avoids race)
       const msg = messages.find((m) => m.id === audioId)
-      const patchUrl = buildApiUrl(`/api/v1/integrations/freepbx/voicemail/messages/${audioId}`, selectedUserId)
-      const mailboxesUrl = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', selectedUserId)
+      const patchUrl = buildApiUrl(`/api/v1/integrations/freepbx/voicemail/messages/${audioId}`, voicemailScope)
+      const mailboxesUrl = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', voicemailScope)
       setAudioLoadError(null)
       // Optimistically move to Old so the purple "new" dot disappears instantly
       if (msg?.folder === 'INBOX') {
@@ -220,31 +303,46 @@ export default function VoicemailPage() {
   }, [messages[0]?.id])
 
   useEffect(() => {
-    if (user?.freepbxSettings) {
+    if (accountSettings?.freepbxSettings) {
       setSettingsForm({
-        voicemail_enabled: user.freepbxSettings.voicemail_enabled ?? false,
-        voicemail_base_path: user.freepbxSettings.voicemail_base_path || '/var/spool/asterisk/voicemail',
-        voicemail_context: user.freepbxSettings.voicemail_context || 'default',
-        voicemail_folders: user.freepbxSettings.voicemail_folders || ['INBOX', 'Old'],
-        voicemail_sync_interval_minutes: user.freepbxSettings.voicemail_sync_interval_minutes ?? 5,
+        voicemail_enabled: accountSettings.freepbxSettings.voicemail_enabled ?? false,
+        voicemail_base_path: accountSettings.freepbxSettings.voicemail_base_path || '/var/spool/asterisk/voicemail',
+        voicemail_context: accountSettings.freepbxSettings.voicemail_context || 'default',
+        voicemail_folders: accountSettings.freepbxSettings.voicemail_folders || ['INBOX', 'Old'],
+        voicemail_sync_interval_minutes: accountSettings.freepbxSettings.voicemail_sync_interval_minutes ?? 5,
+        // Default true if backend hasn't set the key yet (older accounts).
+        voicemail_transcription_enabled:
+          accountSettings.freepbxSettings.voicemail_transcription_enabled !== false,
+        voicemail_email_enabled: accountSettings.freepbxSettings.voicemail_email_enabled ?? false,
+        voicemail_email_extra_user_id: accountSettings.freepbxSettings.voicemail_email_extra_user_id ?? null,
+        voicemail_auto_delete_enabled: accountSettings.freepbxSettings.voicemail_auto_delete_enabled ?? false,
+        voicemail_auto_delete_run_time: accountSettings.freepbxSettings.voicemail_auto_delete_run_time || '03:00',
+        voicemail_auto_delete_types: normalizeAutoDeleteTypes(accountSettings.freepbxSettings.voicemail_auto_delete_types),
       })
     }
-  }, [user?.freepbxSettings])
+  }, [accountSettings?.freepbxSettings])
 
-  const isAllowed = useMemo(() => isSuperAdmin(currentUser), [currentUser])
   const selectedMailboxRef = useRef(selectedMailbox)
   selectedMailboxRef.current = selectedMailbox
 
   const fetchMailboxes = useCallback(async () => {
-    const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', selectedUserId)
+    const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', voicemailScope)
     const { data } = await apiClient.get(url)
+    const enabled = Boolean(data?.data?.voicemailEnabled)
+    // `canSync` tells us whether this viewer should trigger a sync. Account-wide roles
+    // always can; a regular user only when they have a voicemail-enabled extension
+    // attached. Default to true when the backend doesn't send the field (older API).
+    const canSync = data?.data?.canSync !== false
+    setVoicemailEnabled(enabled)
+    setCanSync(canSync)
     setMailboxes((data?.data?.mailboxes || []) as MailboxItem[])
-  }, [selectedUserId])
+    return { enabled, canSync }
+  }, [voicemailScope])
 
   const fetchMessages = useCallback(async (mailbox: string) => {
     const url = buildApiUrl(
       `/api/v1/integrations/freepbx/voicemail/messages-db?mailbox=${encodeURIComponent(mailbox)}&limit=200&offset=0`,
-      selectedUserId
+      voicemailScope
     )
     const { data } = await apiClient.get(url)
     const raw = (data?.data?.messages || []) as VmMessage[]
@@ -262,7 +360,7 @@ export default function VoicemailPage() {
       if (prev && ids.has(prev)) return prev
       return sorted[0]?.id ?? null
     })
-  }, [selectedUserId])
+  }, [voicemailScope])
 
   useEffect(() => {
     if (!isAllowed) return
@@ -271,30 +369,45 @@ export default function VoicemailPage() {
     const POLL_MS = 1000
 
     async function init() {
-      setIsSyncing(true)
       setError('')
 
-      // 1. Load current DB data immediately so page isn't blank
+      // Load DB mailboxes first. This same response tells us authoritatively whether
+      // voicemail is enabled for the resolved account (same scope + permission as the data),
+      // so we never have to infer it from a separate settings call that may lag or be empty.
+      let enabled = false
+      let canSync = false
       try {
-        await fetchMailboxes()
+        const res = await fetchMailboxes()
+        enabled = res.enabled
+        canSync = res.canSync
       } catch (e: any) {
         if (cancelled) return
         setError(e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to load voicemail')
       }
 
-      // 2. Fire background sync (ignore errors — backend guards against duplicates)
-      const syncUrl = buildApiUrl('/api/v1/integrations/freepbx/voicemail/sync', selectedUserId)
+      // Skip the background sync and polling entirely when there is nothing to sync, so the
+      // page doesn't flash a misleading "Syncing voicemails..." state or fire a pointless
+      // sync request. This is the case when voicemail is disabled for the account, OR when a
+      // regular user has no voicemail-enabled extension attached yet (canSync=false) — they
+      // should just see the current (empty) view without triggering any PBX crawl.
+      if (!enabled || !canSync) {
+        if (!cancelled) setIsSyncing(false)
+        return
+      }
+
+      if (!cancelled) setIsSyncing(true)
+
+      // Fire background sync (ignore errors — backend guards against duplicates)
+      const syncUrl = buildApiUrl('/api/v1/integrations/freepbx/voicemail/sync', voicemailScope)
       apiClient.post(syncUrl).catch(() => {})
 
-      // 3. Poll until sync finishes, then refresh data
+      // Poll until sync finishes, then refresh data
       function poll() {
         if (cancelled) return
         pollTimer = setTimeout(async () => {
           if (cancelled) return
           try {
-            const userUrl = selectedUserId
-              ? `/api/v1/user?userId=${selectedUserId}`
-              : '/api/v1/user'
+            const userUrl = buildApiUrl('/api/v1/user', voicemailScope)
             const { data } = await apiClient.get(userUrl)
             const inProgress = data?.data?.freepbxSettings?.voicemail_sync_in_progress
             if (cancelled) return
@@ -317,7 +430,7 @@ export default function VoicemailPage() {
       cancelled = true
       if (pollTimer) clearTimeout(pollTimer)
     }
-  }, [isAllowed, selectedUserId, fetchMailboxes, fetchMessages])
+  }, [isAllowed, voicemailScope, fetchMailboxes, fetchMessages])
 
   useEffect(() => {
     if (!selectedMailbox) return
@@ -359,7 +472,7 @@ export default function VoicemailPage() {
     }
   }, [selectedMsg?.id, selectedMsg?.durationSeconds])
 
-  if (status === 'loading' || isUserLoading) {
+  if (status === 'loading' || isUserLoading || isLoadingAccountSettings) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -367,28 +480,36 @@ export default function VoicemailPage() {
     redirect('/login')
   }
 
-  if (!isAllowed) {
-    redirect('/dashboard')
+  if (isPermsLoading) return null
+
+  if (!isAllowed && !isPermsLoading) {
+    redirect('/home')
   }
 
   const handleSaveSettings = async () => {
     setIsSaving(true)
     setSaveMessage('')
     try {
-      const payload: any = {
+      await saveAccountSettingsMutation.mutateAsync({
         freepbxSettings: {
           voicemail_enabled: Boolean(settingsForm.voicemail_enabled),
           voicemail_base_path: String(settingsForm.voicemail_base_path || '/var/spool/asterisk/voicemail'),
           voicemail_context: String(settingsForm.voicemail_context || 'default'),
           voicemail_folders: Array.isArray(settingsForm.voicemail_folders) ? settingsForm.voicemail_folders : ['INBOX', 'Old'],
           voicemail_sync_interval_minutes: Number(settingsForm.voicemail_sync_interval_minutes) || 5,
+          voicemail_transcription_enabled: Boolean(settingsForm.voicemail_transcription_enabled),
+          voicemail_email_enabled: Boolean(settingsForm.voicemail_email_enabled),
+          voicemail_email_extra_user_id: settingsForm.voicemail_email_extra_user_id || null,
+          voicemail_auto_delete_enabled: Boolean(settingsForm.voicemail_auto_delete_enabled),
+          voicemail_auto_delete_run_time: String(settingsForm.voicemail_auto_delete_run_time || '03:00'),
+          voicemail_auto_delete_types: normalizeAutoDeleteTypes(settingsForm.voicemail_auto_delete_types),
         },
-      }
-      const url = buildApiUrl('/api/v1/user/preferences', selectedUserId)
-      await apiClient.patch(url, payload)
+      })
       setSaveMessage('Voicemail settings saved.')
       setSaveMessageType('success')
       queryClient.invalidateQueries({ queryKey: ['user'] })
+      // Refresh the mailbox panel so its enabled/disabled state reflects the new setting.
+      fetchMailboxes().catch(() => {})
     } catch (e: any) {
       const msg = e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Failed to save settings'
       setSaveMessage(String(msg))
@@ -402,7 +523,7 @@ export default function VoicemailPage() {
   const handleClearLastError = async () => {
     setIsClearingError(true)
     try {
-      const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/clear-last-error', selectedUserId)
+      const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/clear-last-error', voicemailScope)
       await apiClient.post(url)
       queryClient.invalidateQueries({ queryKey: ['user'] })
     } catch (e: any) {
@@ -415,38 +536,112 @@ export default function VoicemailPage() {
     }
   }
 
-  const handleDeleteSelected = async () => {
-    if (!selectedMsg?.id) return
-    if (!confirm(`Delete voicemail ${selectedMsg.folder}/${selectedMsg.msgId}? This will delete it from the PBX and remove it from the app.`)) {
-      return
-    }
-    setIsDeleting(true)
-    setError('')
+  const handleRunAutoDeleteNow = async () => {
+    if (isRunningAutoDelete) return
+    if (!window.confirm('Run voicemail auto-delete now for this account? Voicemails older than each enabled type\u2019s retention period will be permanently deleted from the PBX.')) return
+    setIsRunningAutoDelete(true)
+    setSaveMessage('')
     try {
-      const url = buildApiUrl(`/api/v1/integrations/freepbx/voicemail/messages/${selectedMsg.id}`, selectedUserId)
-      await apiClient.delete(url)
-      const nextList = messages.filter((m) => m.id !== selectedMsg.id)
-      setMessages(nextList)
-      setSelectedMessageId((prev) => {
-        if (prev !== selectedMsg.id) return prev
-        return nextList[0]?.id ?? null
-      })
-      // Refresh mailbox counts from DB
-      const dbUrl = buildApiUrl('/api/v1/integrations/freepbx/voicemail/mailboxes-db', selectedUserId)
-      const { data } = await apiClient.get(dbUrl)
-      setMailboxes((data?.data?.mailboxes || []) as MailboxItem[])
+      const url = buildApiUrl('/api/v1/integrations/freepbx/voicemail/auto-delete/run-now', voicemailScope)
+      const { data } = await apiClient.post(url)
+      const deleted = data?.data?.deletedMessages ?? 0
+      setSaveMessage(`Auto-delete complete \u2014 ${deleted} voicemail${deleted === 1 ? '' : 's'} removed.`)
+      setSaveMessageType('success')
+      setTimeout(() => setSaveMessage(''), 5000)
+      queryClient.invalidateQueries({ queryKey: ['account-settings'] })
+      await fetchMailboxes()
+      if (selectedMailbox) await fetchMessages(selectedMailbox)
     } catch (e: any) {
-      const msg =
-        e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to delete voicemail'
-      setError(String(msg))
+      const msg = e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to run auto-delete'
+      setSaveMessage(String(msg))
+      setSaveMessageType('error')
+      setTimeout(() => setSaveMessage(''), 5000)
     } finally {
-      setIsDeleting(false)
+      setIsRunningAutoDelete(false)
     }
   }
 
-  const lastSync = fmtLocal((user as any)?.freepbxSettings?.voicemail_last_sync_at, tz)
-  const nextSync = fmtLocal((user as any)?.freepbxSettings?.voicemail_next_sync_at, tz)
-  const lastResult = (user as any)?.freepbxSettings?.voicemail_last_result
+  const handleDeleteVoicemail = async () => {
+    const msg = selectedMsg
+    if (!msg || !canDelete || isDeletingMessage) return
+    if (!window.confirm('Delete this voicemail? It will also be removed from the PBX.')) return
+
+    // Stop any in-flight playback for the deleted message
+    const audioEl = audioRefs.current[msg.id]
+    if (audioEl) {
+      try {
+        audioEl.pause()
+        audioEl.currentTime = 0
+      } catch {}
+    }
+
+    setIsDeletingMessage(true)
+    setError('')
+    try {
+      const url = buildApiUrl(
+        `/api/v1/integrations/freepbx/voicemail/messages/${msg.id}`,
+        voicemailScope
+      )
+      await apiClient.delete(url)
+
+      const nextId = messages.find((m) => m.id !== msg.id)?.id ?? null
+      setSelectedMessageId(nextId)
+
+      await Promise.all([
+        fetchMailboxes(),
+        selectedMailbox ? fetchMessages(selectedMailbox) : Promise.resolve(),
+      ])
+    } catch (e: any) {
+      const m = e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to delete voicemail'
+      setError(String(m))
+    } finally {
+      setIsDeletingMessage(false)
+    }
+  }
+
+  // Delete EVERY voicemail in a mailbox (the trashcan on the mailbox card). Permanently
+  // removes them from the PBX and the DB. Scoped/authorized server-side.
+  const handleDeleteMailbox = async (mailbox: string) => {
+    if (!canDelete || deletingMailbox) return
+    if (!window.confirm(`Delete ALL voicemails for mailbox ${mailbox}? They will be permanently removed from the PBX. This cannot be undone.`)) return
+
+    // Stop any in-flight playback before we tear down messages.
+    Object.values(audioRefs.current).forEach((el) => {
+      try { el?.pause() } catch {}
+    })
+    setPlayingAudio(null)
+
+    setDeletingMailbox(mailbox)
+    setError('')
+    try {
+      const url = buildApiUrl(
+        `/api/v1/integrations/freepbx/voicemail/mailboxes/${encodeURIComponent(mailbox)}`,
+        voicemailScope
+      )
+      await apiClient.delete(url)
+
+      if (selectedMailbox === mailbox) {
+        setSelectedMailbox('')
+        setMessages([])
+        setSelectedMessageId(null)
+      }
+      await fetchMailboxes()
+    } catch (e: any) {
+      const m = e?.response?.data?.error || e?.response?.data?.message || e?.message || 'Failed to delete mailbox voicemails'
+      setError(String(m))
+    } finally {
+      setDeletingMailbox(null)
+    }
+  }
+
+  const lastSync = fmtLocal((accountSettings as any)?.freepbxSettings?.voicemail_last_sync_at, tz)
+  const nextSync = fmtLocal((accountSettings as any)?.freepbxSettings?.voicemail_next_sync_at, tz)
+  const lastResult = (accountSettings as any)?.freepbxSettings?.voicemail_last_result
+  const autoDeleteLastRun = fmtLocal((accountSettings as any)?.freepbxSettings?.voicemail_auto_delete_last_run_at, tz)
+  const autoDeleteNextRun = fmtLocal((accountSettings as any)?.freepbxSettings?.voicemail_auto_delete_next_run_at, tz)
+  const autoDeleteLastResult = (accountSettings as any)?.freepbxSettings?.voicemail_auto_delete_last_result
+  // "Delete now" runs the PERSISTED config on the server, so gate it on the saved flag.
+  const savedAutoDeleteEnabled = Boolean((accountSettings as any)?.freepbxSettings?.voicemail_auto_delete_enabled)
 
   return (
     <DashboardLayout>
@@ -455,7 +650,13 @@ export default function VoicemailPage() {
           <div>
             <h1 className="page-title">Voicemail</h1>
             <p className="page-subtitle">
-              {isSyncing ? 'Syncing voicemails...' : `${mailboxes.length} mailbox${mailboxes.length !== 1 ? 'es' : ''}`}
+              {isSyncing
+                ? 'Syncing voicemails...'
+                : voicemailEnabled === false
+                  ? 'Voicemail not enabled'
+                  : canSync === false
+                    ? 'No voicemail extension assigned'
+                    : `${mailboxes.length} mailbox${mailboxes.length !== 1 ? 'es' : ''}`}
             </p>
           </div>
         </div>
@@ -467,16 +668,51 @@ export default function VoicemailPage() {
             <div className="setting-item" style={{ paddingTop: 0 }}>
               <div className="setting-label">Mailboxes</div>
               <div className="mailbox-grid">
-                {mailboxes.length === 0 ? (
-                  <div className="setting-hint">No voicemail messages found (or not synced yet).</div>
+                {voicemailEnabled === false ? (
+                  <div className="setting-hint">
+                    Voicemail is not enabled for this account.
+                    {canEdit ? ' Enable it in the Voicemail settings below to start syncing mailboxes.' : ''}
+                  </div>
+                ) : canSync === false ? (
+                  <div className="setting-hint">{NO_VOICEMAIL_EXTENSION_MESSAGE}</div>
+                ) : mailboxes.length === 0 ? (
+                  // Extension assigned + voicemail enabled, but no messages (fresh mailbox,
+                  // or all voicemails were deleted). Same copy as the dashboard voicemail
+                  // card for consistency. Applies to regular users (their mailbox) and
+                  // admins/owners (the whole account) alike.
+                  <div className="setting-hint">No voicemail messages found yet.</div>
                 ) : (
                   mailboxes.map((m) => (
-                    <button
+                    // Rendered as a div (not button) so the delete control can be a real
+                    // nested button — a button inside a button is invalid HTML.
+                    <div
                       key={m.mailbox}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       className={`mailbox-pill ${selectedMailbox === m.mailbox ? 'active' : ''}`}
                       onClick={() => setSelectedMailbox(m.mailbox)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setSelectedMailbox(m.mailbox)
+                        }
+                      }}
                     >
+                      {canDelete && (
+                        <button
+                          type="button"
+                          className="mailbox-delete-btn"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteMailbox(m.mailbox)
+                          }}
+                          disabled={deletingMailbox === m.mailbox}
+                          title="Delete all voicemails for this mailbox"
+                          aria-label={`Delete all voicemails for mailbox ${m.mailbox}`}
+                        >
+                          <Trash size={13} />
+                        </button>
+                      )}
                       <div className="mailbox-pill-title">
                         {[m.mailbox, m.name].filter(Boolean).join(' ')}
                       </div>
@@ -490,17 +726,19 @@ export default function VoicemailPage() {
                           <>{(m.inboxCount ?? 0).toLocaleString()} new • {(m.oldCount ?? 0).toLocaleString()} old</>
                         )}
                       </div>
-                    </button>
+                    </div>
                   ))
                 )}
               </div>
-              <div className="setting-hint" style={{ marginTop: 10 }}>
-                {selectedMailbox
-                  ? isLoadingMessages
-                    ? 'Loading messages…'
-                    : `${messages.length.toLocaleString()} messages loaded for mailbox ${selectedMailbox}.`
-                  : 'Select a mailbox to view messages.'}
-              </div>
+              {voicemailEnabled !== false && canSync !== false && mailboxes.length > 0 && (
+                <div className="setting-hint" style={{ marginTop: 10 }}>
+                  {selectedMailbox
+                    ? isLoadingMessages
+                      ? 'Loading messages…'
+                      : `${messages.length.toLocaleString()} messages loaded for mailbox ${selectedMailbox}.`
+                    : 'Select a mailbox to view messages.'}
+                </div>
+              )}
             </div>
 
             {selectedMailbox && (
@@ -527,30 +765,25 @@ export default function VoicemailPage() {
                             {m.durationSeconds != null ? ` • ${m.durationSeconds}s` : ''}
                             {` • ${m.folder}/${m.msgId}`}
                           </div>
-                          {(m.status === 'pending' || m.status === 'processing') && (
-                            <div className="message-status-inline">{m.status === 'processing' ? 'transcribing' : m.status}</div>
-                          )}
                         </button>
                       ))}
                     </div>
 
                     <div className="message-detail">
-                      <div className="detail-header">
-                        <div>
-                          <div className="detail-title">
-                            {selectedMsg ? formatListCaller(selectedMsg) : '—'}
-                          </div>
-                          <div className="detail-meta">
-                            {selectedMsg
-                              ? `${fmtLocal(selectedMsg.receivedAt, tz)}${selectedMsg.durationSeconds != null ? ` • ${selectedMsg.durationSeconds}s` : ''} • ${selectedMsg.folder}/${selectedMsg.msgId}`
-                              : '—'}
-                          </div>
+                      {canDelete && selectedMsg && (
+                        <div className="detail-toolbar">
+                          <button
+                            type="button"
+                            className="icon-danger-btn"
+                            onClick={handleDeleteVoicemail}
+                            disabled={isDeletingMessage}
+                            title="Delete voicemail"
+                            aria-label="Delete voicemail"
+                          >
+                            <Trash size={14} />
+                          </button>
                         </div>
-                        <button type="button" className="ghost-btn" onClick={handleDeleteSelected} disabled={isDeleting}>
-                          {isDeleting ? 'Deleting…' : 'Delete'}
-                        </button>
-                      </div>
-
+                      )}
                       {selectedMsg?.recordingPath ? (() => {
                         const detailAudioId = selectedMsg.id
                         return (
@@ -626,7 +859,7 @@ export default function VoicemailPage() {
                               onDurationChange={() => handleDurationChange(detailAudioId)}
                               onError={() => setAudioLoadError('Unable to load audio. Check your connection or try again.')}
                             >
-                              <source src={buildApiUrl(`/api/voicemail-audio/${selectedMsg.id}`, selectedUserId)} type="audio/wav" />
+                              <source src={buildApiUrl(`/api/voicemail-audio/${selectedMsg.id}`, voicemailScope)} type="audio/wav" />
                             </audio>
                             {audioLoadError && (
                               <div className="setting-hint error" style={{ marginTop: 8 }}>{audioLoadError}</div>
@@ -639,7 +872,13 @@ export default function VoicemailPage() {
 
                       <div className="detail-block">
                         <div className="detail-label">Transcript</div>
-                        <div className="detail-box">{selectedMsg?.transcript ? selectedMsg.transcript : 'Pending…'}</div>
+                        <div className="detail-box">
+                          {selectedMsg?.transcript
+                            ? selectedMsg.transcript
+                            : selectedMsg?.status === 'transcription_disabled'
+                              ? 'Transcription disabled for this account.'
+                              : 'Pending…'}
+                        </div>
                       </div>
                       {selectedMsg?.error && (
                         <div className="setting-hint error" style={{ marginTop: 10 }}>
@@ -654,17 +893,18 @@ export default function VoicemailPage() {
           </div>
         </div>
 
-        {/* Settings section below voicemail content (superadmin-only) */}
+        {/* Settings section: only visible to users with voicemail.edit */}
+        {canEdit && (
         <div className="settings-section">
           <div className="settings-card">
             <div className="setting-item" style={{ paddingTop: 0 }}>
-              <div className="setting-label">Voicemail Settings (Superadmin)</div>
+              <div className="setting-label">Voicemail Settings</div>
 
               {saveMessage && <div className={`setting-hint ${saveMessageType === 'error' ? 'error' : ''}`}>{saveMessage}</div>}
 
               <div className="settings-grid">
                 <div>
-                  <div className="setting-label">Enable voicemail transcribing</div>
+                  <div className="setting-label">Enable voicemail</div>
                   <label className="toggle-control">
                     <input
                       type="checkbox"
@@ -675,6 +915,31 @@ export default function VoicemailPage() {
                     <span className="toggle-label">{settingsForm.voicemail_enabled ? 'Enabled' : 'Disabled'}</span>
                   </label>
                 </div>
+
+                {/* Super-admin-only: toggle whether this account's voicemails get */}
+                {/* transcribed by Whisper. Audio still syncs and plays either way. */}
+                {isSuperAdmin(currentUser) && (
+                  <div>
+                    <div className="setting-label">Enable transcription</div>
+                    <label className="toggle-control">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settingsForm.voicemail_transcription_enabled)}
+                        onChange={(e) =>
+                          setSettingsForm((p) => ({ ...p, voicemail_transcription_enabled: e.target.checked }))
+                        }
+                        disabled={!settingsForm.voicemail_enabled}
+                      />
+                      <span className="toggle-slider" />
+                      <span className="toggle-label">
+                        {settingsForm.voicemail_transcription_enabled ? 'Enabled' : 'Disabled'}
+                      </span>
+                    </label>
+                    <div className="setting-hint">
+                      When off, voicemails still sync and play, but are not transcribed by Whisper.
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <div className="setting-label">Base path</div>
@@ -760,14 +1025,225 @@ export default function VoicemailPage() {
                 ) : null}
               </div>
 
+              {/* Super-admin-only: per-extension-type voicemail auto-delete. Absent config = */}
+              {/* OFF; deletions run once daily per account and never touch greetings. */}
+              {isSuperAdmin(currentUser) && (
+                <div className="auto-delete-section">
+                  <div className="setting-label">Voicemail auto-delete</div>
+                  <div className="setting-hint">
+                    Automatically delete voicemails older than a chosen age, per extension type.
+                    Runs once daily per account. Greetings are never affected.
+                  </div>
+
+                  <div className="settings-grid">
+                    <div>
+                      <div className="setting-label">Enable auto-delete</div>
+                      <label className="toggle-control">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(settingsForm.voicemail_auto_delete_enabled)}
+                          onChange={(e) =>
+                            setSettingsForm((p) => ({ ...p, voicemail_auto_delete_enabled: e.target.checked }))
+                          }
+                        />
+                        <span className="toggle-slider" />
+                        <span className="toggle-label">
+                          {settingsForm.voicemail_auto_delete_enabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <div className="setting-label">Run time (daily)</div>
+                      <input
+                        type="time"
+                        className="text-input"
+                        value={String(settingsForm.voicemail_auto_delete_run_time || '03:00')}
+                        onChange={(e) =>
+                          setSettingsForm((p) => ({ ...p, voicemail_auto_delete_run_time: e.target.value || '03:00' }))
+                        }
+                        disabled={!settingsForm.voicemail_auto_delete_enabled}
+                      />
+                      <div className="setting-hint">Account local time.</div>
+                    </div>
+                  </div>
+
+                  <div className="settings-grid">
+                    {VM_AUTO_DELETE_TYPES.map(({ key, label }) => {
+                      const types = settingsForm.voicemail_auto_delete_types as VmAutoDeleteTypesConfig
+                      const cfg = types?.[key] || { enabled: false, days: DEFAULT_VM_AUTO_DELETE_DAYS }
+                      const masterOff = !settingsForm.voicemail_auto_delete_enabled
+                      const updateType = (change: Partial<{ enabled: boolean; days: number }>) =>
+                        setSettingsForm((p) => {
+                          const next = normalizeAutoDeleteTypes(p.voicemail_auto_delete_types)
+                          next[key] = { ...next[key], ...change }
+                          return { ...p, voicemail_auto_delete_types: next }
+                        })
+                      return (
+                        <div key={key}>
+                          <div className="setting-label">{label}</div>
+                          <label className="toggle-control" style={{ marginBottom: 8 }}>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(cfg.enabled)}
+                              onChange={(e) => updateType({ enabled: e.target.checked })}
+                              disabled={masterOff}
+                            />
+                            <span className="toggle-slider" />
+                            <span className="toggle-label">{cfg.enabled ? 'On' : 'Off'}</span>
+                          </label>
+                          <div className="auto-delete-days">
+                            <input
+                              type="number"
+                              className="text-input"
+                              min={1}
+                              max={3650}
+                              value={Number(cfg.days ?? DEFAULT_VM_AUTO_DELETE_DAYS)}
+                              onChange={(e) =>
+                                updateType({ days: parseInt(e.target.value, 10) || DEFAULT_VM_AUTO_DELETE_DAYS })
+                              }
+                              disabled={masterOff || !cfg.enabled}
+                            />
+                            <span className="auto-delete-days-unit">days</span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  <div className="setting-hint" style={{ marginTop: 10, fontSize: 13, lineHeight: 1.6 }}>
+                    <strong>Auto-delete schedule:</strong>{' '}
+                    {autoDeleteLastRun ? `Last: ${autoDeleteLastRun}` : 'Last: —'} •{' '}
+                    {autoDeleteNextRun ? `Next: ${autoDeleteNextRun}` : 'Next: —'}
+                    {autoDeleteLastResult?.error ? (
+                      <span className="setting-hint error"> • Last error: {String(autoDeleteLastResult.error)}</span>
+                    ) : autoDeleteLastResult && typeof autoDeleteLastResult.deletedMessages === 'number' ? (
+                      <span>
+                        {' '}
+                        • Last run removed {autoDeleteLastResult.deletedMessages} voicemail
+                        {autoDeleteLastResult.deletedMessages === 1 ? '' : 's'}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="form-actions" style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="danger-btn"
+                      onClick={handleRunAutoDeleteNow}
+                      disabled={isRunningAutoDelete || !canEdit || !savedAutoDeleteEnabled}
+                      title={
+                        !savedAutoDeleteEnabled
+                          ? 'Enable and save auto-delete first'
+                          : 'Runs the saved auto-delete configuration now'
+                      }
+                    >
+                      {isRunningAutoDelete ? 'Running…' : 'Delete now'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="form-actions" style={{ marginTop: 12 }}>
-                <button type="button" className="primary-btn" onClick={handleSaveSettings} disabled={isSaving}>
+                <button type="button" className="primary-btn" onClick={handleSaveSettings} disabled={isSaving || !canEdit}>
                   {isSaving ? 'Saving…' : 'Save voicemail settings'}
                 </button>
               </div>
             </div>
           </div>
         </div>
+        )}
+
+        {/* Email Notifications: only visible to users with voicemail.edit */}
+        {canEdit && (
+        <div className="settings-section">
+          <div className="settings-card">
+            <div className="setting-item" style={{ paddingTop: 0 }}>
+              <div className="setting-label">Email Notifications</div>
+
+              <div className="settings-grid">
+                <div>
+                  <div className="setting-label">Send email on new voicemail</div>
+                  <label className="toggle-control">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsForm.voicemail_email_enabled)}
+                      onChange={(e) =>
+                        setSettingsForm((p) => ({ ...p, voicemail_email_enabled: e.target.checked }))
+                      }
+                      disabled={
+                        !settingsForm.voicemail_enabled ||
+                        !settingsForm.voicemail_transcription_enabled
+                      }
+                    />
+                    <span className="toggle-slider" />
+                    <span className="toggle-label">
+                      {settingsForm.voicemail_email_enabled ? 'Enabled' : 'Disabled'}
+                    </span>
+                  </label>
+                  {settingsForm.voicemail_enabled && !settingsForm.voicemail_transcription_enabled && (
+                    <div className="setting-hint">
+                      Disabled because transcription is off. Voicemail emails embed the transcript.
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="setting-label">Also send all voicemail emails to</div>
+                  <select
+                    className="text-input"
+                    value={settingsForm.voicemail_email_extra_user_id || ''}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        voicemail_email_extra_user_id: e.target.value ? e.target.value : null,
+                      }))
+                    }
+                    disabled={
+                      !settingsForm.voicemail_enabled ||
+                      !settingsForm.voicemail_transcription_enabled ||
+                      !settingsForm.voicemail_email_enabled
+                    }
+                  >
+                    <option value="">None</option>
+                    {recipientUsers.map((u) => {
+                      const fullName = `${u.firstName} ${u.lastName}`.trim()
+                      const label = fullName ? `${fullName} (${u.email})` : u.email
+                      return (
+                        <option key={u.id} value={u.id}>
+                          {label}
+                        </option>
+                      )
+                    })}
+                  </select>
+                  <div className="setting-hint">
+                    This user receives voicemail emails for every mailbox in the account, including
+                    extensions with no assigned user.
+                  </div>
+                </div>
+              </div>
+
+              <div className="setting-hint" style={{ marginTop: 10, lineHeight: 1.6 }}>
+                When enabled, WiseCall sends an email with the voicemail transcript to the user
+                assigned to the receiving extension. Audio is not attached. Only voicemails
+                received after enabling are notified — toggling off and on again will not send
+                notifications for the gap.
+              </div>
+
+              <div className="form-actions" style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={handleSaveSettings}
+                  disabled={isSaving || !canEdit}
+                >
+                  {isSaving ? 'Saving…' : 'Save email settings'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        )}
       </div>
 
       <style jsx>{`
@@ -865,21 +1341,6 @@ export default function VoicemailPage() {
           background: #ffffff;
           font-size: 13px;
         }
-        .ghost-btn {
-          padding: 10px 20px;
-          border: 1px solid #d7d5d1;
-          background: #fff;
-          border-radius: 6px;
-          font-size: 14px;
-          color: #37352f;
-          cursor: pointer;
-          min-width: 110px;
-          text-align: center;
-        }
-        .ghost-btn:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-        }
         .primary-btn {
           background: var(--app-accent);
           color: #fff;
@@ -896,6 +1357,39 @@ export default function VoicemailPage() {
           opacity: 0.6;
           cursor: not-allowed;
         }
+        .danger-btn {
+          background: #b42318;
+          color: #fff;
+          border: none;
+          border-radius: 6px;
+          padding: 12px 20px;
+          font-size: 14px;
+          cursor: pointer;
+        }
+        .danger-btn:hover:not(:disabled) {
+          background: #922016;
+        }
+        .danger-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+        .auto-delete-section {
+          margin-top: 18px;
+          padding-top: 16px;
+          border-top: 1px solid #e9e9e7;
+        }
+        .auto-delete-days {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .auto-delete-days .text-input {
+          width: 72px;
+        }
+        .auto-delete-days-unit {
+          font-size: 12px;
+          color: #787774;
+        }
         .form-actions {
           display: flex;
           gap: 12px;
@@ -907,12 +1401,43 @@ export default function VoicemailPage() {
           gap: 10px;
         }
         .mailbox-pill {
+          position: relative;
           text-align: left;
           border: 1px solid #e9e9e7;
           background: #fff;
           border-radius: 8px;
           padding: 10px 12px;
           cursor: pointer;
+        }
+        .mailbox-delete-btn {
+          position: absolute;
+          top: 6px;
+          right: 6px;
+          width: 24px;
+          height: 24px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          border: 1px solid #e9e9e7;
+          border-radius: 6px;
+          background: #fff;
+          color: #c0362c;
+          cursor: pointer;
+          opacity: 0;
+          transition: opacity 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+        }
+        .mailbox-pill:hover .mailbox-delete-btn,
+        .mailbox-pill:focus-within .mailbox-delete-btn {
+          opacity: 1;
+        }
+        .mailbox-delete-btn:hover:not(:disabled) {
+          background: rgba(192, 54, 44, 0.08);
+          border-color: rgba(192, 54, 44, 0.4);
+        }
+        .mailbox-delete-btn:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
         }
         .mailbox-pill.active {
           border-color: #3b82f6;
@@ -922,6 +1447,7 @@ export default function VoicemailPage() {
           font-weight: 600;
           font-size: 14px;
           color: #37352f;
+          padding-right: 26px;
         }
         .mailbox-pill-sub {
           font-size: 12px;
@@ -955,15 +1481,16 @@ export default function VoicemailPage() {
           cursor: pointer;
         }
         .message-row.active {
-          background: #f5f9ff;
+          background: rgba(108, 99, 255, 0.05);
         }
         .message-title {
-          font-weight: 700;
-          font-size: 13px;
-          color: #37352f;
           display: flex;
           align-items: center;
-          gap: 6px;
+          gap: 8px;
+          color: #37352f;
+          font-size: 13px;
+          font-weight: 600;
+          margin-bottom: 4px;
         }
         .vm-new-indicator {
           flex-shrink: 0;
@@ -975,13 +1502,6 @@ export default function VoicemailPage() {
         .message-sub {
           font-size: 12px;
           color: #787774;
-          margin-top: 3px;
-        }
-        .message-status-inline {
-          margin-top: 3px;
-          font-size: 12px;
-          color: #787774;
-          text-transform: lowercase;
         }
         .message-detail {
           border: 1px solid #e9e9e7;
@@ -989,33 +1509,41 @@ export default function VoicemailPage() {
           background: #fff;
           padding: 12px 14px;
         }
-        .detail-header {
+        .detail-toolbar {
           display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          gap: 12px;
+          justify-content: flex-end;
+          margin-bottom: 6px;
         }
-        .detail-title {
-          font-weight: 600;
-          font-size: 14px;
-          color: #37352f;
+        .icon-danger-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border-radius: 6px;
+          border: 1px solid #e9e9e7;
+          background: #fff;
+          color: #c0362c;
+          cursor: pointer;
+          padding: 0;
+          transition: background 0.15s ease, border-color 0.15s ease;
         }
-        .detail-meta {
-          margin-top: 6px;
-          font-size: 12px;
-          color: #787774;
-          line-height: 1.6;
+        .icon-danger-btn:hover:not(:disabled) {
+          background: rgba(192, 54, 44, 0.08);
+          border-color: rgba(192, 54, 44, 0.4);
+        }
+        .icon-danger-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
         }
         .detail-block {
           margin-top: 14px;
         }
         .detail-label {
-          font-size: 12px;
+          font-size: 13px;
           color: #37352f;
-          font-weight: 800;
+          font-weight: 600;
           margin-bottom: 6px;
-          text-transform: uppercase;
-          letter-spacing: 0.4px;
         }
         .detail-box {
           border: 1px solid #e9e9e7;

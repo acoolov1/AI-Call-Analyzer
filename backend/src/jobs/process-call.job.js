@@ -1,5 +1,5 @@
 import { queueTranscription, queueAnalysis } from './queue.js';
-import { Call } from '../models/Call.js';
+import { Interaction } from '../models/Interaction.js';
 import { CALL_STATUS } from '../utils/constants.js';
 import { logger } from '../utils/logger.js';
 
@@ -13,7 +13,7 @@ export async function processCallWithJobs(callId, recordingUrl) {
   try {
     // Update status to processing
     logger.debug('📊 Updating call status to processing...');
-    await Call.update(callId, null, { status: CALL_STATUS.PROCESSING });
+    await Interaction.update(callId, null, { status: CALL_STATUS.PROCESSING });
     logger.debug('✅ Status updated to processing');
 
     // Queue transcription job (or process synchronously if Redis unavailable)
@@ -37,7 +37,7 @@ export async function processCallWithJobs(callId, recordingUrl) {
       }).catch((error) => {
         console.error('❌ Error in transcription job chain:', error.message);
         logger.error({ error: error.message, callId }, 'Error in transcription job chain');
-        Call.update(callId, null, { status: CALL_STATUS.FAILED }).catch(err => {
+        Interaction.update(callId, null, { status: CALL_STATUS.FAILED }).catch(err => {
           logger.error({ error: err.message, callId }, 'Failed to update call status');
         });
       });
@@ -60,7 +60,7 @@ export async function processCallWithJobs(callId, recordingUrl) {
     
     logger.error({ error: error.message, stack: error.stack, callId }, 'Error queueing call processing');
     try {
-      await Call.update(callId, null, { status: CALL_STATUS.FAILED });
+      await Interaction.update(callId, null, { status: CALL_STATUS.FAILED });
       logger.debug('✅ Call status updated to FAILED');
     } catch (updateError) {
       console.error('❌ Failed to update call status:', updateError.message);

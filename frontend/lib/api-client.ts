@@ -10,12 +10,15 @@ const apiClient = axios.create({
   },
 });
 
-// Request interceptor to add auth token
+// Request interceptor to add auth token and handle FormData content type
 apiClient.interceptors.request.use(
   async (config) => {
     const session = await getSession();
     if (session?.accessToken) {
       config.headers.Authorization = `Bearer ${session.accessToken}`;
+    }
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      delete config.headers['Content-Type'];
     }
     return config;
   },
@@ -31,6 +34,16 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       // Handle unauthorized - redirect to login
       if (typeof window !== 'undefined') {
+        window.location.href = '/login';
+      }
+    }
+    if (error.response?.status === 403) {
+      const data: any = error.response?.data;
+      const message = data?.error || data?.message || '';
+      if (
+        typeof window !== 'undefined' &&
+        (message === 'App access required' || message === 'Account is inactive')
+      ) {
         window.location.href = '/login';
       }
     }

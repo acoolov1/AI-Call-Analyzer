@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { supabase } from '@/lib/auth'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -16,16 +15,19 @@ export default function ForgotPasswordPage() {
     setSuccess(false)
 
     try {
-      if (!supabase) {
-        setError('Supabase not configured')
-        return
-      }
+      const response = await fetch('/api/v1/public/auth/forgot-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+        }),
+      })
+      const payload = await response.json().catch(() => null)
 
-      const redirectTo = `${window.location.origin}/reset-password`
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
-
-      if (resetError) {
-        setError(resetError.message)
+      if (!response.ok) {
+        setError(payload?.error || 'Failed to send reset email. Please try again.')
         return
       }
 

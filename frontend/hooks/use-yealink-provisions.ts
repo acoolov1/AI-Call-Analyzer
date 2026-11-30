@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import { useAdminUser } from '@/contexts/AdminUserContext';
 import { buildApiUrl } from '@/lib/api-helpers';
+import { useAdminScope } from './use-admin-scope';
 
 export interface LineKeyConfig {
   type: 'line' | 'blf' | 'disabled';
@@ -40,12 +40,12 @@ export const DEFAULT_LINE_KEYS: LineKeyConfig[] = [
 ];
 
 export function useYealinkProvisions() {
-  const { selectedUserId } = useAdminUser();
+  const scope = useAdminScope();
 
   return useQuery<YealinkProvision[]>({
-    queryKey: ['yealink-provisions', selectedUserId || 'current'],
+    queryKey: ['yealink-provisions', scope.userId || null, scope.accountId || null],
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/yealink/provisions', selectedUserId);
+      const url = buildApiUrl('/api/v1/yealink/provisions', scope);
       const { data } = await apiClient.get(url);
       return data.provisions;
     },
@@ -56,11 +56,11 @@ export function useYealinkProvisions() {
 
 export function useUpsertProvision() {
   const queryClient = useQueryClient();
-  const { selectedUserId } = useAdminUser();
+  const scope = useAdminScope();
 
   return useMutation({
     mutationFn: async (params: UpsertProvisionParams) => {
-      const url = buildApiUrl('/api/v1/yealink/provisions', selectedUserId);
+      const url = buildApiUrl('/api/v1/yealink/provisions', scope);
       const { data } = await apiClient.post(url, params);
       return data.provision;
     },
@@ -72,11 +72,11 @@ export function useUpsertProvision() {
 
 export function useDeleteProvision() {
   const queryClient = useQueryClient();
-  const { selectedUserId } = useAdminUser();
+  const scope = useAdminScope();
 
   return useMutation({
     mutationFn: async (extensionId: string) => {
-      const url = buildApiUrl(`/api/v1/yealink/provisions/${extensionId}`, selectedUserId);
+      const url = buildApiUrl(`/api/v1/yealink/provisions/${extensionId}`, scope);
       const { data } = await apiClient.delete(url);
       return data;
     },
@@ -87,11 +87,11 @@ export function useDeleteProvision() {
 }
 
 export function useDownloadProvision() {
-  const { selectedUserId } = useAdminUser();
+  const scope = useAdminScope();
 
   return useMutation({
     mutationFn: async (extensionId: string) => {
-      const url = buildApiUrl(`/api/v1/yealink/provisions/${extensionId}/download`, selectedUserId);
+      const url = buildApiUrl(`/api/v1/yealink/provisions/${extensionId}/download`, scope);
       const { data } = await apiClient.get(url, { responseType: 'blob' });
       return data;
     },

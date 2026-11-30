@@ -12,10 +12,12 @@ import { YealinkProvisionController } from './controllers/yealink-provision.cont
 import { initializeWorkers, closeQueues } from './jobs/queue.js';
 import { scheduleFreePbxSync } from './jobs/freepbx-sync.job.js';
 import { scheduleFreePbxCdrSync } from './jobs/freepbx-cdr-sync.job.js';
-import { scheduleFreePbxMetricsSync } from './jobs/freepbx-metrics-sync.job.js';
 import { scheduleFreePbxRetention } from './jobs/freepbx-retention.job.js';
 import { scheduleFreePbxVoicemailJobs } from './jobs/freepbx-voicemail.job.js';
+import { scheduleFreePbxVoicemailAutoDelete } from './jobs/freepbx-voicemail-retention.job.js';
 import { scheduleSystemMetricsHistorySampling, stopSystemMetricsHistorySampling } from './jobs/system-metrics-history.job.js';
+import { scheduleFreePbxHealthCheck, stopFreePbxHealthCheck } from './jobs/freepbx-health-check.job.js';
+import { attachWebphoneProxy } from './services/webphone-signaling.service.js';
 
 const app = express();
 
@@ -107,15 +109,17 @@ if (config.redis.url) {
 
 scheduleFreePbxSync();
 scheduleFreePbxCdrSync();
-scheduleFreePbxMetricsSync();
 scheduleFreePbxRetention();
 scheduleFreePbxVoicemailJobs();
+scheduleFreePbxVoicemailAutoDelete();
 scheduleSystemMetricsHistorySampling();
+scheduleFreePbxHealthCheck();
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
   logger.info('SIGTERM received, shutting down gracefully');
   stopSystemMetricsHistorySampling();
+  stopFreePbxHealthCheck();
   await closeQueues();
   await closePool();
   process.exit(0);
@@ -124,6 +128,7 @@ process.on('SIGTERM', async () => {
 process.on('SIGINT', async () => {
   logger.info('SIGINT received, shutting down gracefully');
   stopSystemMetricsHistorySampling();
+  stopFreePbxHealthCheck();
   await closeQueues();
   await closePool();
   process.exit(0);
@@ -132,11 +137,14 @@ process.on('SIGINT', async () => {
 // Start server
 const port = config.port;
 
-app.listen(port, () => {
+const server = app.listen(port, () => {
   logger.info({ port, nodeEnv: config.nodeEnv }, 'Server started successfully');
   console.log(`\n🚀 Server running on http://localhost:${port}`);
   console.log(`💚 Health check: http://localhost:${port}/health\n`);
 });
+
+// Webphone (WebRTC softphone) signaling proxy: browser SIP-over-wss -> PBX /ws.
+attachWebphoneProxy(server);
 
 export default app;
 

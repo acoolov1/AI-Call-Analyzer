@@ -1,380 +1,307 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { redirect, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
-import { useAllUsers, useCreateAdminUser, useUpdateUserAccess, useUpdateUserRole, useDeleteUser } from '@/hooks/use-admin'
+import { useAdminAccounts, useCreateAdminAccount } from '@/hooks/use-admin-accounts'
+import { useAsteriskAvailableServers } from '@/hooks/use-asterisk-tenant'
 import { useUser } from '@/hooks/use-user'
-import { isSuperAdmin } from '@/lib/permissions'
 import { useAdminUser } from '@/contexts/AdminUserContext'
-import { Search, Settings, Eye, Shield, User as UserIcon, Trash2 } from 'lucide-react'
+import { isSuperAdmin } from '@/lib/permissions'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import { getCommonTimezones } from '@/lib/timezone'
+import { Building2, Plus, Search, Shield } from 'lucide-react'
 
-export default function AdminPanelPage() {
-  const { data: session, status } = useSession()
-  const { data: currentUser } = useUser()
-  const { data: allUsers, isLoading } = useAllUsers({ enabled: isSuperAdmin(currentUser) })
-  const updateRoleMutation = useUpdateUserRole()
-  const updateAccessMutation = useUpdateUserAccess()
-  const createUserMutation = useCreateAdminUser()
-  const deleteUserMutation = useDeleteUser()
-  const { selectUser } = useAdminUser()
+function apiErrorMessage(error: any, fallback = 'Request failed.') {
+  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
+}
+
+export default function AdminAccountsOverviewPage() {
+  const { status } = useSession()
+  const { data: currentUser, isLoading: isUserLoading } = useUser()
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
+  const canEdit = hasPermission(myPermissions, 'accounts.edit')
+  const canDelete = hasPermission(myPermissions, 'accounts.delete')
   const router = useRouter()
-  
+  const { selectUser } = useAdminUser()
+
   const [searchQuery, setSearchQuery] = useState('')
-  const [roleChangeUserId, setRoleChangeUserId] = useState<string | null>(null)
-  const [createForm, setCreateForm] = useState({
-    email: '',
-    password: '',
-    role: 'admin' as 'admin' | 'user',
-    // Defaults requested:
-    // - For new admins: FreePBX enabled, App disabled
-    // - For new users: App enabled, FreePBX disabled (checkboxes hidden)
-    canUseApp: false,
-    canUseFreepbxManager: true,
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [modalOpen, setModalOpen] = useState(false)
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [form, setForm] = useState({
+    accountName: '',
+    billingEmail: '',
+    phone: '',
+    addressLine1: '',
+    addressLine2: '',
+    city: '',
+    state: '',
+    postalCode: '',
+    country: '',
+    subscriptionTier: 'free',
+    pbxPlatform: 'freepbx' as 'freepbx' | 'asterisk',
+    serverId: '',
+    siteName: '',
+    timezone: 'UTC',
   })
 
-  if (status === 'loading') {
+  const { data: accounts = [], isLoading } = useAdminAccounts(searchQuery, { enabled: isSuperAdmin(currentUser) })
+  const createAccountMutation = useCreateAdminAccount()
+  // Only fetch Asterisk servers when the admin is actually creating a Wisecall Asterisk account.
+  const { data: availableServers = [] } = useAsteriskAvailableServers({
+    enabled: modalOpen && form.pbxPlatform === 'asterisk',
+  })
+  const timezones = getCommonTimezones()
+
+  useEffect(() => {
+    if (!notice) return
+    const timeout = window.setTimeout(() => setNotice(null), 4000)
+    return () => window.clearTimeout(timeout)
+  }, [notice])
+
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      router.replace('/login')
+    }
+  }, [status, router])
+
+  useEffect(() => {
+    if (status === 'authenticated' && !isUserLoading && !isPermsLoading && !isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'accounts.view')) {
+      router.replace('/home')
+    }
+  }, [status, isUserLoading, isPermsLoading, currentUser, myPermissions, router])
+
+  if (status === 'loading' || isUserLoading) {
     return null
   }
 
   if (status === 'unauthenticated') {
-    redirect('/login')
+    return null
   }
 
-  // Redirect non-super-admins
-  if (!isSuperAdmin(currentUser)) {
-    redirect('/dashboard')
+  if (!isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'accounts.view')) {
+    return null
   }
 
-  if (isLoading) {
-    return <DashboardLayout><div /></DashboardLayout>
+  const activeCount = accounts.filter((account) => account.status !== 'inactive').length
+  const inactiveCount = accounts.filter((account) => account.status === 'inactive').length
+  const rows = accounts.filter((account) => {
+    if (statusFilter === 'active') return account.status !== 'inactive'
+    if (statusFilter === 'inactive') return account.status === 'inactive'
+    return true
+  })
+
+  const resetForm = () => {
+    setForm({
+      accountName: '',
+      billingEmail: '',
+      phone: '',
+      addressLine1: '',
+      addressLine2: '',
+      city: '',
+      state: '',
+      postalCode: '',
+      country: '',
+      subscriptionTier: 'free',
+      pbxPlatform: 'freepbx',
+      serverId: '',
+      siteName: '',
+      timezone: 'UTC',
+    })
   }
 
-  const normalizedQuery = searchQuery.trim().toLowerCase()
-  const filteredUsers = allUsers?.filter((user: any) => {
-    if (!normalizedQuery) return true
-    const email = String(user.email || '').toLowerCase()
-    const company = String(user.companyName || '').toLowerCase()
-    const fullName = String(user.fullName || '').toLowerCase()
-    return email.includes(normalizedQuery) || company.includes(normalizedQuery) || fullName.includes(normalizedQuery)
-  }) || []
-
-  const formatNameCompany = (fullName?: string, companyName?: string, fallbackEmail?: string) => {
-    const name = (fullName || '').trim()
-    const company = (companyName || '').trim()
-    if (name && company) return `${name} (${company})`
-    if (name) return name
-    if (company) return company
-    return fallbackEmail || 'User'
-  }
-
-  const handleChangeRole = async (userId: string, newRole: 'admin' | 'user') => {
-    if (confirm(`Are you sure you want to change this user's role to ${newRole}?`)) {
-      try {
-        await updateRoleMutation.mutateAsync({ userId, role: newRole })
-        alert(`Role updated successfully to ${newRole}`)
-      } catch (error: any) {
-        alert(`Failed to update role: ${error.response?.data?.message || error.message}`)
-      }
-    }
-  }
-
-  const handleCreateUser = async () => {
+  const handleCreateAccount = async () => {
     try {
-      await createUserMutation.mutateAsync(createForm)
-      alert('User created successfully')
-      setCreateForm((prev) => ({
-        ...prev,
-        email: '',
-        password: '',
-      }))
+      const created = await createAccountMutation.mutateAsync({
+        account: {
+          name: form.accountName.trim(),
+          billingEmail: form.billingEmail.trim() || undefined,
+          phone: form.phone.trim() || undefined,
+          addressLine1: form.addressLine1.trim() || undefined,
+          addressLine2: form.addressLine2.trim() || undefined,
+          city: form.city.trim() || undefined,
+          state: form.state.trim() || undefined,
+          postalCode: form.postalCode.trim() || undefined,
+          country: form.country.trim() || undefined,
+          subscriptionTier: form.subscriptionTier,
+          pbxPlatform: form.pbxPlatform,
+        },
+        site: {
+          name: form.siteName.trim() || `${form.accountName.trim()} Main Site`,
+          timezone: form.timezone.trim() || 'UTC',
+          addressLine1: form.addressLine1.trim() || undefined,
+          addressLine2: form.addressLine2.trim() || undefined,
+          city: form.city.trim() || undefined,
+          state: form.state.trim() || undefined,
+          postalCode: form.postalCode.trim() || undefined,
+          country: form.country.trim() || undefined,
+        },
+        serverId: form.pbxPlatform === 'asterisk' ? (form.serverId || null) : undefined,
+      })
+      // A provisioning warning (e.g. Asterisk tenant failed) is non-fatal: the account exists.
+      setNotice(
+        created.warning
+          ? { type: 'error', message: created.warning }
+          : { type: 'success', message: `Created ${created.name}.` }
+      )
+      setModalOpen(false)
+      resetForm()
+      router.push(`/admin/accounts/${created.id}`)
     } catch (error: any) {
-      alert(`Failed to create user: ${error.response?.data?.message || error.message}`)
+      setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to create account.') })
     }
   }
 
-  const handleToggleAccess = async (userId: string, patch: { canUseApp?: boolean; canUseFreepbxManager?: boolean }) => {
-    try {
-      await updateAccessMutation.mutateAsync({ userId, ...patch })
-    } catch (error: any) {
-      alert(`Failed to update access: ${error.response?.data?.message || error.message}`)
-    }
-  }
-
-  const handleConfigureSettings = (userId: string, email: string) => {
-    selectUser(userId, email)
-    router.push('/settings/openai')
-  }
-
-  const handleViewCalls = (userId: string, email: string) => {
-    selectUser(userId, email)
-    router.push('/call-history')
-  }
-
-  const handleDeleteUser = async (userId: string, email: string) => {
-    const confirmMessage = `⚠️ WARNING: This will permanently delete the user "${email}" and all their data.\n\nThis action cannot be undone.\n\nAre you absolutely sure?`
-    
-    if (confirm(confirmMessage)) {
-      try {
-        await deleteUserMutation.mutateAsync(userId)
-        alert(`User ${email} has been successfully deleted`)
-      } catch (error: any) {
-        alert(`Failed to delete user: ${error.response?.data?.message || error.message}`)
-      }
-    }
+  const handleImpersonateOwner = (account: (typeof rows)[number]) => {
+    if (!account.owner) return
+    selectUser(account.owner.id, account.owner.email, account.id)
+    router.push('/home')
   }
 
   return (
     <DashboardLayout>
-      <div className="app-container">
-        <div className="header">
-          <div className="header-content">
-            <h1 className="header-title">User Management</h1>
-            <p className="header-subtitle">
-            Manage users, configure settings, and view activity
-          </p>
+      <div className="page-shell">
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Accounts</h1>
+            <p className="page-subtitle">Manage tenants, sites, ownership, and member access.</p>
+          </div>
+          <div className="header-actions">
+            <button type="button" className="ghost-btn" onClick={() => router.push('/admin/platform')}>
+              <Shield size={16} />
+              Platform Staff
+            </button>
+            {canEdit && (
+              <button type="button" className="primary-btn" onClick={() => setModalOpen(true)}>
+                <Plus size={16} />
+                New Account
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Create User */}
-        <div className="create-user">
-          <div className="create-user-title">Create User</div>
-          <div className={`create-user-grid ${createForm.role === 'user' ? 'compact' : ''}`}>
+        {notice && <div className={`notice ${notice.type}`}>{notice.message}</div>}
+
+        <div className="toolbar">
+          <div className="search-shell">
+            <Search size={16} className="search-icon" />
             <input
-              type="email"
-              className="create-input"
-              placeholder="Email"
-              value={createForm.email}
-              onChange={(e) => setCreateForm((p) => ({ ...p, email: e.target.value }))}
-              autoComplete="off"
+              className="search-input"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search by account, owner, or email"
             />
-            <input
-              type="password"
-              className="create-input"
-              placeholder="Initial password (min 8 chars)"
-              value={createForm.password}
-              onChange={(e) => setCreateForm((p) => ({ ...p, password: e.target.value }))}
-              autoComplete="new-password"
-            />
-            <select
-              className="create-input"
-              value={createForm.role}
-              onChange={(e) => {
-                const role = e.target.value as 'admin' | 'user'
-                setCreateForm((p) => ({
-                  ...p,
-                  role,
-                  canUseApp: role === 'user' ? true : false,
-                  canUseFreepbxManager: role === 'admin' ? true : false,
-                }))
-              }}
-            >
-              <option value="admin">Admin</option>
-              <option value="user">User</option>
-            </select>
-            {createForm.role === 'admin' && (
-              <>
-                <label className="create-check">
-                  <input
-                    type="checkbox"
-                    checked={createForm.canUseFreepbxManager}
-                    onChange={(e) => setCreateForm((p) => ({ ...p, canUseFreepbxManager: e.target.checked }))}
-                  />
-                  FreePBX Manager
-                </label>
-                <label className="create-check">
-                  <input
-                    type="checkbox"
-                    checked={createForm.canUseApp}
-                    onChange={(e) => setCreateForm((p) => ({ ...p, canUseApp: e.target.checked }))}
-                  />
-                  Core App
-                </label>
-              </>
-            )}
+          </div>
+          <div className="filter-group" aria-label="Filter accounts by status">
             <button
-              className="create-btn"
               type="button"
-              disabled={createUserMutation.isPending || !createForm.email || createForm.password.length < 8}
-              onClick={handleCreateUser}
+              className={`filter-chip ${statusFilter === 'all' ? 'filter-chip-active' : ''}`}
+              onClick={() => setStatusFilter('all')}
             >
-              {createUserMutation.isPending ? 'Creating...' : 'Create'}
+              All
+              <span className="filter-count">{accounts.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`filter-chip ${statusFilter === 'active' ? 'filter-chip-active' : ''}`}
+              onClick={() => setStatusFilter('active')}
+            >
+              Active
+              <span className="filter-count">{activeCount}</span>
+            </button>
+            <button
+              type="button"
+              className={`filter-chip ${statusFilter === 'inactive' ? 'filter-chip-active' : ''}`}
+              onClick={() => setStatusFilter('inactive')}
+            >
+              Inactive
+              <span className="filter-count">{inactiveCount}</span>
             </button>
           </div>
         </div>
 
-        {/* Search */}
-          <div className="search-wrapper">
-            <div className="search-container">
-              <svg className="search-icon" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
-              </svg>
-          <input
-            type="text"
-                className="search-input"
-            placeholder="Search users by email..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-                autoComplete="off"
-              />
-              {searchQuery && (
-                <button className="clear-button visible" onClick={() => setSearchQuery('')} aria-label="Clear search">
-                  <svg className="clear-icon" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                    <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-                  </svg>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Users Table */}
-        <div className="table-wrapper">
+        <div className="table-shell">
           <table className="data-table">
             <thead>
               <tr>
-                <th className="header-cell">
-                  User
-                </th>
-                <th className="header-cell">
-                  Role
-                </th>
-                <th className="header-cell">
-                  Access
-                </th>
-                <th className="header-cell">
-                  Plan
-                </th>
-                <th className="header-cell">
-                  Calls
-                </th>
-                <th className="header-cell">
-                  Settings
-                </th>
-                <th className="header-cell cell-actions">
-                  Actions
-                </th>
+                <th>Account</th>
+                <th>Primary Site</th>
+                <th>Owner</th>
+                <th>Members</th>
+                <th>Sites</th>
+                <th>Interactions</th>
+                <th>Status</th>
+                <th>PBX</th>
+                <th>Plan</th>
+                <th className="actions-column">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((user) => (
-                <tr key={user.id} className="data-row">
-                  <td className="table-cell">
-                    <div className="user-info">
-                      <div className="user-avatar">
-                        {user.email.charAt(0).toUpperCase()}
+              {rows.map((account) => (
+                <tr key={account.id}>
+                  <td>
+                    <div className="identity-cell">
+                      <div className="avatar">
+                        <Building2 size={16} />
                       </div>
                       <div>
-                        <div className="user-email">
-                          {formatNameCompany((user as any).fullName, (user as any).companyName, user.email)}
-                        </div>
-                        <div className="user-joined">
-                          {user.email}
-                        </div>
+                        <button
+                          type="button"
+                          className="account-link"
+                          onClick={() => router.push(`/admin/accounts/${account.id}`)}
+                        >
+                          {account.name}
+                        </button>
+                        <div className="identity-subtitle">{account.billingEmail || account.phone || account.slug}</div>
                       </div>
                     </div>
                   </td>
-                  <td className="table-cell">
-                    <span className={`role-badge ${user.role === 'admin' ? 'role-admin' : 'role-user'}`}>
-                      {user.role === 'admin' && <Shield size={12} />}
-                      {user.role}
+                  <td>
+                    <div className="stack-cell">
+                      <span>{account.primarySite?.name || 'No site'}</span>
+                      <span className="muted">{account.primarySite?.timezone || 'UTC'}</span>
+                    </div>
+                  </td>
+                  <td>
+                    {account.owner ? (
+                      <div className="stack-cell">
+                        <span>{[account.owner.firstName, account.owner.lastName].filter(Boolean).join(' ') || account.owner.email}</span>
+                        <span className="muted">{account.owner.email}</span>
+                      </div>
+                    ) : (
+                      <span className="muted">No owner</span>
+                    )}
+                  </td>
+                  <td>{account.memberCount}</td>
+                  <td>{account.siteCount}</td>
+                  <td>{account.callCount}</td>
+                  <td>
+                    <span className={`status-badge ${account.status === 'inactive' ? 'status-inactive' : 'status-active'}`}>
+                      {account.status === 'inactive' ? 'Inactive' : 'Active'}
                     </span>
                   </td>
-                  <td className="table-cell">
-                    <div className="access-badges">
-                      {user.role === 'admin' ? (
-                        <>
-                          <label className="access-check">
-                            <input
-                              type="checkbox"
-                              checked={user.canUseFreepbxManager}
-                              disabled={user.id === currentUser?.id}
-                              onChange={(e) => handleToggleAccess(user.id, { canUseFreepbxManager: e.target.checked })}
-                            />
-                            FreePBX
-                          </label>
-                          <label className="access-check">
-                            <input
-                              type="checkbox"
-                              checked={user.canUseApp}
-                              disabled={user.id === currentUser?.id}
-                              onChange={(e) => handleToggleAccess(user.id, { canUseApp: e.target.checked })}
-                            />
-                            App
-                          </label>
-                        </>
-                      ) : user.role === 'super_admin' ? (
-                        <span className="access-static">Full access</span>
-                      ) : (
-                        <>
-                          <span className="access-static">App</span>
-                          {user.canUseFreepbxManager ? <span className="access-static">FreePBX</span> : null}
-                        </>
-                      )}
-                    </div>
+                  <td>
+                    {account.pbxPlatform === 'asterisk' ? (
+                      <span className="status-badge status-live">Wisecall Asterisk</span>
+                    ) : (
+                      <span className={`status-badge ${account.pbxEnabled ? 'status-live' : 'status-muted'}`}>
+                        {account.pbxEnabled ? (account.pbxHost || 'FreePBX') : 'FreePBX (not configured)'}
+                      </span>
+                    )}
                   </td>
-                  <td className="table-cell cell-content">
-                    {user.subscriptionTier}
-                  </td>
-                  <td className="table-cell cell-content">
-                    {user.callCount}
-                  </td>
-                  <td className="table-cell">
-                    <div className="settings-badges">
-                      {user.hasOpenAISettings && (
-                        <span className="setting-badge setting-openai">
-                          OpenAI
-                        </span>
-                      )}
-                      {user.hasFreePBXSettings && (
-                        <span className="setting-badge setting-freepbx">
-                          FreePBX
-                        </span>
-                      )}
-                      {!user.hasOpenAISettings && !user.hasFreePBXSettings && (
-                        <span className="setting-none">None</span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="table-cell">
-                    <div className="action-buttons">
+                  <td>{account.subscriptionTier}</td>
+                  <td>
+                    <div className="row-actions">
                       <button
-                        onClick={() => handleViewCalls(user.id, user.email)}
-                        className="action-btn"
-                        title="View Calls"
+                        type="button"
+                        className="icon-action"
+                        disabled={!account.owner}
+                        onClick={() => handleImpersonateOwner(account)}
                       >
-                        <Eye size={14} />
-                        View
+                        Impersonate
                       </button>
-                      <button
-                        onClick={() => handleConfigureSettings(user.id, user.email)}
-                        className="action-btn"
-                        title="Configure Settings"
-                      >
-                        <Settings size={14} />
-                        Settings
-                      </button>
-                      {user.id !== currentUser?.id && user.role !== 'super_admin' && (
-                        <>
-                          <button
-                            onClick={() => handleChangeRole(user.id, user.role === 'admin' ? 'user' : 'admin')}
-                            className={`action-btn ${user.role === 'admin' ? 'role-change-admin' : ''}`}
-                            title={user.role === 'admin' ? 'Demote to User' : 'Promote to Admin'}
-                          >
-                            {user.role === 'admin' ? <UserIcon size={14} /> : <Shield size={14} />}
-                            {user.role === 'admin' ? 'Demote' : 'Promote'}
-                          </button>
-                          <button
-                            onClick={() => handleDeleteUser(user.id, user.email)}
-                            disabled={deleteUserMutation.isPending}
-                            className="action-btn delete-btn"
-                            title="Delete User"
-                          >
-                            <Trash2 size={14} />
-                            Delete
-                          </button>
-                        </>
-                      )}
                     </div>
                   </td>
                 </tr>
@@ -382,156 +309,223 @@ export default function AdminPanelPage() {
             </tbody>
           </table>
 
-          {filteredUsers.length === 0 && (
+          {!isLoading && rows.length === 0 && (
             <div className="empty-state">
-              <div className="empty-state-icon">👥</div>
-              <div className="empty-state-text">
-                {searchQuery ? 'No users match your search' : 'No users found'}
+              <div className="empty-title">No accounts found</div>
+              <div className="empty-subtitle">
+                {searchQuery.trim() || statusFilter !== 'all'
+                  ? 'Try a different search or status filter.'
+                  : 'Create the first tenant account from this page.'}
               </div>
             </div>
           )}
         </div>
+
+        {modalOpen && (
+          <div className="modal-overlay" onClick={() => setModalOpen(false)}>
+            <div className="modal" onClick={(event) => event.stopPropagation()}>
+              <div className="modal-title">New Account</div>
+              <div className="modal-grid">
+                <label className="modal-field">
+                  <span>Account name</span>
+                  <input value={form.accountName} onChange={(event) => setForm((prev) => ({ ...prev, accountName: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Billing email</span>
+                  <input value={form.billingEmail} onChange={(event) => setForm((prev) => ({ ...prev, billingEmail: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Phone</span>
+                  <input value={form.phone} onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Subscription</span>
+                  <select value={form.subscriptionTier} onChange={(event) => setForm((prev) => ({ ...prev, subscriptionTier: event.target.value }))}>
+                    <option value="free">free</option>
+                    <option value="starter">starter</option>
+                    <option value="pro">pro</option>
+                    <option value="enterprise">enterprise</option>
+                  </select>
+                </label>
+                <label className="modal-field">
+                  <span>PBX Platform</span>
+                  <select
+                    value={form.pbxPlatform}
+                    onChange={(event) => setForm((prev) => ({ ...prev, pbxPlatform: event.target.value as 'freepbx' | 'asterisk', serverId: '' }))}
+                  >
+                    <option value="freepbx">FreePBX (per-account instance)</option>
+                    <option value="asterisk">Wisecall Asterisk (multi-tenant)</option>
+                  </select>
+                </label>
+                {form.pbxPlatform === 'asterisk' && (
+                  <label className="modal-field">
+                    <span>Asterisk server</span>
+                    <select value={form.serverId} onChange={(event) => setForm((prev) => ({ ...prev, serverId: event.target.value }))}>
+                      <option value="">Auto-pick (server with capacity)</option>
+                      {availableServers.map((server) => (
+                        <option key={server.id} value={server.id} disabled={!server.hasCapacity}>
+                          {server.name}{server.hasCapacity ? '' : ' (no capacity)'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="modal-field full">
+                  <span>Address line 1</span>
+                  <input value={form.addressLine1} onChange={(event) => setForm((prev) => ({ ...prev, addressLine1: event.target.value }))} />
+                </label>
+                <label className="modal-field full">
+                  <span>Address line 2</span>
+                  <input value={form.addressLine2} onChange={(event) => setForm((prev) => ({ ...prev, addressLine2: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>City</span>
+                  <input value={form.city} onChange={(event) => setForm((prev) => ({ ...prev, city: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>State</span>
+                  <input value={form.state} onChange={(event) => setForm((prev) => ({ ...prev, state: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Postal code</span>
+                  <input value={form.postalCode} onChange={(event) => setForm((prev) => ({ ...prev, postalCode: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Country</span>
+                  <input value={form.country} onChange={(event) => setForm((prev) => ({ ...prev, country: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Primary site</span>
+                  <input value={form.siteName} onChange={(event) => setForm((prev) => ({ ...prev, siteName: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Timezone</span>
+                  <select value={form.timezone} onChange={(event) => setForm((prev) => ({ ...prev, timezone: event.target.value }))}>
+                    {timezones.map((timezone) => (
+                      <option key={timezone.value} value={timezone.value}>
+                        {timezone.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="ghost-btn" onClick={() => setModalOpen(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary-btn"
+                  disabled={createAccountMutation.isPending || !form.accountName.trim()}
+                  onClick={handleCreateAccount}
+                >
+                  {createAccountMutation.isPending ? 'Creating...' : 'Create Account'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <style jsx>{`
-        .app-container {
+        .page-shell {
           width: 100%;
-          padding: 0;
+          padding: 18px 32px 32px;
+          font-family: inherit;
         }
-        
-        .header {
-          background: #ffffff;
-          border-bottom: 1px solid #e9e9e7;
-          padding: 18px 32px 20px;
-          position: sticky;
-          top: 0;
-          z-index: 100;
-          backdrop-filter: blur(10px);
-          background: rgba(255, 255, 255, 0.95);
-        }
-        
-        .header-content {
+        .page-header {
+          margin-bottom: 24px;
           display: flex;
-          flex-direction: column;
-          justify-content: center;
-          min-height: 64px;
-          padding-top: 0;
-          margin-bottom: 16px;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 16px;
         }
-
-        .create-user {
-          margin-bottom: 16px;
-          padding: 14px;
-          border: 1px solid #e9e9e7;
-          border-radius: 8px;
-          background: #ffffff;
-        }
-
-        .create-user-title {
-          font-size: 12px;
-          font-weight: 600;
-          color: #787774;
-          text-transform: uppercase;
-          letter-spacing: 0.4px;
-          margin-bottom: 10px;
-        }
-
-        .create-user-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr 160px auto auto 120px;
-          gap: 10px;
-          align-items: center;
-        }
-        
-        .create-user-grid.compact {
-          grid-template-columns: 1fr 1fr 160px 120px;
-        }
-
-        .create-input {
-          border: 1px solid #e9e9e7;
-          border-radius: 6px;
-          padding: 10px 12px;
-          font-size: 13px;
-          color: #37352f;
-          background: #ffffff;
-          outline: none;
-        }
-
-        .create-check {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          font-size: 13px;
-          color: #37352f;
-          white-space: nowrap;
-        }
-
-        .create-btn {
-          border: 1px solid #d7d5d1;
-          background: #ffffff;
-          padding: 10px 14px;
-          border-radius: 6px;
-          font-size: 13px;
-          font-weight: 600;
-          cursor: pointer;
-          color: #37352f;
-          transition: all 0.15s ease;
-        }
-
-        .create-btn:hover:not(:disabled) {
-          background: #f7f6f3;
-          border-color: #d1d1cf;
-        }
-
-        .create-btn:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-        }
-        
-        .header-title {
+        .page-title {
           font-size: 17px;
           font-weight: 600;
           color: #2f2f2f;
+          margin: 0 0 4px;
           letter-spacing: -0.2px;
-          margin-bottom: 4px;
         }
-        
-        .header-subtitle {
+        .page-subtitle {
           color: #787774;
           font-size: 13px;
+          margin: 0;
         }
-        
-        .search-wrapper {
-          position: relative;
-          max-width: 420px;
-          width: 100%;
+        .header-actions,
+        .row-actions,
+        .modal-actions {
+          display: flex;
+          gap: 10px;
+          align-items: center;
         }
-        
-        .search-container {
+        .modal-actions {
+          justify-content: flex-end;
+          margin-top: 24px;
+        }
+        .toolbar {
+          margin-bottom: 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .search-shell {
           display: flex;
           align-items: center;
-          background: #ffffff;
+          background: #fff;
           border: 1px solid #e9e9e7;
-          border-radius: 6px;
+          border-radius: 8px;
           padding: 10px 14px;
-          transition: all 0.15s ease;
-          position: relative;
+          max-width: 420px;
+          gap: 10px;
         }
-        
-        .search-container:hover {
-          background: #ffffff;
-          border-color: #d1d1cf;
+        .filter-group {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
         }
-        
+        .filter-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 7px 12px;
+          border: 1px solid #d7d5d1;
+          border-radius: 999px;
+          background: #fff;
+          color: #37352f;
+          cursor: pointer;
+          font-size: 13px;
+          font-family: inherit;
+          transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+        }
+        .filter-chip:hover {
+          background: #f7f6f3;
+        }
+        .filter-chip-active {
+          background: var(--app-accent-soft-bg);
+          border-color: var(--app-accent);
+          color: var(--app-accent-hover);
+        }
+        .filter-count {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 20px;
+          height: 20px;
+          padding: 0 6px;
+          border-radius: 999px;
+          background: rgba(55,53,47,0.08);
+          color: inherit;
+          font-size: 12px;
+          line-height: 1;
+        }
         .search-icon {
-          width: 18px;
-          height: 18px;
           color: #787774;
-          margin-right: 10px;
           flex-shrink: 0;
-          fill: currentColor;
         }
-        
         .search-input {
           flex: 1;
           border: none;
@@ -539,308 +533,232 @@ export default function AdminPanelPage() {
           font-size: 14px;
           color: #37352f;
           background: transparent;
-          font-weight: 400;
+          font-family: inherit;
         }
-        
-        .search-input::placeholder {
-          color: #9b9a97;
-          font-weight: 400;
+        .search-input::placeholder { color: #9b9a97; }
+        .table-shell {
+          background: #fff;
+          border: 1px solid #e9e9e7;
+          border-radius: 8px;
+          overflow: auto;
         }
-        
-        .clear-button {
-          display: none;
-          width: 20px;
-          height: 20px;
-          border: none;
-          background: none;
-          cursor: pointer;
-          padding: 0;
-          color: #9b9a97;
-          border-radius: 50%;
-          transition: all 0.1s ease;
-        }
-        
-        .clear-button:hover {
-          background: rgba(55, 53, 47, 0.08);
-          color: #37352f;
-        }
-        
-        .clear-button.visible {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        
-        .clear-icon {
-          width: 16px;
-          height: 16px;
-          fill: currentColor;
-        }
-
-        .table-wrapper {
-          overflow-x: auto;
-          width: 100%;
-          background: #ffffff;
-          margin-top: 0;
-        }
-
-        .access-badges {
-          display: flex;
-          gap: 10px;
-          align-items: center;
-          flex-wrap: wrap;
-        }
-
-        .access-check {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 12px;
-          color: #37352f;
-          white-space: nowrap;
-        }
-
-        .access-check input[type="checkbox"] {
-          width: 14px;
-          height: 14px;
-        }
-        
-        .access-static {
-          display: inline-flex;
-          align-items: center;
-          padding: 4px 8px;
-          border-radius: 6px;
-          background: #f3f2ef;
-          color: #37352f;
-          font-size: 12px;
-          font-weight: 500;
-        }
-
-        @media (max-width: 1100px) {
-          .create-user-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-
-        .table-wrapper::-webkit-scrollbar {
-          height: 8px;
-        }
-
-        .table-wrapper::-webkit-scrollbar-track {
-          background: #f7f6f3;
-        }
-
-        .table-wrapper::-webkit-scrollbar-thumb {
-          background: #d1d1cf;
-          border-radius: 4px;
-        }
-
-        .table-wrapper::-webkit-scrollbar-thumb:hover {
-          background: #9b9a97;
-        }
-        
         .data-table {
           width: 100%;
-          border-collapse: separate;
-          border-spacing: 0;
-          background: #ffffff;
+          border-collapse: collapse;
+          font-size: 13px;
+          font-family: inherit;
         }
-
-        .data-table thead tr {
-          border-bottom: 1px solid #e9e9e7;
-        }
-
-        .data-table td {
-          padding: 14px 16px;
-          border-bottom: 1px solid #f1f1ef;
-          vertical-align: middle;
-          background: #ffffff;
-        }
-        
-        .data-table tbody tr.data-row {
-          transition: background 0.15s ease;
-        }
-        
-        .data-table tbody tr.data-row:hover {
-          background: #f7f6f3;
-        }
-        
-        .data-table tbody tr.data-row:hover td {
-          background: #f7f6f3;
-        }
-        
-        .header-cell {
-          padding: 10px 16px;
-          font-weight: 600;
-          font-size: 11px;
-          color: #787774;
-          text-transform: uppercase;
-          letter-spacing: 0.4px;
-          white-space: nowrap;
+        .data-table th {
           text-align: left;
-          line-height: 1.4;
-          background: #ffffff;
+          padding: 10px 14px;
+          font-weight: 600;
+          color: #787774;
+          font-size: 11px;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
           border-bottom: 1px solid #e9e9e7;
+          background: #fafaf9;
+          white-space: nowrap;
         }
-
-        .cell-actions {
-          text-align: right;
-        }
-        
-        .table-cell {
-          padding: 16px 20px;
-        }
-
-        .cell-content {
+        .data-table td {
+          padding: 10px 14px;
+          border-bottom: 1px solid #f1f1ef;
           color: #37352f;
-          font-size: 12px;
-          line-height: 1.5;
         }
-
-        .user-info {
+        .data-table tbody tr:last-child td { border-bottom: none; }
+        .data-table tbody tr:hover { background: #fafaf9; }
+        .actions-column { width: 220px; text-align: center; }
+        .identity-cell {
           display: flex;
           align-items: center;
           gap: 12px;
         }
-
-        .user-avatar {
+        .avatar {
           width: 36px;
           height: 36px;
-          min-width: 36px;
-          min-height: 36px;
-          max-width: 36px;
-          max-height: 36px;
-          flex: 0 0 36px;
           border-radius: 50%;
           background: var(--app-accent);
-          color: #ffffff;
+          color: #fff;
           display: flex;
           align-items: center;
           justify-content: center;
-          font-size: 14px;
+          flex: 0 0 36px;
+        }
+        .account-link {
+          padding: 0;
+          border: none;
+          background: transparent;
+          color: #37352f;
+          font-size: 13px;
           font-weight: 600;
-          line-height: 1;
+          font-family: inherit;
+          cursor: pointer;
+          text-align: left;
         }
-
-        .user-email {
-          font-size: 14px;
-          font-weight: 500;
-          color: #1f1f1f;
+        .account-link:hover {
+          color: var(--app-accent-hover);
         }
-
-        .user-joined {
-          font-size: 12px;
-          color: #6b6a66;
+        .account-link:focus-visible {
+          outline: 2px solid var(--app-accent-ring);
+          outline-offset: 3px;
+          border-radius: 4px;
         }
-
-        .role-badge {
+        .identity-subtitle, .muted { color: #787774; font-size: 12px; }
+        .stack-cell { display: flex; flex-direction: column; gap: 3px; }
+        .status-badge {
           display: inline-flex;
           align-items: center;
-          gap: 4px;
-          padding: 4px 10px;
-          border-radius: 6px;
+          padding: 2px 8px;
+          border-radius: 3px;
           font-size: 12px;
-          font-weight: 500;
+          font-weight: 400;
+          white-space: nowrap;
         }
-
-        .role-admin {
-          background: #fef3c7;
-          color: #92400e;
+        .status-live {
+          background: var(--app-accent-soft-bg);
+          color: var(--app-accent-hover);
         }
-
-        .role-user {
-          background: #f3f2ef;
+        .status-active {
+          background: var(--app-accent-soft-bg);
+          color: var(--app-accent-hover);
+        }
+        .status-inactive {
+          background: #fce8e6;
+          color: #c0362c;
+        }
+        .status-muted {
+          background: rgba(55,53,47,0.09);
           color: #37352f;
         }
-
-        .settings-badges {
-          display: flex;
-          gap: 6px;
-        }
-
-        .setting-badge {
-          padding: 3px 8px;
-          border-radius: 4px;
-          font-size: 11px;
-        }
-
-        .setting-openai {
-          background: #dcfce7;
-          color: #166534;
-        }
-
-        .setting-freepbx {
-          background: #dbeafe;
-          color: #1e40af;
-        }
-
-        .setting-none {
-          font-size: 12px;
-          color: #9ca3af;
-        }
-
-        .action-buttons {
-          display: flex;
-          gap: 8px;
-          justify-content: flex-end;
-        }
-
-        .action-btn {
-          padding: 6px 12px;
-          border-radius: 8px;
-          border: 1px solid #e8e6df;
-          background: #ffffff;
-          font-size: 12px;
+        .primary-btn {
+          padding: 8px 18px;
+          background: var(--app-accent);
+          color: #fff;
+          border: none;
+          border-radius: 7px;
+          font-size: 13px;
           font-weight: 500;
           cursor: pointer;
-          display: flex;
+          white-space: nowrap;
+          font-family: inherit;
+          display: inline-flex;
           align-items: center;
-          gap: 4px;
-          transition: all 0.15s ease;
+          gap: 6px;
         }
-
-        .action-btn:hover {
-          background: #f7f6f3;
-          border-color: #d1d1cf;
+        .primary-btn:hover:not(:disabled) { background: var(--app-accent-hover); }
+        .primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .ghost-btn, .icon-action {
+          padding: 8px 16px;
+          border: 1px solid #d7d5d1;
+          background: #fff;
+          border-radius: 7px;
+          font-size: 13px;
+          cursor: pointer;
+          color: #37352f;
+          white-space: nowrap;
+          font-family: inherit;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
         }
-
-        .role-change-admin {
-          background: #fef3c7;
+        .ghost-btn:hover:not(:disabled), .icon-action:hover:not(:disabled) { background: #f7f6f3; }
+        .ghost-btn:disabled, .icon-action:disabled { opacity: 0.6; cursor: not-allowed; }
+        .notice {
+          padding: 10px 16px;
+          border-radius: 8px;
+          font-size: 13px;
+          margin-bottom: 16px;
         }
-
-        .delete-btn {
-          border-color: #fca5a5;
-          color: #dc2626;
+        .notice.success {
+          background: #dbf5e0;
+          color: #1a7f37;
+          border: 1px solid #a3d9b1;
         }
-
-        .delete-btn:hover {
-          background: #fef2f2;
+        .notice.error {
+          background: #fce8e6;
+          color: #c0362c;
+          border: 1px solid #f0b8b4;
         }
-
-        .delete-btn:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
         .empty-state {
+          text-align: center;
+          padding: 48px 0;
+          color: #787774;
+        }
+        .empty-title { font-size: 14px; font-weight: 600; color: #37352f; }
+        .empty-subtitle { margin-top: 6px; font-size: 13px; color: #a5a5a0; }
+
+        /* Modal — matches Extensions edit modal */
+        .modal-overlay {
+          position: fixed;
+          inset: 0;
+          background: rgba(0,0,0,0.4);
           display: flex;
-          flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 64px 32px;
-          text-align: center;
+          z-index: 1000;
         }
-        
-        .empty-state-icon {
-          font-size: 48px;
+        .modal {
+          background: #fff;
+          border-radius: 8px;
+          padding: 28px 32px;
+          width: 640px;
+          max-width: 92vw;
+          max-height: 90vh;
+          overflow-y: auto;
+          box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+          font-family: inherit;
+        }
+        .modal-title {
+          font-size: 16px;
+          font-weight: 600;
+          color: #37352f;
+          margin: 0 0 20px;
+        }
+        .modal-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0;
+        }
+        .modal-field {
           margin-bottom: 16px;
-          opacity: 0.5;
+          padding: 0 6px;
         }
-        
-        .empty-state-text {
-          font-size: 14px;
-          color: #787774;
-          max-width: 400px;
+        .modal-field.full { grid-column: 1 / -1; }
+        .modal-field span {
+          display: block;
+          font-size: 12px;
+          font-weight: 600;
+          color: #37352f;
+          margin-bottom: 6px;
+          text-transform: uppercase;
+          letter-spacing: 0.3px;
+        }
+        .modal-field input,
+        .modal-field select {
+          width: 100%;
+          border: 1px solid #e9e9e7;
+          border-radius: 6px;
+          padding: 9px 12px;
+          background: #fff;
+          font-size: 13px;
+          color: #37352f;
+          box-sizing: border-box;
+          font-family: inherit;
+        }
+        .modal-field input:focus,
+        .modal-field select:focus {
+          outline: none;
+          border-color: var(--app-accent);
+          box-shadow: 0 0 0 2px var(--app-accent-ring);
+        }
+
+        @media (max-width: 900px) {
+          .page-shell { padding: 16px; }
+          .page-header { flex-direction: column; }
+          .toolbar { align-items: stretch; }
+          .filter-group { width: 100%; }
+          .modal-grid { grid-template-columns: 1fr; }
+          .row-actions { flex-direction: column; align-items: stretch; }
         }
       `}</style>
     </DashboardLayout>

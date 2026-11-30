@@ -10,9 +10,15 @@ export function getPool() {
   if (!pool) {
     pool = new Pool({
       connectionString: config.database.url,
-      max: 20, // Maximum number of clients in the pool
+      // Core DB is now local PostgreSQL (direct connection, no external pooler cap), so we can
+      // keep a larger pool. Postgres default max_connections is 100; 20 leaves ample headroom
+      // for one-off scripts and the separate Asterisk pool.
+      max: 20,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000, // Increased from 2s to 10s for Supabase
+      connectionTimeoutMillis: 5000,
+      // Tables are organized into schemas (core/ai/freepbx) with globally-unique names, so
+      // unqualified table names in model queries resolve via search_path without any rewrites.
+      options: '-c search_path=core,ai,freepbx,asterisk,public',
     });
 
     pool.on('error', (err) => {

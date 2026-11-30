@@ -5,8 +5,11 @@ import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useSystemMetrics, useSystemMetricsHistory } from '@/hooks/use-system'
+import DatabaseMonitorCard from '@/components/DatabaseMonitorCard'
+import FilesystemMonitorCard from '@/components/FilesystemMonitorCard'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { Activity, Cpu, HardDrive, Server, Wifi, Clock } from 'lucide-react'
 import {
   CartesianGrid,
@@ -65,7 +68,8 @@ const getPresetRange = (preset: DatePreset) => {
 
 export default function SystemMonitorPage() {
   const { data: session, status } = useSession()
-  const { data: currentUser } = useUser()
+  const { data: currentUser, isLoading: isUserLoading } = useUser()
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const { data: metrics, isLoading, error } = useSystemMetrics()
 
   const [datePreset, setDatePreset] = useState<DatePreset>('today')
@@ -91,7 +95,7 @@ export default function SystemMonitorPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  if (status === 'loading' || isLoading) {
+  if (status === 'loading' || isUserLoading || isLoading) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -99,9 +103,9 @@ export default function SystemMonitorPage() {
     redirect('/login')
   }
 
-  // Redirect non-admins
-  if (!isSuperAdmin(currentUser)) {
-    redirect('/dashboard')
+  if (!isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'system_monitor.view')) {
+    if (!isPermsLoading) redirect('/home')
+    return null
   }
 
   if (error) {
@@ -625,6 +629,12 @@ export default function SystemMonitorPage() {
               </div>
             </div>
           </div>
+
+          {/* Database monitor (health, security, schema browser) */}
+          <DatabaseMonitorCard />
+
+          {/* Filesystem monitor (footprint + jailed, metadata-only browser) */}
+          <FilesystemMonitorCard />
         </div>
       </div>
 

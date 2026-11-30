@@ -21,20 +21,22 @@
 }
 
 .sidebarLogo {
-  height: 44px;
+  width: 113px;
+  height: 40px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-start;
   flex-shrink: 0;
 }
 
 .sidebarLogoImg {
-  height: 44px;
-  width: auto;
-  max-width: 220px;
+  width: 113px;
+  height: auto;
+  max-width: none;
   display: block;
   object-fit: contain;
-  object-position: left center;
+  object-position: left top;
+  transform: translateY(2px);
 }
 
 .sidebarTitle {
@@ -166,10 +168,10 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
 }
 
-.userEmail {
+.userAccountLine {
   font-size: 13px;
   font-weight: 600;
   color: #1f1f1f;
@@ -179,9 +181,22 @@
   line-height: 1.2;
 }
 
-.userRole {
+.userNameLine {
+  font-size: 11px;
+  color: #4f4e4a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+.userEmailLine {
   font-size: 11px;
   color: #6b6a66;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
 }
 
 .logoutBtn {
@@ -266,6 +281,15 @@
 
 .userDropdownItem:hover {
   background: #f7f6f4;
+}
+
+.userDropdownItem:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.userDropdownItem:disabled:hover {
+  background: transparent;
 }
 
 .userDropdownItem.selected {

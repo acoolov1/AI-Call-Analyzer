@@ -1,16 +1,38 @@
 import express from 'express';
-import { CallsController } from '../controllers/calls.controller.js';
+import { InteractionsController } from '../controllers/interactions.controller.js';
 import { StatsController } from '../controllers/stats.controller.js';
 import { UserController } from '../controllers/user.controller.js';
 import { FreePbxController } from '../controllers/freepbx.controller.js';
+import { FreepbxRetentionController } from '../controllers/freepbx-retention.controller.js';
 import { FreePbxCdrController } from '../controllers/freepbx-cdr.controller.js';
 import { FreePbxVoicemailController } from '../controllers/freepbx-voicemail.controller.js';
+import { FreepbxVoicemailRetentionController } from '../controllers/freepbx-voicemail-retention.controller.js';
 import { FreepbxExtensionsController } from '../controllers/freepbx-extensions.controller.js';
-import { FreepbxRecordingOverridesController } from '../controllers/freepbx-recording-overrides.controller.js';
+import { FreepbxNumbersController } from '../controllers/freepbx-numbers.controller.js';
+import { FreepbxTrunksController } from '../controllers/freepbx-trunks.controller.js';
+import { FreepbxInboundRoutesController } from '../controllers/freepbx-inbound-routes.controller.js';
+import { FreepbxOutboundRoutesController } from '../controllers/freepbx-outbound-routes.controller.js';
+import { FreepbxRecordingsController } from '../controllers/freepbx-recordings.controller.js';
+import { FreepbxRingGroupsController } from '../controllers/freepbx-ring-groups.controller.js';
+import { FreepbxAnnouncementsController } from '../controllers/freepbx-announcements.controller.js';
+import { FreepbxMohController } from '../controllers/freepbx-moh.controller.js';
+import { FreepbxIvrController } from '../controllers/freepbx-ivr.controller.js';
+import { FreepbxMonitorController } from '../controllers/freepbx-monitor.controller.js';
+import { FreepbxWebphoneController } from '../controllers/freepbx-webphone.controller.js';
+import { FreepbxWakeupController } from '../controllers/freepbx-wakeup.controller.js';
 import { YealinkProvisionController } from '../controllers/yealink-provision.controller.js';
+import { DevicesController } from '../controllers/devices.controller.js';
 import { OpenAIController } from '../controllers/openai.controller.js';
 import { OpenAIUsageController } from '../controllers/openai-usage.controller.js';
+import { EmailIntegrationController } from '../controllers/email-integration.controller.js';
 import { BillingController } from '../controllers/billing.controller.js';
+import { AccountSettingsController } from '../controllers/account-settings.controller.js';
+import { AccountProfileController } from '../controllers/account-profile.controller.js';
+import { AccountSitesController } from '../controllers/account-sites.controller.js';
+import { AccountMembersController } from '../controllers/account-members.controller.js';
+import { AccountUsersController } from '../controllers/account-users.controller.js';
+import { HomeController } from '../controllers/home.controller.js';
+import asteriskRoutes from './asterisk.routes.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { requireAppAccess } from '../middleware/app-access.middleware.js';
 import { apiRateLimiter } from '../middleware/rate-limit.middleware.js';
@@ -33,46 +55,210 @@ router.use((req, res, next) => {
 router.use(apiRateLimiter);
 
 // Core app functionality access gate (calls, dashboards, integrations, audio)
-router.use(['/calls', '/stats', '/integrations', '/cdr-calls', '/audio', '/billing'], requireAppAccess);
+router.use(['/interactions', '/stats', '/integrations', '/cdr-interactions', '/audio', '/billing', '/devices', '/yealink', '/home'], requireAppAccess);
 
-// Calls routes
-router.get('/calls', CallsController.listCalls);
-router.get('/calls/:id', CallsController.getCall);
-router.delete('/calls/:id', CallsController.deleteCall);
-router.delete('/calls/bulk/delete', CallsController.bulkDeleteCalls);
-router.post('/calls/:id/retry', CallsController.retryCall);
+// Interactions routes
+router.get('/interactions', InteractionsController.listCalls);
+router.get('/interactions/:id', InteractionsController.getCall);
+router.delete('/interactions/:id', InteractionsController.deleteCall);
+router.delete('/interactions/bulk/delete', InteractionsController.bulkDeleteCalls);
+router.post('/interactions/:id/retry', InteractionsController.retryCall);
 
 // Stats route
 router.get('/stats', StatsController.getStats);
 
+// Home summary route
+router.get('/home/summary', HomeController.summary);
+
 // User routes
 router.get('/user', UserController.getCurrentUser);
+router.post('/user/switch-account', requireAppAccess, UserController.switchAccount);
+router.get('/user/permissions', async (req, res, next) => {
+  try {
+    const { Permission } = await import('../models/Permission.js');
+    const permissions = await Permission.getEffectivePermissions(req.user.id);
+    res.json({ success: true, data: permissions });
+  } catch (err) {
+    next(err);
+  }
+});
+router.get('/user/freepbx/ssh-password', UserController.getFreepbxSshPassword);
 router.get('/user/freepbx/mysql-password', UserController.getFreepbxMysqlPassword);
-router.patch('/user/preferences', UserController.updatePreferences);
-router.patch('/user/profile', UserController.updateProfile);
+router.patch('/user/preferences', requireAppAccess, UserController.updatePreferences);
+router.patch('/user/profile', requireAppAccess, UserController.updateProfile);
+
+// Account settings routes (account-centric, no user piggybacking)
+router.get('/account/settings', AccountSettingsController.getSettings);
+router.patch('/account/settings', AccountSettingsController.updateSettings);
+router.get('/account/profile', AccountProfileController.getProfile);
+router.patch('/account/profile', AccountProfileController.updateProfile);
+router.get('/account/sites', AccountSitesController.listSites);
+router.post('/account/sites', AccountSitesController.createSite);
+router.patch('/account/sites/:siteId', AccountSitesController.updateSite);
+router.delete('/account/sites/:siteId', AccountSitesController.deleteSite);
+router.get('/account/members', AccountMembersController.listMembers);
+router.post('/account/members', AccountMembersController.createMember);
+router.patch('/account/members/:userId', AccountMembersController.updateMember);
+router.delete('/account/members/:userId', AccountMembersController.deleteMember);
+router.post('/account/transfer-ownership', AccountMembersController.transferOwnership);
+router.post('/account/members/:userId/send-portal-invite', AccountMembersController.sendPortalInvite);
+router.get('/account/users', AccountUsersController.listUsers);
+router.get('/account/users/sites', AccountUsersController.listSites);
+router.post('/account/users', AccountUsersController.createUser);
+router.patch('/account/users/:userId', AccountUsersController.updateUser);
+router.delete('/account/users/:userId', AccountUsersController.deleteUser);
+
+// Asterisk routes (multi-tenant Asterisk integration — independent of FreePBX)
+router.use('/integrations/asterisk', asteriskRoutes);
 
 // FreePBX routes
 router.get('/integrations/freepbx/status', FreePbxController.status);
 router.post('/integrations/freepbx/test', FreePbxController.testConnection);
+router.get('/integrations/freepbx/ssh-status', FreePbxController.sshStatus);
+router.get('/integrations/freepbx/pbx-timezone', FreePbxController.getPbxTimezone);
+router.post('/integrations/freepbx/set-pbx-timezone', FreePbxController.setPbxTimezone);
+router.get('/integrations/freepbx/cdr-timezone', FreePbxController.getCdrTimezone);
 router.post('/integrations/freepbx/test-ssh', FreePbxController.testSshConnection);
 router.get('/integrations/freepbx/recordings-stats', FreePbxController.recordingsStats);
 router.post('/integrations/freepbx/sync', FreePbxController.syncNow);
-router.get('/integrations/freepbx/extensions', FreepbxExtensionsController.getDirectory);
-router.post('/integrations/freepbx/extensions/refresh', FreepbxExtensionsController.refreshDirectory);
+router.post('/integrations/freepbx/setup-graphql', FreePbxController.setupGraphql);
+router.post('/integrations/freepbx/setup-mysql-cdr', FreePbxController.setupMysqlCdr);
+router.get('/integrations/freepbx/list-graphql-apps', FreePbxController.listGraphqlApps);
+router.get('/integrations/freepbx/list-mysql-users', FreePbxController.listMysqlUsers);
+router.delete('/integrations/freepbx/delete-graphql-app', FreePbxController.deleteGraphqlApp);
+router.post('/integrations/freepbx/connect-graphql-app', FreePbxController.connectGraphqlApp);
+router.delete('/integrations/freepbx/delete-mysql-user', FreePbxController.deleteMysqlUser);
+router.post('/integrations/freepbx/connect-mysql-user', FreePbxController.connectMysqlUser);
+router.get('/integrations/freepbx/list-certificates', FreePbxController.listCertificates);
+router.get('/integrations/freepbx/list-pbx-ports', FreePbxController.listPbxPorts);
+router.post('/integrations/freepbx/generate-certificate', FreePbxController.generateCertificate);
+router.delete('/integrations/freepbx/delete-certificate', FreePbxController.deleteCertificate);
+router.post('/integrations/freepbx/set-default-certificate', FreePbxController.setDefaultCertificate);
+// Recording retention: run the daily deletion pass on demand
+router.post('/integrations/freepbx/retention/run-now', FreepbxRetentionController.runNow);
+// FreePBX Extensions: utility routes (status)
+router.post('/integrations/freepbx/extensions/refresh', FreepbxExtensionsController.refreshExtensions);
 router.get('/integrations/freepbx/extensions/status', FreepbxExtensionsController.getExtensionStatuses);
-router.get('/integrations/freepbx/extensions/:extensionId/voicemail-pin', FreepbxExtensionsController.getVoicemailPin);
-router.post(
-  '/integrations/freepbx/extensions/recording-overrides/apply',
-  FreepbxRecordingOverridesController.apply
-);
 
-// FreePBX Extensions management (SSH + FreePBX tooling)
-router.get('/integrations/freepbx/extensions/overview', FreepbxExtensionsController.getExtensionsOverview);
-router.get('/integrations/freepbx/extensions/list', FreepbxExtensionsController.listExtensionsGraphql);
+// FreePBX Extensions: CRUD management (GraphQL + SSH status)
+router.get('/integrations/freepbx/extensions/overview', FreepbxExtensionsController.getOverview);
+router.get('/integrations/freepbx/extensions/list', FreepbxExtensionsController.listExtensions);
 router.post('/integrations/freepbx/extensions/create', FreepbxExtensionsController.createExtension);
+router.post('/integrations/freepbx/extensions/bulk-delete', FreepbxExtensionsController.bulkDeleteExtensions);
+router.post('/integrations/freepbx/extensions/bulk-type', FreepbxExtensionsController.bulkUpdateType);
+router.get('/integrations/freepbx/extensions/:extensionId/voicemail-pin', FreepbxExtensionsController.getVoicemailPin);
 router.get('/integrations/freepbx/extensions/:extensionId', FreepbxExtensionsController.getExtension);
 router.patch('/integrations/freepbx/extensions/:extensionId', FreepbxExtensionsController.updateExtension);
 router.delete('/integrations/freepbx/extensions/:extensionId', FreepbxExtensionsController.deleteExtension);
+router.put('/integrations/freepbx/extensions/:extensionId/devices', FreepbxExtensionsController.replaceExtensionDevices);
+router.post('/integrations/freepbx/extensions/:extensionId/assign', FreepbxExtensionsController.assignUser);
+router.delete('/integrations/freepbx/extensions/:extensionId/assign/:assignUserId', FreepbxExtensionsController.unassignUser);
+router.get('/integrations/freepbx/extensions/:extensionId/users', FreepbxExtensionsController.listExtensionUsers);
+
+// FreePBX Numbers (local DB with optional FreePBX route sync)
+router.get('/integrations/freepbx/numbers', FreepbxNumbersController.list);
+router.post('/integrations/freepbx/numbers', FreepbxNumbersController.create);
+router.put('/integrations/freepbx/numbers/:id', FreepbxNumbersController.update);
+router.delete('/integrations/freepbx/numbers/:id', FreepbxNumbersController.remove);
+
+// FreePBX Trunks (live SSH, no local DB)
+router.get('/integrations/freepbx/trunks', FreepbxTrunksController.list);
+router.post('/integrations/freepbx/trunks/:trunkId/enable', FreepbxTrunksController.enable);
+router.post('/integrations/freepbx/trunks/:trunkId/disable', FreepbxTrunksController.disable);
+
+// FreePBX Inbound Routes (live GraphQL, no local DB)
+router.get('/integrations/freepbx/inbound-routes', FreepbxInboundRoutesController.list);
+router.post('/integrations/freepbx/inbound-routes', FreepbxInboundRoutesController.create);
+router.put('/integrations/freepbx/inbound-routes/:routeId', FreepbxInboundRoutesController.update);
+router.delete('/integrations/freepbx/inbound-routes/:routeId', FreepbxInboundRoutesController.remove);
+
+// FreePBX Outbound Routes (live SSH + PHP API, no local DB)
+router.get('/integrations/freepbx/outbound-routes', FreepbxOutboundRoutesController.list);
+router.get('/integrations/freepbx/outbound-routes/:routeId', FreepbxOutboundRoutesController.get);
+router.post('/integrations/freepbx/outbound-routes', FreepbxOutboundRoutesController.create);
+router.put('/integrations/freepbx/outbound-routes/:routeId', FreepbxOutboundRoutesController.update);
+router.delete('/integrations/freepbx/outbound-routes/:routeId', FreepbxOutboundRoutesController.remove);
+
+// FreePBX System Recordings (SSH/PHP list + GraphQL mutations)
+router.get('/integrations/freepbx/recordings', FreepbxRecordingsController.list);
+router.post('/integrations/freepbx/recordings', FreepbxRecordingsController.createMiddleware, FreepbxRecordingsController.create);
+router.put('/integrations/freepbx/recordings/:recordingId', FreepbxRecordingsController.update);
+router.delete('/integrations/freepbx/recordings/:recordingId', FreepbxRecordingsController.remove);
+router.get('/integrations/freepbx/recordings/:recordingId/audio', FreepbxRecordingsController.audio);
+router.post('/integrations/freepbx/recordings/:recordingId/audio', FreepbxRecordingsController.uploadMiddleware, FreepbxRecordingsController.uploadAudio);
+router.delete('/integrations/freepbx/recordings/:recordingId/audio', FreepbxRecordingsController.deleteAudio);
+
+// FreePBX Ring Groups (live GraphQL)
+router.get('/integrations/freepbx/ring-groups', FreepbxRingGroupsController.list);
+router.post('/integrations/freepbx/ring-groups', FreepbxRingGroupsController.create);
+router.put('/integrations/freepbx/ring-groups/:groupNumber', FreepbxRingGroupsController.update);
+router.delete('/integrations/freepbx/ring-groups/:groupNumber', FreepbxRingGroupsController.remove);
+
+// FreePBX Announcements (live GraphQL)
+router.get('/integrations/freepbx/announcements', FreepbxAnnouncementsController.list);
+router.post('/integrations/freepbx/announcements', FreepbxAnnouncementsController.create);
+router.put('/integrations/freepbx/announcements/:announcementId', FreepbxAnnouncementsController.update);
+router.delete('/integrations/freepbx/announcements/:announcementId', FreepbxAnnouncementsController.remove);
+
+// FreePBX Music on Hold (SSH/PHP CRUD)
+router.get('/integrations/freepbx/moh', FreepbxMohController.list);
+router.post('/integrations/freepbx/moh', FreepbxMohController.createMiddleware, FreepbxMohController.create);
+router.put('/integrations/freepbx/moh/:categoryId', FreepbxMohController.update);
+router.delete('/integrations/freepbx/moh/:categoryId', FreepbxMohController.remove);
+router.get('/integrations/freepbx/moh/:categoryId/audio', FreepbxMohController.audio);
+router.post('/integrations/freepbx/moh/:categoryId/audio', FreepbxMohController.uploadMiddleware, FreepbxMohController.uploadAudio);
+router.delete('/integrations/freepbx/moh/:categoryId/audio', FreepbxMohController.deleteAudio);
+
+// FreePBX IVR (SSH/PHP CRUD)
+router.get('/integrations/freepbx/ivr', FreepbxIvrController.list);
+router.get('/integrations/freepbx/ivr/:ivrId', FreepbxIvrController.get);
+router.post('/integrations/freepbx/ivr', FreepbxIvrController.create);
+router.put('/integrations/freepbx/ivr/:ivrId', FreepbxIvrController.update);
+router.delete('/integrations/freepbx/ivr/:ivrId', FreepbxIvrController.remove);
+
+// FreePBX Wakeup Calls (SSH/PHP CRUD)
+router.get('/integrations/freepbx/wakeup-calls', FreepbxWakeupController.list);
+router.post('/integrations/freepbx/wakeup-calls', FreepbxWakeupController.create);
+router.put('/integrations/freepbx/wakeup-calls/settings', FreepbxWakeupController.updateSettings);
+router.delete('/integrations/freepbx/wakeup-calls/:callId', FreepbxWakeupController.remove);
+
+// FreePBX PBX Call History (SSH/MySQL CDR)
+router.get('/integrations/freepbx/pbx-call-history', FreePbxCdrController.getPbxCallHistory);
+router.get('/integrations/freepbx/pbx-call-history/recording', FreePbxCdrController.getPbxCallRecording);
+
+// FreePBX PBX Monitor (SSH-based system and firewall metrics)
+router.get('/integrations/freepbx/pbx-system', FreepbxMonitorController.getSystemInfo);
+router.get('/integrations/freepbx/pbx-firewall', FreepbxMonitorController.getFirewallInfo);
+router.get('/integrations/freepbx/pbx-firewall/networks', FreepbxMonitorController.listNetworks);
+router.post('/integrations/freepbx/pbx-firewall/networks', FreepbxMonitorController.addNetwork);
+router.put('/integrations/freepbx/pbx-firewall/networks', FreepbxMonitorController.updateNetwork);
+router.delete('/integrations/freepbx/pbx-firewall/networks', FreepbxMonitorController.removeNetwork);
+router.get('/integrations/freepbx/pbx-firewall/intrusion-detection', FreepbxMonitorController.getIntrusionDetection);
+router.put('/integrations/freepbx/pbx-firewall/intrusion-detection', FreepbxMonitorController.updateIntrusionDetection);
+router.post('/integrations/freepbx/pbx-firewall/intrusion-detection/stop', FreepbxMonitorController.stopFail2ban);
+router.post('/integrations/freepbx/pbx-firewall/intrusion-detection/restart', FreepbxMonitorController.restartFail2ban);
+router.post('/integrations/freepbx/pbx-firewall/intrusion-detection/unban', FreepbxMonitorController.unbanIp);
+router.get('/integrations/freepbx/pbx-firewall/services', FreepbxMonitorController.listFirewallServices);
+router.put('/integrations/freepbx/pbx-firewall/services', FreepbxMonitorController.updateFirewallServices);
+
+// FreePBX Webphone (WebRTC softphone): provision, diagnostics, dialer credentials
+router.post('/integrations/freepbx/webphone/provision', FreepbxWebphoneController.provision);
+router.post('/integrations/freepbx/webphone/deprovision', FreepbxWebphoneController.deprovision);
+router.get('/integrations/freepbx/webphone/diagnose', FreepbxWebphoneController.diagnose);
+router.get('/integrations/freepbx/webphone/credentials', FreepbxWebphoneController.credentials);
+router.post('/integrations/freepbx/webphone/pair', FreepbxWebphoneController.pair);
+router.post('/integrations/freepbx/webphone/unpair', FreepbxWebphoneController.unpair);
+// User-scoped (auth-only): the current user's own webphone (per-extension WebRTC endpoint)
+router.get('/integrations/freepbx/webphone/me', FreepbxWebphoneController.me);
+router.get('/integrations/freepbx/webphone/my-credentials', FreepbxWebphoneController.myCredentials);
+router.get('/integrations/freepbx/webphone/directory', FreepbxWebphoneController.directory);
+
+// Devices (DB-only inventory + provisioning)
+router.get('/devices', DevicesController.list);
+router.post('/devices', DevicesController.create);
+router.patch('/devices/:deviceId', DevicesController.update);
+router.delete('/devices/:deviceId', DevicesController.remove);
+router.get('/devices/:deviceId/download', DevicesController.download);
 
 // Yealink provisioning (authenticated CRUD)
 router.get('/yealink/provisions', YealinkProvisionController.list);
@@ -89,19 +275,28 @@ router.get('/integrations/freepbx/voicemail/messages-db', FreePbxVoicemailContro
 router.get('/integrations/freepbx/voicemail/audio/:id', FreePbxVoicemailController.audio);
 router.patch('/integrations/freepbx/voicemail/messages/:id', FreePbxVoicemailController.markAsListened);
 router.delete('/integrations/freepbx/voicemail/messages/:id', FreePbxVoicemailController.deleteMessage);
+router.delete('/integrations/freepbx/voicemail/mailboxes/:mailbox', FreePbxVoicemailController.deleteMailbox);
 router.post('/integrations/freepbx/voicemail/clear-last-error', FreePbxVoicemailController.clearLastError);
+router.get('/integrations/freepbx/voicemail/recipient-users', FreePbxVoicemailController.listRecipientUsers);
+router.post('/integrations/freepbx/voicemail/auto-delete/run-now', FreepbxVoicemailRetentionController.runNow);
 
 // FreePBX CDR routes
 router.get('/integrations/freepbx/cdr/status', FreePbxCdrController.getStatus);
 router.post('/integrations/freepbx/cdr/test', FreePbxCdrController.testConnection);
 router.post('/integrations/freepbx/cdr/sync', FreePbxCdrController.syncNow);
-router.get('/cdr-calls', FreePbxCdrController.getCdrCalls);
-router.get('/cdr-calls/ids', FreePbxCdrController.getCdrCallIds);
+router.get('/cdr-interactions', FreePbxCdrController.getCdrCalls);
+router.get('/cdr-interactions/ids', FreePbxCdrController.getCdrCallIds);
 
 // OpenAI routes
 router.post('/integrations/openai/test', OpenAIController.testConnection);
 router.get('/integrations/openai/usage-summary', OpenAIUsageController.usageSummary);
 router.get('/integrations/openai/usage-history', OpenAIUsageController.usageHistory);
+
+// Google Workspace email integration routes
+router.get('/integrations/email', EmailIntegrationController.getStatus);
+router.post('/integrations/email/connect', EmailIntegrationController.connect);
+router.post('/integrations/email/test', EmailIntegrationController.sendTestEmail);
+router.delete('/integrations/email', EmailIntegrationController.disconnect);
 
 // Billing routes (user-scoped)
 router.get('/billing/audio-daily', BillingController.audioDaily);
@@ -111,20 +306,20 @@ router.get('/billing/monthly-history', BillingController.monthlyHistory);
 router.get('/audio/:id/meta', async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { Call } = await import('../models/Call.js');
+    const { Interaction } = await import('../models/Interaction.js');
     const { CALL_SOURCE } = await import('../utils/constants.js');
     const fs = await import('fs');
     const path = await import('path');
 
     // First, try to find the call for the current user
-    let call = await Call.findById(id, req.user.id).catch(() => null);
+    let call = await Interaction.findById(id, req.user.id).catch(() => null);
 
     // If not found and user is super admin, try to find the call regardless of owner
     if (!call && req.user.role === 'super_admin') {
       const pool = getPool();
-      const result = await pool.query('SELECT * FROM calls WHERE id = $1', [id]);
+      const result = await pool.query('SELECT * FROM interactions WHERE id = $1', [id]);
       if (result.rows.length > 0) {
-        call = Call.mapRowToCall(result.rows[0]);
+        call = Interaction.mapRowToInteraction(result.rows[0]);
       }
     }
 
@@ -183,11 +378,11 @@ router.get('/audio/:id/meta', async (req, res, next) => {
 
     // FreePBX WAV: range-read first bytes over SFTP.
     if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
-      const { User } = await import('../models/User.js');
+      const { AccountSettings } = await import('../models/AccountSettings.js');
       const { FreePbxSshService } = await import('../services/freepbx-ssh.service.js');
       const { default: SftpClient } = await import('ssh2-sftp-client');
 
-      const freepbxSettings = await User.getFreePbxSettingsRaw(call.userId);
+      const freepbxSettings = await AccountSettings.getFreepbxSettings(call.accountId);
       const recordingRef = call.recordingPath || call.recordingUrl;
       const remotePath = FreePbxSshService.resolveRemotePath(recordingRef, freepbxSettings);
       const sshConfig = FreePbxSshService.getSshConfig(freepbxSettings);
@@ -221,7 +416,7 @@ router.get('/audio/:id/meta', async (req, res, next) => {
 router.get('/audio/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { Call } = await import('../models/Call.js');
+    const { Interaction } = await import('../models/Interaction.js');
     const { TwilioService } = await import('../services/twilio.service.js');
     const { CALL_SOURCE } = await import('../utils/constants.js');
     const fs = await import('fs');
@@ -299,14 +494,14 @@ router.get('/audio/:id', async (req, res, next) => {
     };
 
     // First, try to find the call for the current user
-    let call = await Call.findById(id, req.user.id).catch(() => null);
+    let call = await Interaction.findById(id, req.user.id).catch(() => null);
 
     // If not found and user is super admin, try to find the call regardless of owner
     if (!call && req.user.role === 'super_admin') {
       const pool = getPool();
-      const result = await pool.query('SELECT * FROM calls WHERE id = $1', [id]);
+      const result = await pool.query('SELECT * FROM interactions WHERE id = $1', [id]);
       if (result.rows.length > 0) {
-        call = Call.mapRowToCall(result.rows[0]);
+        call = Interaction.mapRowToInteraction(result.rows[0]);
       }
     }
 
@@ -337,12 +532,11 @@ router.get('/audio/:id', async (req, res, next) => {
 
     // FreePBX recordings: stream over SFTP with HTTP Range support.
     if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
-      const { User } = await import('../models/User.js');
+      const { AccountSettings } = await import('../models/AccountSettings.js');
       const { FreePbxSshService } = await import('../services/freepbx-ssh.service.js');
       const { default: SftpClient } = await import('ssh2-sftp-client');
 
-      // Use the call owner's settings, not the admin's
-      const freepbxSettings = await User.getFreePbxSettingsRaw(call.userId);
+      const freepbxSettings = await AccountSettings.getFreepbxSettings(call.accountId);
       const recordingRef = call.recordingPath || call.recordingUrl;
       const remotePath = FreePbxSshService.resolveRemotePath(recordingRef, freepbxSettings);
       const sshConfig = FreePbxSshService.getSshConfig(freepbxSettings);

@@ -1,28 +1,41 @@
-import { Extension } from '../models/Extension.js';
+import { Device, normalizeMac } from '../models/Device.js';
+import { DeviceExtension } from '../models/DeviceExtension.js';
+import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
-import { FreepbxToolingExtensionsService } from '../services/freepbx-tooling-extensions.service.js';
+import { FreepbxGraphqlService } from '../services/freepbx-graphql.service.js';
 import { User } from '../models/User.js';
-import { ProvisionLog } from '../models/ProvisionLog.js';
+import { Site } from '../models/Site.js';
+import { AccountSettings } from '../models/AccountSettings.js';
+import { ExtensionDisplayNameService } from '../services/extension-display-name.service.js';
 import { logger } from '../utils/logger.js';
+import { ForbiddenError } from '../utils/errors.js';
+import { requirePermission } from '../utils/require-permission.js';
+import { resolveTargetAccountId } from '../utils/account-scope.js';
 
 const MAC_REGEX = /^[0-9a-f]{12}$/i;
 
 function validateMac(raw) {
-  if (!raw) return null;
-  const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toLowerCase();
+  const cleaned = normalizeMac(raw);
   return MAC_REGEX.test(cleaned) ? cleaned : null;
 }
 
 export class YealinkProvisionController {
+  static getTargetUserId(req) {
+    const requestedUserId = req.query.userId;
+    if (!requestedUserId) return req.user.id;
+    if (!req.user.isAdmin) {
+      throw new ForbiddenError('Only admins can access other users\' settings');
+    }
+    return String(requestedUserId);
+  }
+
   /**
    * GET /api/v1/yealink/provisions
-   * List all provision records for the current user.
+   * Deprecated: provisioning is device-centric now. Use /api/v1/devices.
    */
   static async list(req, res, next) {
     try {
-      const userId = req.user.id;
-      const provisions = await Extension.findProvisionsByUser(userId);
-      res.json({ success: true, provisions });
+      res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices.' });
     } catch (err) {
       next(err);
     }
@@ -30,12 +43,13 @@ export class YealinkProvisionController {
 
   static async listLogs(req, res, next) {
     try {
-      const userId = req.user.id;
+      await requirePermission(req, 'yealink_provision.view');
+      const accountId = await resolveTargetAccountId(req);
       const limit = Math.min(parseInt(req.query.limit, 10) || 50, 200);
       const offset = parseInt(req.query.offset, 10) || 0;
       const [logs, total] = await Promise.all([
-        ProvisionLog.findByUser(userId, { limit, offset }),
-        ProvisionLog.countByUser(userId),
+        DeviceProvisionLog.listByAccount(accountId, { limit, offset }),
+        DeviceProvisionLog.countByAccount(accountId),
       ]);
       res.json({ success: true, logs, total });
     } catch (err) {
@@ -45,87 +59,23 @@ export class YealinkProvisionController {
 
   /**
    * POST /api/v1/yealink/provisions
-   * Create or update a provision record (upsert by user_id + extension_id).
+   * Deprecated: provisioning is device-centric now. Use /api/v1/devices.
    */
   static async upsert(req, res, next) {
     try {
-      const userId = req.user.id;
-      const { extensionId, macAddress, sipPort, transportType, lineKeys, webPassword } = req.body;
-
-      if (!extensionId) {
-        return res.status(400).json({ error: 'extensionId is required' });
-      }
-
-      const mac = validateMac(macAddress);
-      if (!mac) {
-        return res.status(400).json({ error: 'Invalid MAC address. Must be 12 hex characters (e.g. aabbccddeeff).' });
-      }
-
-      const existing = await Extension.findByUserAndExtension(userId, extensionId);
-      const provisionSettings = await User.getProvisionSettingsRaw(userId);
-
-      const psDefaultPort = Number(provisionSettings.default_sip_port) || 5060;
-      const psDefaultTransport = [0, 1, 2].includes(Number(provisionSettings.default_transport))
-        ? Number(provisionSettings.default_transport)
-        : 0;
-
-      const existingMac = String(existing?.macAddress || '').trim().toLowerCase();
-      const isProvisioned = Boolean(existingMac);
-      const isMacChanged = isProvisioned && existingMac !== mac;
-
-      // Important:
-      // - Every extension now has a DB row (from PBX cache), so sip_port/transport_type can be present even when
-      //   the extension was never provisioned (table defaults like 5060/UDP).
-      // - When NOT provisioned yet (no MAC) or when MAC changes, use provision-settings defaults unless explicitly overridden.
-      // - When already provisioned and MAC unchanged, preserve per-extension values unless explicitly overridden.
-      const resolvedPort = sipPort !== undefined
-        ? (Number(sipPort) || 5060)
-        : (!isProvisioned || isMacChanged ? psDefaultPort : (existing?.sipPort || psDefaultPort));
-
-      const resolvedTransport = transportType !== undefined
-        ? ([0, 1, 2].includes(Number(transportType)) ? Number(transportType) : 0)
-        : (!isProvisioned || isMacChanged ? psDefaultTransport : (existing?.transportType ?? psDefaultTransport));
-
-      let resolvedWebPassword;
-      if (webPassword !== undefined) {
-        resolvedWebPassword = webPassword || null;
-      } else {
-        resolvedWebPassword = existing?.webPassword ?? null;
-      }
-
-      const resolvedLineKeys = Array.isArray(lineKeys) ? lineKeys : (existing?.lineKeys ?? undefined);
-
-      const provision = await Extension.upsertProvision(userId, {
-        extensionId,
-        macAddress: mac,
-        sipPort: resolvedPort,
-        transportType: resolvedTransport,
-        lineKeys: resolvedLineKeys,
-        webPassword: resolvedWebPassword,
-      });
-
-      res.json({ success: true, provision });
+      return res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices.' });
     } catch (err) {
-      if (err.code === '23505' && err.constraint?.includes('mac_address')) {
-        return res.status(409).json({ error: 'This MAC address is already assigned to another extension.' });
-      }
       next(err);
     }
   }
 
   /**
    * DELETE /api/v1/yealink/provisions/:extensionId
-   * Remove a provision record by extension ID.
+   * Deprecated: provisioning is device-centric now. Use /api/v1/devices.
    */
   static async remove(req, res, next) {
     try {
-      const userId = req.user.id;
-      const { extensionId } = req.params;
-      const cleared = await Extension.clearProvision(userId, extensionId);
-      if (!cleared) {
-        return res.status(404).json({ error: 'Provision record not found.' });
-      }
-      res.json({ success: true });
+      return res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices.' });
     } catch (err) {
       next(err);
     }
@@ -133,38 +83,11 @@ export class YealinkProvisionController {
 
   /**
    * GET /api/v1/yealink/provisions/:extensionId/download
-   * Generate and download the .cfg file for an extension.
+   * Deprecated: configs are per-device now. Use /api/v1/devices/:deviceId/download.
    */
   static async download(req, res, next) {
     try {
-      const userId = req.user.id;
-      const { extensionId } = req.params;
-
-      const provision = await Extension.findByUserAndExtension(userId, extensionId);
-      if (!provision?.macAddress) {
-        return res.status(404).json({ error: 'No provision record found for this extension.' });
-      }
-
-      const freepbxSettings = await User.getFreePbxSettingsRaw(userId);
-      if (!freepbxSettings) {
-        return res.status(400).json({ error: 'FreePBX settings not configured.' });
-      }
-
-      const provisionSettings = await User.getProvisionSettingsRaw(userId);
-
-      const extension = await FreepbxToolingExtensionsService.getExtension(freepbxSettings, extensionId);
-
-      const cfg = YealinkProvisionService.generate({
-        extension,
-        provision,
-        freepbxSettings,
-        provisionSettings,
-      });
-
-      const filename = `${provision.macAddress}.cfg`;
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      res.send(cfg);
+      return res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices/:deviceId/download.' });
     } catch (err) {
       next(err);
     }
@@ -175,25 +98,43 @@ export class YealinkProvisionController {
    * Public endpoint for Yealink phones to auto-provision (no auth).
    */
   static async publicProvision(req, res) {
-    const rawMac = (req.params.mac || '').replace(/[^0-9a-fA-F]/g, '').toLowerCase();
+    const rawMac = validateMac(req.params.mac || '');
     const remoteIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || '';
 
     try {
-      if (!MAC_REGEX.test(rawMac)) {
+      if (!rawMac) {
         return res.status(404).send('');
       }
 
-      const provision = await Extension.findByMac(rawMac);
-      if (!provision) {
+      const device = await Device.findByMac(rawMac);
+      if (!device) {
         logger.warn({ mac: rawMac }, 'Provision request for unknown MAC');
         return res.status(404).send('');
       }
 
-      const provisionSettings = await User.getProvisionSettingsRaw(provision.userId);
+      const fallbackContext = !device.accountId && device.userId
+        ? await User.getAuthContext(device.userId)
+        : null;
+      const accountId = device.accountId || fallbackContext?.accountId || null;
+      if (!accountId) {
+        logger.error({ mac: rawMac, deviceId: device.id, userId: device.userId }, 'Provision request missing account context');
+        return res.status(500).send('');
+      }
+
+      const provisionSettings = await AccountSettings.getProvisionSettings(accountId);
 
       if (provisionSettings.enabled === false) {
         logger.warn({ mac: rawMac }, 'Provision server disabled for this user');
-        ProvisionLog.create({ userId: provision.userId, macAddress: rawMac, extensionId: provision.extensionId, remoteIp, status: 'disabled' }).catch(() => {});
+        DeviceProvisionLog.create({
+          userId: device.userId,
+          accountId,
+          siteId: device.siteId || null,
+          deviceId: device.id,
+          mac: rawMac,
+          remoteIp,
+          status: 'disabled',
+          extensions: [],
+        }).catch(() => {});
         return res.status(404).send('');
       }
 
@@ -220,7 +161,16 @@ export class YealinkProvisionController {
           const sentCredentials = authHeader.startsWith('Basic ');
           if (sentCredentials) {
             logger.warn({ mac: rawMac }, 'Provision auth failed');
-            ProvisionLog.create({ userId: provision.userId, macAddress: rawMac, extensionId: provision.extensionId, remoteIp, status: 'auth_failed' }).catch(() => {});
+            DeviceProvisionLog.create({
+              userId: device.userId,
+              accountId,
+              siteId: device.siteId || null,
+              deviceId: device.id,
+              mac: rawMac,
+              remoteIp,
+              status: 'auth_failed',
+              extensions: [],
+            }).catch(() => {});
           }
           res.setHeader('WWW-Authenticate', 'Basic realm="Provisioning"');
           return res.status(401).send('');
@@ -233,36 +183,69 @@ export class YealinkProvisionController {
         const ua = String(req.headers['user-agent'] || '').trim();
         const m = ua.match(/\b(Yealink\s+SIP-[A-Za-z0-9\-]+)\b/i);
         const model = m?.[1] ? m[1].replace(/\s+/g, ' ').trim() : '';
-        if (model) {
-          Extension.upsertProvision(provision.userId, {
-            extensionId: provision.extensionId,
-            macAddress: provision.macAddress,
-            sipPort: provision.sipPort,
-            transportType: provision.transportType,
-            lineKeys: provision.lineKeys,
-            webPassword: provision.webPassword,
-            deviceModel: model,
-          }).catch(() => {});
+        if (model && !device.model) {
+          Device.update(device.userId, device.id, { model }).catch(() => {});
         }
       } catch {}
 
-      const freepbxSettings = await User.getFreePbxSettingsRaw(provision.userId);
+      const freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
       if (!freepbxSettings) {
-        logger.error({ mac: rawMac, userId: provision.userId }, 'No FreePBX settings for provision user');
-        ProvisionLog.create({ userId: provision.userId, macAddress: rawMac, extensionId: provision.extensionId, remoteIp, status: 'error' }).catch(() => {});
+        logger.error({ mac: rawMac, userId: device.userId }, 'No FreePBX settings for provision user');
+        DeviceProvisionLog.create({
+          userId: device.userId,
+          accountId,
+          siteId: device.siteId || null,
+          deviceId: device.id,
+          mac: rawMac,
+          remoteIp,
+          status: 'error',
+          extensions: [],
+        }).catch(() => {});
         return res.status(500).send('');
       }
 
-      const extension = await FreepbxToolingExtensionsService.getExtension(freepbxSettings, provision.extensionId);
+      const assignments = await DeviceExtension.listByDevice(accountId, device.id);
+      const extensionMetaByNumber = await ExtensionDisplayNameService.listByAccount(accountId);
+      const pbxList = await FreepbxGraphqlService.fetchAllExtensions(freepbxSettings);
+      const pbxMap = new Map((pbxList?.extensions || []).map((e) => [String(e.extensionId), e]));
 
-      const cfg = YealinkProvisionService.generate({
-        extension,
-        provision,
+      const assignedExtensions = assignments
+        .map((a) => {
+          const e = pbxMap.get(String(a.extNumber));
+          if (!e) return null;
+          const meta = extensionMetaByNumber.get(String(a.extNumber));
+          return {
+            extNumber: String(a.extNumber),
+            accountIndex: a.accountIndex,
+            name: meta?.displayName || e.name,
+            assignedUserName: meta?.assignedUserName || '',
+            type: meta?.type || 'user',
+            outboundCid: e.outboundCid || '',
+            sipSecret: e.extPassword || '',
+          };
+        })
+        .filter(Boolean);
+
+      const timezone = await Site.resolveTimezone(accountId, device.siteId);
+
+      const cfg = YealinkProvisionService.generateForDevice({
+        device,
+        assignedExtensions,
         freepbxSettings,
         provisionSettings,
+        timezone,
       });
 
-      ProvisionLog.create({ userId: provision.userId, macAddress: rawMac, extensionId: provision.extensionId, remoteIp, status: 'success' }).catch(() => {});
+      DeviceProvisionLog.create({
+        userId: device.userId,
+        accountId,
+        siteId: device.siteId || null,
+        deviceId: device.id,
+        mac: rawMac,
+        remoteIp,
+        status: 'success',
+        extensions: assignments.map((a) => a.extNumber),
+      }).catch(() => {});
 
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.send(cfg);
