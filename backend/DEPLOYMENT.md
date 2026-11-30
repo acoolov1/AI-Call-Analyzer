@@ -172,21 +172,21 @@ FRONTEND_URL=https://yourdomain.com
 
    Full path (deps changed):
    ```bash
-   cd /home/deployer/AI-Call-Analyzer/backend
+   cd /home/deployer/wisecall/backend
    sudo -u deployer -H npm ci
-   cd /home/deployer/AI-Call-Analyzer/frontend
+   cd /home/deployer/wisecall/frontend
    sudo -u deployer -H npm ci
    ```
 
 3. Rebuild frontend (required for UI/CSS changes):
    Fast path (no deps changed):
    ```bash
-   sudo -u deployer -H npm --prefix /home/deployer/AI-Call-Analyzer/frontend run build
+   sudo -u deployer -H npm --prefix /home/deployer/wisecall/frontend run build
    ```
 
    Full path (if you prefer `cd`):
    ```bash
-   cd /home/deployer/AI-Call-Analyzer/frontend
+   cd /home/deployer/wisecall/frontend
    sudo -u deployer -H npm run build
    ```
 4. Run migrations if needed

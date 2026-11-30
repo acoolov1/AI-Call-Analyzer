@@ -95,7 +95,7 @@ Location: `freepbx-module`
 ## Repo Layout
 
 ```text
-AI-Call-Analyzer/
+wisecall/
 ├── backend/                # Express API, data models, jobs, integrations
 ├── frontend/               # Next.js dashboard and auth UI
 ├── freepbx-module/         # FreePBX-side module and setup docs

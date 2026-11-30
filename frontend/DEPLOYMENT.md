@@ -75,7 +75,7 @@ Use this when you **did not change** `package.json` / `package-lock.json` in `fr
 
 ```bash
 # Build (runs as deployer; no need to cd)
-sudo -u deployer -H npm --prefix /home/deployer/AI-Call-Analyzer/frontend run build
+sudo -u deployer -H npm --prefix /home/deployer/wisecall/frontend run build
 
 # Restart the running frontend
 sudo -u deployer -H pm2 restart ai-call-frontend
@@ -85,7 +85,7 @@ sudo -u deployer -H pm2 restart ai-call-frontend
 Use this when you **did change** `package.json` / `package-lock.json` in `frontend/`.
 
 ```bash
-cd /home/deployer/AI-Call-Analyzer/frontend
+cd /home/deployer/wisecall/frontend
 sudo -u deployer -H npm ci
 sudo -u deployer -H npm run build
 
