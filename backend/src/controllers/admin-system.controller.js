@@ -1,9 +1,18 @@
 import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { query } from '../config/database.js';
 
 const execAsync = promisify(exec);
+
+// Project root resolved from this file's location (controllers -> src -> backend -> <root>),
+// so the project can be renamed/moved with no code changes. Override with WISECALL_ROOT.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = process.env.WISECALL_ROOT || path.resolve(__dirname, '../../..');
+const BACKEND_DIR = path.join(PROJECT_ROOT, 'backend');
+const FRONTEND_DIR = path.join(PROJECT_ROOT, 'frontend');
 
 export class AdminSystemController {
   static async getSystemMetrics(req, res) {
@@ -161,10 +170,10 @@ export class AdminSystemController {
       let logs = { totalBytes: 0, files: [], rotation: null };
       try {
         const logFiles = [
-          { label: 'Backend stdout', path: '/home/deployer/AI-Call-Analyzer/backend/pm2-out.log' },
-          { label: 'Backend stderr', path: '/home/deployer/AI-Call-Analyzer/backend/pm2-error.log' },
-          { label: 'Frontend stdout', path: '/home/deployer/AI-Call-Analyzer/frontend/pm2-out.log' },
-          { label: 'Frontend stderr', path: '/home/deployer/AI-Call-Analyzer/frontend/pm2-error.log' },
+          { label: 'Backend stdout', path: path.join(BACKEND_DIR, 'pm2-out.log') },
+          { label: 'Backend stderr', path: path.join(BACKEND_DIR, 'pm2-error.log') },
+          { label: 'Frontend stdout', path: path.join(FRONTEND_DIR, 'pm2-out.log') },
+          { label: 'Frontend stderr', path: path.join(FRONTEND_DIR, 'pm2-error.log') },
         ];
         const fs = await import('fs');
         for (const f of logFiles) {
@@ -180,7 +189,7 @@ export class AdminSystemController {
 
         // Count rotated log files
         const { stdout: rotatedOut } = await execAsync(
-          'ls -1 /home/deployer/AI-Call-Analyzer/backend/pm2-out__* /home/deployer/AI-Call-Analyzer/backend/pm2-error__* /home/deployer/AI-Call-Analyzer/frontend/pm2-out__* /home/deployer/AI-Call-Analyzer/frontend/pm2-error__* 2>/dev/null | wc -l'
+          `ls -1 ${BACKEND_DIR}/pm2-out__* ${BACKEND_DIR}/pm2-error__* ${FRONTEND_DIR}/pm2-out__* ${FRONTEND_DIR}/pm2-error__* 2>/dev/null | wc -l`
         );
         const rotatedCount = parseInt(rotatedOut.trim()) || 0;
 

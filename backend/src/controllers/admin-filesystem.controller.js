@@ -1,13 +1,19 @@
 import fs from 'fs';
 import fsp from 'fs/promises';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
 
 // The wisecall project root. Everything the browser can see is jailed inside this.
-const PROJECT_ROOT = fs.realpathSync(process.env.WISECALL_ROOT || '/home/deployer/AI-Call-Analyzer');
+// Resolved from this file's location (controllers -> src -> backend -> <root>) so the
+// project can be renamed/moved with no code changes; override with WISECALL_ROOT if needed.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = fs.realpathSync(
+  process.env.WISECALL_ROOT || path.resolve(__dirname, '../../..')
+);
 
 // Directories excluded from "source" metrics (deps / build output / vcs).
 const HEAVY_DIRS = ['node_modules', '.next', '.git'];
