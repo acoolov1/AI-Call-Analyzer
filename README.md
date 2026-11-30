@@ -90,17 +90,20 @@ Location: `backend`
 
 - PHP FreePBX module and installation docs for related integration workflows
 
-Location: `freepbx-module`
+Location: `integrations/freepbx-module`
 
 ## Repo Layout
 
 ```text
 wisecall/
-├── backend/                # Express API, data models, jobs, integrations
+├── backend/                # Express API (src/core product logic + src/pbx adapters), jobs, config
 ├── frontend/               # Next.js dashboard and auth UI
-├── freepbx-module/         # FreePBX-side module and setup docs
-├── SETUP_GUIDE.md          # Local setup and development flow
-├── STARTUP_GUIDE.md        # Windows startup script guidance
+├── integrations/           # PBX box-side assets (deployed onto PBX servers)
+│   ├── freepbx-module/     # FreePBX-side PHP module and setup docs
+│   └── asterisk-module/    # (future) Asterisk box-side tooling
+├── scripts/                # ops / maintenance scripts
+├── docs/                   # guides (PCI redaction, etc.)
+├── ecosystem.config.js     # PM2 process config
 └── README.md               # Product and repository overview
 ```
 
