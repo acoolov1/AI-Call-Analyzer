@@ -1,10 +1,10 @@
 import { FreePbxCdrService } from '../services/freepbx-cdr.service.js';
 import { runFreePbxCdrSync, getFreePbxCdrSyncStatus } from '../jobs/freepbx-cdr-sync.job.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
-import { ExtensionDisplayNameService } from '../../../services/extension-display-name.service.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
+import { ExtensionDisplayNameService } from '../../../core/services/extension-display-name.service.js';
 import { logger } from '../../../utils/logger.js';
-import { Interaction } from '../../../models/Interaction.js';
-import { Extension } from '../../../models/Extension.js';
+import { Interaction } from '../../../core/models/Interaction.js';
+import { Extension } from '../../../core/models/Extension.js';
 import { CALL_SOURCE } from '../../../utils/constants.js';
 import { BadRequestError } from '../../../utils/errors.js';
 import { resolveTargetAccountId, resolveTargetUserId } from '../../../utils/account-scope.js';
@@ -216,7 +216,7 @@ export class FreePbxCdrController {
 
       // Defense-in-depth: ensure any displayed transcript/analysis is redacted even if older
       // records were stored before redaction logic existed or if a pipeline skipped it.
-      const { PciRedactionService } = await import('../../../services/pci-redaction.service.js');
+      const { PciRedactionService } = await import('../../../core/services/pci-redaction.service.js');
       const redactedCalls = calls.map((c) => ({
         ...c,
         transcript: PciRedactionService.sanitizeTranscriptText(c.transcript || ''),

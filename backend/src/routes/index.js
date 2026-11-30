@@ -3,7 +3,7 @@ import apiRoutes from './api.routes.js';
 import webhookRoutes from './webhooks.routes.js';
 import adminRoutes from './admin.routes.js';
 import publicRoutes from './public.routes.js';
-import { TwilioController } from '../controllers/twilio.controller.js';
+import { TwilioController } from '../core/controllers/twilio.controller.js';
 import { verifyTwilioSignature } from '../middleware/twilio-verify.middleware.js';
 import { webhookRateLimiter } from '../middleware/rate-limit.middleware.js';
 

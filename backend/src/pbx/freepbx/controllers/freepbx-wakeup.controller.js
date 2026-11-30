@@ -1,8 +1,8 @@
 import { Client as SshClient } from 'ssh2';
 import { FreePbxSshService } from '../services/freepbx-ssh.service.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
-import { Site } from '../../../models/Site.js';
-import { User } from '../../../models/User.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
+import { Site } from '../../../core/models/Site.js';
+import { User } from '../../../core/models/User.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { logger } from '../../../utils/logger.js';
 import { requirePermission } from '../../../utils/require-permission.js';

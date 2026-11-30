@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { getPool, query } from '../config/database.js';
-import { User } from '../models/User.js';
-import { AccountSettings } from '../models/AccountSettings.js';
+import { User } from '../core/models/User.js';
+import { AccountSettings } from '../core/models/AccountSettings.js';
 
 dotenv.config();
 

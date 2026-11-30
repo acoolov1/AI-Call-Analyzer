@@ -1,5 +1,5 @@
 import { config } from '../config/env.js';
-import { OpenAIService } from '../services/openai.service.js';
+import { OpenAIService } from '../core/services/openai.service.js';
 import { logger } from '../utils/logger.js';
 
 async function testOpenAITranscription() {

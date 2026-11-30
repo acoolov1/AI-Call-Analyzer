@@ -1,12 +1,12 @@
 import { FreePbxCdrService } from '../services/freepbx-cdr.service.js';
-import { Interaction } from '../../../models/Interaction.js';
+import { Interaction } from '../../../core/models/Interaction.js';
 import { CALL_SOURCE, CALL_STATUS } from '../../../utils/constants.js';
-import { CallProcessingService } from '../../../services/call-processing.service.js';
+import { CallProcessingService } from '../../../core/services/call-processing.service.js';
 import { logger } from '../../../utils/logger.js';
 import { config } from '../../../config/env.js';
-import { User } from '../../../models/User.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
-import { ExtensionDisplayNameService } from '../../../services/extension-display-name.service.js';
+import { User } from '../../../core/models/User.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
+import { ExtensionDisplayNameService } from '../../../core/services/extension-display-name.service.js';
 
 let schedulerHandle = null;
 let lastRuns = {}; // Track last 3 syncs per account
@@ -150,7 +150,7 @@ async function syncAccountCdrRecords(target, reason) {
     ? await AccountSettings.getFreepbxSettings(resolvedAccountId)
     : null;
   
-  const { OpenAIService } = await import('../../../services/openai.service.js');
+  const { OpenAIService } = await import('../../../core/services/openai.service.js');
   const openaiSettings = accountId
     ? await OpenAIService.getSettingsForAccount(accountId)
     : await OpenAIService.getSettingsForUser(userId);

@@ -1,5 +1,5 @@
 import { UnauthorizedError, ForbiddenError } from '../utils/errors.js';
-import { User } from '../models/User.js';
+import { User } from '../core/models/User.js';
 
 /**
  * Require access to core app functionality (Dashboard/Calls/etc).

@@ -1,6 +1,6 @@
 import pLimit from 'p-limit';
 import { query } from '../../../config/database.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
 import { FreepbxMonitorService } from '../services/freepbx-monitor.service.js';
 import { upsertSnapshot } from '../../../utils/health-snapshot.js';
 import { logger } from '../../../utils/logger.js';

@@ -1,5 +1,5 @@
 import { FreepbxMonitorService } from '../services/freepbx-monitor.service.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
 import { logger } from '../../../utils/logger.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { mergeSnapshot } from '../../../utils/health-snapshot.js';

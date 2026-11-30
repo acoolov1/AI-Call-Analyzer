@@ -1,5 +1,5 @@
 import express from 'express';
-import { TwilioController } from '../controllers/twilio.controller.js';
+import { TwilioController } from '../core/controllers/twilio.controller.js';
 import { verifyTwilioSignature } from '../middleware/twilio-verify.middleware.js';
 import { webhookRateLimiter } from '../middleware/rate-limit.middleware.js';
 

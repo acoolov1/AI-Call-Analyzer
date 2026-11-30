@@ -1,12 +1,12 @@
 import { FreePbxService } from '../services/freepbx.service.js';
-import { Interaction } from '../../../models/Interaction.js';
+import { Interaction } from '../../../core/models/Interaction.js';
 import { CALL_SOURCE, CALL_STATUS } from '../../../utils/constants.js';
-import { CallProcessingService } from '../../../services/call-processing.service.js';
-import { OpenAIService } from '../../../services/openai.service.js';
+import { CallProcessingService } from '../../../core/services/call-processing.service.js';
+import { OpenAIService } from '../../../core/services/openai.service.js';
 import { logger } from '../../../utils/logger.js';
 import { config } from '../../../config/env.js';
-import { User } from '../../../models/User.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
+import { User } from '../../../core/models/User.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
 
 let schedulerHandle = null;
 let lastRun = null;

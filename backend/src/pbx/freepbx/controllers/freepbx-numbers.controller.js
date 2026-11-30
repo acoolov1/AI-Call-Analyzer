@@ -1,5 +1,5 @@
-import { AccountSettings } from '../../../models/AccountSettings.js';
-import { PhoneNumber } from '../../../models/Number.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
+import { PhoneNumber } from '../../../core/models/Number.js';
 import { FreepbxGraphqlService } from '../services/freepbx-graphql.service.js';
 import { FreepbxInboundRoutesService } from '../services/freepbx-inbound-routes.service.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';

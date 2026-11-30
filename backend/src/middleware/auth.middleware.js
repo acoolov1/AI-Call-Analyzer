@@ -1,7 +1,7 @@
 import { UnauthorizedError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { User } from '../models/User.js';
-import { verifySessionToken } from '../services/auth.service.js';
+import { User } from '../core/models/User.js';
+import { verifySessionToken } from '../core/services/auth.service.js';
 
 export async function authenticate(req, res, next) {
   try {

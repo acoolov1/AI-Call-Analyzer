@@ -1,6 +1,6 @@
 import { FreepbxGraphqlService } from '../services/freepbx-graphql.service.js';
 import { FreepbxInboundRoutesService } from '../services/freepbx-inbound-routes.service.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { parseInboundRouteId } from '../utils/freepbx-inbound-route-id.js';
 import { logger } from '../../../utils/logger.js';

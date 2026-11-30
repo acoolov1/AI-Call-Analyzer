@@ -1,8 +1,8 @@
 import { Client as SshClient } from 'ssh2';
 import { FreepbxGraphqlService } from '../services/freepbx-graphql.service.js';
 import { FreePbxSshService } from '../services/freepbx-ssh.service.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
-import { Extension } from '../../../models/Extension.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
+import { Extension } from '../../../core/models/Extension.js';
 import { normalizeRingGroupGrplist } from '../services/freepbx-webphone.service.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { logger } from '../../../utils/logger.js';

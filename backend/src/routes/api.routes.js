@@ -1,20 +1,20 @@
 import express from 'express';
-import { InteractionsController } from '../controllers/interactions.controller.js';
-import { StatsController } from '../controllers/stats.controller.js';
-import { UserController } from '../controllers/user.controller.js';
+import { InteractionsController } from '../core/controllers/interactions.controller.js';
+import { StatsController } from '../core/controllers/stats.controller.js';
+import { UserController } from '../core/controllers/user.controller.js';
 import freepbxRoutes from '../pbx/freepbx/routes.js';
-import { YealinkProvisionController } from '../controllers/yealink-provision.controller.js';
-import { DevicesController } from '../controllers/devices.controller.js';
-import { OpenAIController } from '../controllers/openai.controller.js';
-import { OpenAIUsageController } from '../controllers/openai-usage.controller.js';
-import { EmailIntegrationController } from '../controllers/email-integration.controller.js';
-import { BillingController } from '../controllers/billing.controller.js';
-import { AccountSettingsController } from '../controllers/account-settings.controller.js';
-import { AccountProfileController } from '../controllers/account-profile.controller.js';
-import { AccountSitesController } from '../controllers/account-sites.controller.js';
-import { AccountMembersController } from '../controllers/account-members.controller.js';
-import { AccountUsersController } from '../controllers/account-users.controller.js';
-import { HomeController } from '../controllers/home.controller.js';
+import { YealinkProvisionController } from '../core/controllers/yealink-provision.controller.js';
+import { DevicesController } from '../core/controllers/devices.controller.js';
+import { OpenAIController } from '../core/controllers/openai.controller.js';
+import { OpenAIUsageController } from '../core/controllers/openai-usage.controller.js';
+import { EmailIntegrationController } from '../core/controllers/email-integration.controller.js';
+import { BillingController } from '../core/controllers/billing.controller.js';
+import { AccountSettingsController } from '../core/controllers/account-settings.controller.js';
+import { AccountProfileController } from '../core/controllers/account-profile.controller.js';
+import { AccountSitesController } from '../core/controllers/account-sites.controller.js';
+import { AccountMembersController } from '../core/controllers/account-members.controller.js';
+import { AccountUsersController } from '../core/controllers/account-users.controller.js';
+import { HomeController } from '../core/controllers/home.controller.js';
 import asteriskRoutes from '../pbx/asterisk/routes.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { requireAppAccess } from '../middleware/app-access.middleware.js';
@@ -58,7 +58,7 @@ router.get('/user', UserController.getCurrentUser);
 router.post('/user/switch-account', requireAppAccess, UserController.switchAccount);
 router.get('/user/permissions', async (req, res, next) => {
   try {
-    const { Permission } = await import('../models/Permission.js');
+    const { Permission } = await import('../core/models/Permission.js');
     const permissions = await Permission.getEffectivePermissions(req.user.id);
     res.json({ success: true, data: permissions });
   } catch (err) {
@@ -130,7 +130,7 @@ router.get('/billing/monthly-history', BillingController.monthlyHistory);
 router.get('/audio/:id/meta', async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { Interaction } = await import('../models/Interaction.js');
+    const { Interaction } = await import('../core/models/Interaction.js');
     const { CALL_SOURCE } = await import('../utils/constants.js');
     const fs = await import('fs');
     const path = await import('path');
@@ -202,7 +202,7 @@ router.get('/audio/:id/meta', async (req, res, next) => {
 
     // FreePBX WAV: range-read first bytes over SFTP.
     if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
-      const { AccountSettings } = await import('../models/AccountSettings.js');
+      const { AccountSettings } = await import('../core/models/AccountSettings.js');
       const { FreePbxSshService } = await import('../pbx/freepbx/services/freepbx-ssh.service.js');
       const { default: SftpClient } = await import('ssh2-sftp-client');
 
@@ -240,8 +240,8 @@ router.get('/audio/:id/meta', async (req, res, next) => {
 router.get('/audio/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { Interaction } = await import('../models/Interaction.js');
-    const { TwilioService } = await import('../services/twilio.service.js');
+    const { Interaction } = await import('../core/models/Interaction.js');
+    const { TwilioService } = await import('../core/services/twilio.service.js');
     const { CALL_SOURCE } = await import('../utils/constants.js');
     const fs = await import('fs');
     const path = await import('path');
@@ -356,7 +356,7 @@ router.get('/audio/:id', async (req, res, next) => {
 
     // FreePBX recordings: stream over SFTP with HTTP Range support.
     if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
-      const { AccountSettings } = await import('../models/AccountSettings.js');
+      const { AccountSettings } = await import('../core/models/AccountSettings.js');
       const { FreePbxSshService } = await import('../pbx/freepbx/services/freepbx-ssh.service.js');
       const { default: SftpClient } = await import('ssh2-sftp-client');
 

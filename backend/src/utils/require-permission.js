@@ -1,5 +1,5 @@
 import { ForbiddenError } from './errors.js';
-import { Permission } from '../models/Permission.js';
+import { Permission } from '../core/models/Permission.js';
 
 /**
  * Check that the authenticated user has a specific permission.

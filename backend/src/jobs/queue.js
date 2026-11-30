@@ -86,17 +86,17 @@ export async function initializeWorkers() {
       logger.info({ jobId: job.id, callId }, 'Processing transcription job');
       
       // Get platform-wide OpenAI settings (configured by admin)
-      const { OpenAIService } = await import('../services/openai.service.js');
+      const { OpenAIService } = await import('../core/services/openai.service.js');
       const openaiSettings = await OpenAIService.getPlatformSettings();
       
       // Download and transcribe
-      const { TwilioService } = await import('../services/twilio.service.js');
+      const { TwilioService } = await import('../core/services/twilio.service.js');
       const path = await import('path');
       const fs = await import('fs');
       
-      const { OpenAIService: OpenAIServiceForTranscribe } = await import('../services/openai.service.js');
-      const { PciRedactionService } = await import('../services/pci-redaction.service.js');
-      const { Interaction } = await import('../models/Interaction.js');
+      const { OpenAIService: OpenAIServiceForTranscribe } = await import('../core/services/openai.service.js');
+      const { PciRedactionService } = await import('../core/services/pci-redaction.service.js');
+      const { Interaction } = await import('../core/models/Interaction.js');
       const { REDACTION_STATUS } = await import('../utils/constants.js');
       
       const tempFilePath = path.join(process.cwd(), `temp-recording-${callId}.wav`);
@@ -188,13 +188,13 @@ export async function initializeWorkers() {
   analysisWorker = new Worker(
     'analysis',
     async (job) => {
-      const { CallProcessingService } = await import('../services/call-processing.service.js');
+      const { CallProcessingService } = await import('../core/services/call-processing.service.js');
       const { callId, transcript } = job.data;
       
       logger.info({ jobId: job.id, callId }, 'Processing analysis job');
       
       // Get platform-wide OpenAI settings (configured by admin)
-      const { OpenAIService } = await import('../services/openai.service.js');
+      const { OpenAIService } = await import('../core/services/openai.service.js');
       const openaiSettings = await OpenAIService.getPlatformSettings();
       
       // Analyze transcript
@@ -209,7 +209,7 @@ export async function initializeWorkers() {
       const gptTotalTokens = usage?.total_tokens ?? null;
       
       // Update call and save metadata
-      const { Interaction } = await import('../models/Interaction.js');
+      const { Interaction } = await import('../core/models/Interaction.js');
       const { CALL_STATUS } = await import('../utils/constants.js');
       
       await Interaction.update(callId, null, {
@@ -254,8 +254,8 @@ export async function queueTranscription(callId, recordingUrl) {
   if (!redisAvailable || !transcriptionQueue) {
     // Fallback to synchronous processing
     logger.info({ callId }, 'Redis not available, processing synchronously');
-    const { CallProcessingService } = await import('../services/call-processing.service.js');
-    const { OpenAIService } = await import('../services/openai.service.js');
+    const { CallProcessingService } = await import('../core/services/call-processing.service.js');
+    const { OpenAIService } = await import('../core/services/openai.service.js');
     
     // Get platform-wide OpenAI settings (configured by admin)
     const openaiSettings = await OpenAIService.getPlatformSettings();
@@ -286,9 +286,9 @@ export async function queueAnalysis(callId, transcript) {
   if (!redisAvailable || !analysisQueue) {
     // Fallback to synchronous processing
     logger.info({ callId }, 'Redis not available, processing synchronously');
-    const { OpenAIService } = await import('../services/openai.service.js');
-    const { Interaction } = await import('../models/Interaction.js');
-    const { CallProcessingService } = await import('../services/call-processing.service.js');
+    const { OpenAIService } = await import('../core/services/openai.service.js');
+    const { Interaction } = await import('../core/models/Interaction.js');
+    const { CallProcessingService } = await import('../core/services/call-processing.service.js');
     const { CALL_STATUS } = await import('../utils/constants.js');
     
     const analysisResult = await OpenAIService.analyzeTranscript(transcript);

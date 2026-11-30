@@ -1,11 +1,11 @@
 import { logger } from '../../../utils/logger.js';
 import { query } from '../../../config/database.js';
-import { User } from '../../../models/User.js';
-import { Extension } from '../../../models/Extension.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
-import { VoicemailMessage, VOICEMAIL_STATUS } from '../../../models/VoicemailMessage.js';
+import { User } from '../../../core/models/User.js';
+import { Extension } from '../../../core/models/Extension.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
+import { VoicemailMessage, VOICEMAIL_STATUS } from '../../../core/models/VoicemailMessage.js';
 import { FreePbxVoicemailService } from '../services/freepbx-voicemail.service.js';
-import { VoicemailProcessingService } from '../../../services/voicemail-processing.service.js';
+import { VoicemailProcessingService } from '../../../core/services/voicemail-processing.service.js';
 
 let syncHandle = null;
 let processingHandle = null;

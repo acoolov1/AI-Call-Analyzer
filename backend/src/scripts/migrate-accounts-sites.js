@@ -3,9 +3,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { query, getPool, closePool } from '../config/database.js';
 import { logger } from '../utils/logger.js';
-import { Account } from '../models/Account.js';
-import { Site } from '../models/Site.js';
-import { SiteSettings } from '../models/SiteSettings.js';
+import { Account } from '../core/models/Account.js';
+import { Site } from '../core/models/Site.js';
+import { SiteSettings } from '../core/models/SiteSettings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -1,11 +1,11 @@
 import { FreepbxGraphqlService } from '../services/freepbx-graphql.service.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
-import { Extension } from '../../../models/Extension.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
+import { Extension } from '../../../core/models/Extension.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { logger } from '../../../utils/logger.js';
 import { requirePermission } from '../../../utils/require-permission.js';
 import { config } from '../../../config/env.js';
-import { signWebphoneToken } from '../../../services/webphone-signaling.service.js';
+import { signWebphoneToken } from '../../../core/services/webphone-signaling.service.js';
 import {
   requireGraphqlCreds,
   requireSshCreds,

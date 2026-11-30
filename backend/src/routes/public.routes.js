@@ -1,6 +1,6 @@
 import express from 'express';
 import { body } from 'express-validator';
-import { PublicAuthController } from '../controllers/public-auth.controller.js';
+import { PublicAuthController } from '../core/controllers/public-auth.controller.js';
 import { apiRateLimiter } from '../middleware/rate-limit.middleware.js';
 
 const router = express.Router();

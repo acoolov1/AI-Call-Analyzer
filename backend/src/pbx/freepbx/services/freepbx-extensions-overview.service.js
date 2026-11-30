@@ -2,9 +2,9 @@ import { Client } from 'ssh2';
 import { logger } from '../../../utils/logger.js';
 import { FreePbxSshService } from './freepbx-ssh.service.js';
 import { FreepbxGraphqlService } from './freepbx-graphql.service.js';
-import { Extension } from '../../../models/Extension.js';
-import { DeviceExtension } from '../../../models/DeviceExtension.js';
-import { DeviceProvisionLog } from '../../../models/DeviceProvisionLog.js';
+import { Extension } from '../../../core/models/Extension.js';
+import { DeviceExtension } from '../../../core/models/DeviceExtension.js';
+import { DeviceProvisionLog } from '../../../core/models/DeviceProvisionLog.js';
 
 // ---------------------------------------------------------------------------
 // SSH helpers (reused from freepbx-extensions-overview.service.js)

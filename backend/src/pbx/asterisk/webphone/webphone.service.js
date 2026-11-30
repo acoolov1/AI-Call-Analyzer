@@ -1,5 +1,5 @@
 import { config } from '../../../config/env.js';
-import { signWebphoneToken } from '../../../services/webphone-signaling.service.js';
+import { signWebphoneToken } from '../../../core/services/webphone-signaling.service.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { applyExtensions } from '../extensions/extension.service.js';
 import { logger } from '../../../utils/logger.js';

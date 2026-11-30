@@ -1,4 +1,4 @@
-import { User } from '../models/User.js';
+import { User } from '../core/models/User.js';
 import { ForbiddenError, UnauthorizedError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 

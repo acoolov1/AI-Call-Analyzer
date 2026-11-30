@@ -3,7 +3,7 @@ import SftpClient from 'ssh2-sftp-client';
 import multer from 'multer';
 import path from 'path';
 import { FreePbxSshService } from '../services/freepbx-ssh.service.js';
-import { AccountSettings } from '../../../models/AccountSettings.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 // GraphQL is NOT used for recordings CRUD — FreePBX's GraphQL addRecording/updateRecording
 // playback field is broken (returns "Internal server error"). All mutations use SSH/PHP instead.

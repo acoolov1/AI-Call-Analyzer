@@ -9,7 +9,7 @@
  */
 import SftpClient from 'ssh2-sftp-client';
 import { getPool, query } from '../config/database.js';
-import { User } from '../models/User.js';
+import { User } from '../core/models/User.js';
 import { FreePbxSshService } from '../pbx/freepbx/services/freepbx-ssh.service.js';
 import { parseWavDurationSeconds, wavDurationSecondsToBillingSeconds } from '../utils/wav-duration.js';
 import { CALL_SOURCE } from '../utils/constants.js';

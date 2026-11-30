@@ -1,15 +1,15 @@
-import { AccountSettings } from '../../../models/AccountSettings.js';
+import { AccountSettings } from '../../../core/models/AccountSettings.js';
 import { resolveTargetAccountId, resolveTargetUserId } from '../../../utils/account-scope.js';
 import { FreePbxVoicemailService } from '../services/freepbx-voicemail.service.js';
-import { ExtensionDisplayNameService } from '../../../services/extension-display-name.service.js';
+import { ExtensionDisplayNameService } from '../../../core/services/extension-display-name.service.js';
 import { logger } from '../../../utils/logger.js';
-import { VoicemailMessage } from '../../../models/VoicemailMessage.js';
+import { VoicemailMessage } from '../../../core/models/VoicemailMessage.js';
 import { FreePbxSshService } from '../services/freepbx-ssh.service.js';
 import { runFreePbxVoicemailSyncNowForAccountId } from '../jobs/freepbx-voicemail.job.js';
 import { requirePermission } from '../../../utils/require-permission.js';
 import { isValidUuid } from '../../../utils/uuid.js';
 import { query as dbQuery } from '../../../config/database.js';
-import { Extension } from '../../../models/Extension.js';
+import { Extension } from '../../../core/models/Extension.js';
 
 const MIN_STALE_SYNC_MS = 15 * 60 * 1000;
 

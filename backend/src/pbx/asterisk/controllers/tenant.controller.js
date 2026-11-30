@@ -2,7 +2,7 @@ import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { provisionTenant, deprovisionTenant } from '../tenant/tenant-provisioning.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { Account } from '../../../models/Account.js';
+import { Account } from '../../../core/models/Account.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';

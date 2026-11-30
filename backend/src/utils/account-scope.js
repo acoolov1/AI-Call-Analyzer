@@ -1,8 +1,8 @@
 import { ForbiddenError } from './errors.js';
 import { logger } from './logger.js';
 import { isValidUuid } from './uuid.js';
-import { User } from '../models/User.js';
-import { UserAccountMembership } from '../models/UserAccountMembership.js';
+import { User } from '../core/models/User.js';
+import { UserAccountMembership } from '../core/models/UserAccountMembership.js';
 
 async function resolveAccountIdFromRequestedUserId(requestedUserId) {
   const ctx = await User.getAuthContext(requestedUserId);

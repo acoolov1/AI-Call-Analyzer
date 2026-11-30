@@ -1,5 +1,5 @@
 import { queueTranscription, queueAnalysis } from './queue.js';
-import { Interaction } from '../models/Interaction.js';
+import { Interaction } from '../core/models/Interaction.js';
 import { CALL_STATUS } from '../utils/constants.js';
 import { logger } from '../utils/logger.js';
 

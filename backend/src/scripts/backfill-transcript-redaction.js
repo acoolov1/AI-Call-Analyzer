@@ -1,6 +1,6 @@
 import { getPool } from '../config/database.js';
 import { logger } from '../utils/logger.js';
-import { PciRedactionService } from '../services/pci-redaction.service.js';
+import { PciRedactionService } from '../core/services/pci-redaction.service.js';
 
 /**
  * Backfill transcript/analysis redaction for already-processed calls.
