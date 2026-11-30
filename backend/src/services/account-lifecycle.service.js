@@ -89,7 +89,7 @@ export class AccountLifecycleService {
     // Best-effort: tear down a Wisecall Asterisk tenant (local DB row + on-box config) when
     // one exists for this account. Non-fatal — the core account is already deleted.
     try {
-      const { isAsteriskDbConfigured } = await import('../config/asterisk-database.js');
+      const { isAsteriskDbConfigured } = await import('../pbx/asterisk/db.js');
       if (isAsteriskDbConfigured()) {
         const { AsteriskTenant } = await import('../pbx/asterisk/tenant/tenant.model.js');
         const tenant = await AsteriskTenant.findByAccountId(accountId);

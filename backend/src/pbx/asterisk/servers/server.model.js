@@ -1,4 +1,4 @@
-import { asteriskQuery } from '../../../config/asterisk-database.js';
+import { asteriskQuery } from '../db.js';
 import { encryptSecret, decryptSecret } from '../../../utils/crypto.js';
 
 const SECRET_FIELDS = ['ssh_private_key', 'ssh_passphrase', 'ami_secret', 'ari_password'];

@@ -3,7 +3,7 @@ import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { applyExtensions, getExtensionStatuses } from '../extensions/extension.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials } from '../webphone/webphone.service.js';
-import { isAsteriskDbConfigured } from '../../../config/asterisk-database.js';
+import { isAsteriskDbConfigured } from '../db.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { generateStrongPassword } from '../../../utils/crypto.js';
 import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.js';

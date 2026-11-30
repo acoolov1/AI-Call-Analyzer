@@ -1,4 +1,4 @@
-import { asteriskQuery } from '../../../config/asterisk-database.js';
+import { asteriskQuery } from '../db.js';
 
 const COLUMNS = `id, account_id, server_id, tenant_code, domain, context_prefix, tenant_id_tag,
   limits, status, created_at, updated_at`;

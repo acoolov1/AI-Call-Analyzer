@@ -1,5 +1,5 @@
 import { PBX_PROVIDER } from './provider.interface.js';
-import { isAsteriskDbConfigured } from '../config/asterisk-database.js';
+import { isAsteriskDbConfigured } from './asterisk/db.js';
 import { AsteriskTenant } from './asterisk/tenant/tenant.model.js';
 import { logger } from '../utils/logger.js';
 

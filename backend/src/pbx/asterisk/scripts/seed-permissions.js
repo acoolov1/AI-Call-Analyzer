@@ -1,5 +1,5 @@
-import { getPool, query, closePool } from '../config/database.js';
-import { logger } from '../utils/logger.js';
+import { getPool, query, closePool } from '../../../config/database.js';
+import { logger } from '../../../utils/logger.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -14,7 +14,7 @@ async function run() {
     getPool();
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const sqlPath = path.join(__dirname, '../config/migrations/add-asterisk-integration-permissions.sql');
+    const sqlPath = path.join(__dirname, '../../../config/migrations/add-asterisk-integration-permissions.sql');
     const sql = fs.readFileSync(sqlPath, 'utf8');
     await query(sql);
 

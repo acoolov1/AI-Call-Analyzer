@@ -1,4 +1,4 @@
-import { asteriskQuery } from '../../../config/asterisk-database.js';
+import { asteriskQuery } from '../db.js';
 
 /**
  * Mint the next globally-unique tenant code from the DB sequence.

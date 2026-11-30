@@ -1,4 +1,4 @@
-import { asteriskQuery, getAsteriskPool } from '../../../config/asterisk-database.js';
+import { asteriskQuery, getAsteriskPool } from '../db.js';
 import { encryptSecret, decryptSecret, generateStrongPassword } from '../../../utils/crypto.js';
 
 /**

@@ -1,6 +1,6 @@
 import pg from 'pg';
-import { config } from './env.js';
-import { logger } from '../utils/logger.js';
+import { config } from '../../config/env.js';
+import { logger } from '../../utils/logger.js';
 
 const { Pool } = pg;
 

@@ -3,7 +3,7 @@ import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { checkServerHealth } from '../servers/health.service.js';
 import { provisionServer } from '../servers/provisioning/orchestrator.js';
 import { verifyServerDns, issueCertificate } from '../servers/tls.service.js';
-import { isAsteriskDbConfigured } from '../../../config/asterisk-database.js';
+import { isAsteriskDbConfigured } from '../db.js';
 import { config } from '../../../config/env.js';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';

@@ -219,7 +219,7 @@ with no "works on theirs, differs on ours" drift while we build.
 - Servers / provisioning: `servers/` · Tenants: `tenant/` · Extensions + devices: `extensions/`
 - Trunks: `trunks/` (model + generator + service) · Controller: `controllers/controllers/trunks.controller.js`
 - Connections (ssh / ami / ari): `connection/` · Config apply + include chain: `apply.service.js`
-- Version profiles: `version-profiles/` · DB migrations: `backend/src/config/asterisk-migrations/`
+- Version profiles: `version-profiles/` · DB pool: `db.js` · DB migrations: `migrations/` · Setup/seed scripts: `scripts/`
 - Frontend: main **Extensions** page `frontend/app/(dashboard)/extensions/` (platform
   wrapper `page.tsx` → `AsteriskExtensionsView.tsx`); admin Asterisk Integration + trunks:
   `frontend/app/(dashboard)/settings/asterisk/`

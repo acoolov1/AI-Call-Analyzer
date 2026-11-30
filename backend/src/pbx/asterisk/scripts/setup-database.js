@@ -1,14 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { asteriskQuery, closeAsteriskPool, isAsteriskDbConfigured } from '../config/asterisk-database.js';
-import { logger } from '../utils/logger.js';
+import { asteriskQuery, closeAsteriskPool, isAsteriskDbConfigured } from '../db.js';
+import { logger } from '../../../utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 /**
- * Apply every .sql file in config/asterisk-migrations/ in lexical order against the
+ * Apply every .sql file in ./migrations/ (pbx/asterisk/migrations) in lexical order against the
  * `asterisk` schema of the local `wisecall` database (the Asterisk pool pins
  * search_path=asterisk). Migrations are idempotent (CREATE TABLE IF NOT EXISTS /
  * CREATE SEQUENCE IF NOT EXISTS) and use unprefixed names (extensions, devices, …).
@@ -22,7 +22,7 @@ async function setupAsteriskDatabase() {
   // Ensure the target schema exists (fresh box) before the search_path-scoped migrations run.
   await asteriskQuery('CREATE SCHEMA IF NOT EXISTS asterisk');
 
-  const migrationsDir = path.join(__dirname, '../config/asterisk-migrations');
+  const migrationsDir = path.join(__dirname, '../migrations');
   const files = fs
     .readdirSync(migrationsDir)
     .filter((f) => f.endsWith('.sql'))
