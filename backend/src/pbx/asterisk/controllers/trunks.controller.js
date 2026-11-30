@@ -1,10 +1,10 @@
-import { AsteriskTrunk } from '../pbx/asterisk/trunks/trunk.model.js';
-import { AsteriskTenant } from '../pbx/asterisk/tenant/tenant.model.js';
-import { applyTrunks, getTrunkStatuses } from '../pbx/asterisk/trunks/trunk.service.js';
-import { isAsteriskDbConfigured } from '../config/asterisk-database.js';
-import { resolveTargetAccountId } from '../utils/account-scope.js';
-import { BadRequestError, NotFoundError } from '../utils/errors.js';
-import { logger } from '../utils/logger.js';
+import { AsteriskTrunk } from '../trunks/trunk.model.js';
+import { AsteriskTenant } from '../tenant/tenant.model.js';
+import { applyTrunks, getTrunkStatuses } from '../trunks/trunk.service.js';
+import { isAsteriskDbConfigured } from '../../../config/asterisk-database.js';
+import { resolveTargetAccountId } from '../../../utils/account-scope.js';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
+import { logger } from '../../../utils/logger.js';
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {

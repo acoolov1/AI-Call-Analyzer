@@ -1,9 +1,9 @@
 import express from 'express';
-import { AsteriskServersController } from '../controllers/asterisk-servers.controller.js';
-import { AsteriskTenantController } from '../controllers/asterisk-tenant.controller.js';
-import { AsteriskExtensionController } from '../controllers/asterisk-extensions.controller.js';
-import { AsteriskTrunkController } from '../controllers/asterisk-trunks.controller.js';
-import { requirePerm } from '../utils/require-permission.js';
+import { AsteriskServersController } from './controllers/servers.controller.js';
+import { AsteriskTenantController } from './controllers/tenant.controller.js';
+import { AsteriskExtensionController } from './controllers/extensions.controller.js';
+import { AsteriskTrunkController } from './controllers/trunks.controller.js';
+import { requirePerm } from '../../utils/require-permission.js';
 
 const router = express.Router();
 

@@ -1,11 +1,11 @@
-import { AsteriskTenant } from '../pbx/asterisk/tenant/tenant.model.js';
-import { AsteriskServer } from '../pbx/asterisk/servers/server.model.js';
-import { provisionTenant, deprovisionTenant } from '../pbx/asterisk/tenant/tenant-provisioning.service.js';
-import { isAsteriskDbConfigured } from '../config/asterisk-database.js';
-import { Account } from '../models/Account.js';
-import { resolveTargetAccountId } from '../utils/account-scope.js';
-import { BadRequestError, NotFoundError } from '../utils/errors.js';
-import { logger } from '../utils/logger.js';
+import { AsteriskTenant } from '../tenant/tenant.model.js';
+import { AsteriskServer } from '../servers/server.model.js';
+import { provisionTenant, deprovisionTenant } from '../tenant/tenant-provisioning.service.js';
+import { isAsteriskDbConfigured } from '../../../config/asterisk-database.js';
+import { Account } from '../../../models/Account.js';
+import { resolveTargetAccountId } from '../../../utils/account-scope.js';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
+import { logger } from '../../../utils/logger.js';
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {

@@ -1,14 +1,14 @@
-import { AsteriskExtension } from '../pbx/asterisk/extensions/extension.model.js';
-import { AsteriskTenant } from '../pbx/asterisk/tenant/tenant.model.js';
-import { AsteriskServer } from '../pbx/asterisk/servers/server.model.js';
-import { applyExtensions, getExtensionStatuses } from '../pbx/asterisk/extensions/extension.service.js';
-import { enableWebphone, disableWebphone, buildWebphoneCredentials } from '../pbx/asterisk/webphone/webphone.service.js';
-import { isAsteriskDbConfigured } from '../config/asterisk-database.js';
-import { resolveTargetAccountId } from '../utils/account-scope.js';
-import { generateStrongPassword } from '../utils/crypto.js';
-import { BadRequestError, NotFoundError, ForbiddenError } from '../utils/errors.js';
-import { hasPermission, requirePermission } from '../utils/require-permission.js';
-import { logger } from '../utils/logger.js';
+import { AsteriskExtension } from '../extensions/extension.model.js';
+import { AsteriskTenant } from '../tenant/tenant.model.js';
+import { AsteriskServer } from '../servers/server.model.js';
+import { applyExtensions, getExtensionStatuses } from '../extensions/extension.service.js';
+import { enableWebphone, disableWebphone, buildWebphoneCredentials } from '../webphone/webphone.service.js';
+import { isAsteriskDbConfigured } from '../../../config/asterisk-database.js';
+import { resolveTargetAccountId } from '../../../utils/account-scope.js';
+import { generateStrongPassword } from '../../../utils/crypto.js';
+import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.js';
+import { hasPermission, requirePermission } from '../../../utils/require-permission.js';
+import { logger } from '../../../utils/logger.js';
 
 // FreePBX-parity extension types. These drive both the type grouping on the Extensions
 // page and the per-type permission keys (extensions.users|departments|common_area|rooms).

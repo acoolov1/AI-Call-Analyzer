@@ -32,7 +32,7 @@ import { AccountSitesController } from '../controllers/account-sites.controller.
 import { AccountMembersController } from '../controllers/account-members.controller.js';
 import { AccountUsersController } from '../controllers/account-users.controller.js';
 import { HomeController } from '../controllers/home.controller.js';
-import asteriskRoutes from './asterisk.routes.js';
+import asteriskRoutes from '../pbx/asterisk/routes.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { requireAppAccess } from '../middleware/app-access.middleware.js';
 import { apiRateLimiter } from '../middleware/rate-limit.middleware.js';

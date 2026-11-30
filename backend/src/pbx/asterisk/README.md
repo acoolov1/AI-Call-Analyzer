@@ -217,7 +217,7 @@ with no "works on theirs, differs on ours" drift while we build.
 
 ## Key code locations
 - Servers / provisioning: `servers/` · Tenants: `tenant/` · Extensions + devices: `extensions/`
-- Trunks: `trunks/` (model + generator + service) · Controller: `controllers/asterisk-trunks.controller.js`
+- Trunks: `trunks/` (model + generator + service) · Controller: `controllers/controllers/trunks.controller.js`
 - Connections (ssh / ami / ari): `connection/` · Config apply + include chain: `apply.service.js`
 - Version profiles: `version-profiles/` · DB migrations: `backend/src/config/asterisk-migrations/`
 - Frontend: main **Extensions** page `frontend/app/(dashboard)/extensions/` (platform
