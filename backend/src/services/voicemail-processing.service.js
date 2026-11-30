@@ -3,7 +3,7 @@ import fs from 'fs';
 import { logger } from '../utils/logger.js';
 import { VoicemailMessage, VOICEMAIL_STATUS } from '../models/VoicemailMessage.js';
 import { OpenAIService } from './openai.service.js';
-import { FreePbxSshService } from './freepbx-ssh.service.js';
+import { FreePbxSshService } from '../pbx/freepbx/services/freepbx-ssh.service.js';
 import { VoicemailEmailService } from './voicemail-email.service.js';
 
 export class VoicemailProcessingService {

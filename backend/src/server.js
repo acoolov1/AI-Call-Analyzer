@@ -10,13 +10,13 @@ import { metricsMiddleware, getMetrics } from './middleware/metrics.middleware.j
 import routes from './routes/index.js';
 import { YealinkProvisionController } from './controllers/yealink-provision.controller.js';
 import { initializeWorkers, closeQueues } from './jobs/queue.js';
-import { scheduleFreePbxSync } from './jobs/freepbx-sync.job.js';
-import { scheduleFreePbxCdrSync } from './jobs/freepbx-cdr-sync.job.js';
-import { scheduleFreePbxRetention } from './jobs/freepbx-retention.job.js';
-import { scheduleFreePbxVoicemailJobs } from './jobs/freepbx-voicemail.job.js';
-import { scheduleFreePbxVoicemailAutoDelete } from './jobs/freepbx-voicemail-retention.job.js';
+import { scheduleFreePbxSync } from './pbx/freepbx/jobs/freepbx-sync.job.js';
+import { scheduleFreePbxCdrSync } from './pbx/freepbx/jobs/freepbx-cdr-sync.job.js';
+import { scheduleFreePbxRetention } from './pbx/freepbx/jobs/freepbx-retention.job.js';
+import { scheduleFreePbxVoicemailJobs } from './pbx/freepbx/jobs/freepbx-voicemail.job.js';
+import { scheduleFreePbxVoicemailAutoDelete } from './pbx/freepbx/jobs/freepbx-voicemail-retention.job.js';
 import { scheduleSystemMetricsHistorySampling, stopSystemMetricsHistorySampling } from './jobs/system-metrics-history.job.js';
-import { scheduleFreePbxHealthCheck, stopFreePbxHealthCheck } from './jobs/freepbx-health-check.job.js';
+import { scheduleFreePbxHealthCheck, stopFreePbxHealthCheck } from './pbx/freepbx/jobs/freepbx-health-check.job.js';
 import { attachWebphoneProxy } from './services/webphone-signaling.service.js';
 
 const app = express();

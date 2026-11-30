@@ -3,7 +3,7 @@ import { DeviceExtension } from '../models/DeviceExtension.js';
 import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 import { AccountSettings } from '../models/AccountSettings.js';
 import { Site } from '../models/Site.js';
-import { FreepbxGraphqlService } from '../services/freepbx-graphql.service.js';
+import { FreepbxGraphqlService } from '../pbx/freepbx/services/freepbx-graphql.service.js';
 import { Extension } from '../models/Extension.js';
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
 import { AudiocodesProvisionService } from '../services/audiocodes-provision.service.js';

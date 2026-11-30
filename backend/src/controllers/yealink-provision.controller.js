@@ -2,7 +2,7 @@ import { Device, normalizeMac } from '../models/Device.js';
 import { DeviceExtension } from '../models/DeviceExtension.js';
 import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
-import { FreepbxGraphqlService } from '../services/freepbx-graphql.service.js';
+import { FreepbxGraphqlService } from '../pbx/freepbx/services/freepbx-graphql.service.js';
 import { User } from '../models/User.js';
 import { Site } from '../models/Site.js';
 import { AccountSettings } from '../models/AccountSettings.js';

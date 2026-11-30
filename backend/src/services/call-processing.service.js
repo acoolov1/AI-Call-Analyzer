@@ -1,13 +1,13 @@
 import path from 'path';
 import { TwilioService } from './twilio.service.js';
-import { FreePbxService } from './freepbx.service.js';
+import { FreePbxService } from '../pbx/freepbx/services/freepbx.service.js';
 import { OpenAIService } from './openai.service.js';
 import { Interaction } from '../models/Interaction.js';
 import { query } from '../config/database.js';
 import { CALL_SOURCE, CALL_STATUS, REDACTION_STATUS } from '../utils/constants.js';
 import { logger } from '../utils/logger.js';
 import { PciRedactionService } from './pci-redaction.service.js';
-import { FreePbxSshService } from './freepbx-ssh.service.js';
+import { FreePbxSshService } from '../pbx/freepbx/services/freepbx-ssh.service.js';
 import { parseWavDurationSeconds, wavDurationSecondsToBillingSeconds } from '../utils/wav-duration.js';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -60,7 +60,7 @@ export class CallProcessingService {
         
         // Use CDR-specific download logic for CDR calls
         if (source === CALL_SOURCE.FREEPBX_CDR) {
-          const { FreePbxCdrService } = await import('./freepbx-cdr.service.js');
+          const { FreePbxCdrService } = await import('../pbx/freepbx/services/freepbx-cdr.service.js');
           audioBuffer = await FreePbxCdrService.downloadRecording(recordingPath || recordingUrl, freepbxSettings);
         } else {
           audioBuffer = await FreePbxService.downloadRecording(recordingPath || recordingUrl, freepbxSettings);

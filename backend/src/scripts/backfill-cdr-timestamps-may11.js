@@ -20,7 +20,7 @@
  */
 
 import { getPool, query, closePool } from '../config/database.js';
-import { FreePbxCdrService } from '../services/freepbx-cdr.service.js';
+import { FreePbxCdrService } from '../pbx/freepbx/services/freepbx-cdr.service.js';
 import { logger } from '../utils/logger.js';
 
 const TARGET_DATE_PREFIX = '2026-05-11 ';

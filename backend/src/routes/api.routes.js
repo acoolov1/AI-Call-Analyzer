@@ -2,24 +2,24 @@ import express from 'express';
 import { InteractionsController } from '../controllers/interactions.controller.js';
 import { StatsController } from '../controllers/stats.controller.js';
 import { UserController } from '../controllers/user.controller.js';
-import { FreePbxController } from '../controllers/freepbx.controller.js';
-import { FreepbxRetentionController } from '../controllers/freepbx-retention.controller.js';
-import { FreePbxCdrController } from '../controllers/freepbx-cdr.controller.js';
-import { FreePbxVoicemailController } from '../controllers/freepbx-voicemail.controller.js';
-import { FreepbxVoicemailRetentionController } from '../controllers/freepbx-voicemail-retention.controller.js';
-import { FreepbxExtensionsController } from '../controllers/freepbx-extensions.controller.js';
-import { FreepbxNumbersController } from '../controllers/freepbx-numbers.controller.js';
-import { FreepbxTrunksController } from '../controllers/freepbx-trunks.controller.js';
-import { FreepbxInboundRoutesController } from '../controllers/freepbx-inbound-routes.controller.js';
-import { FreepbxOutboundRoutesController } from '../controllers/freepbx-outbound-routes.controller.js';
-import { FreepbxRecordingsController } from '../controllers/freepbx-recordings.controller.js';
-import { FreepbxRingGroupsController } from '../controllers/freepbx-ring-groups.controller.js';
-import { FreepbxAnnouncementsController } from '../controllers/freepbx-announcements.controller.js';
-import { FreepbxMohController } from '../controllers/freepbx-moh.controller.js';
-import { FreepbxIvrController } from '../controllers/freepbx-ivr.controller.js';
-import { FreepbxMonitorController } from '../controllers/freepbx-monitor.controller.js';
-import { FreepbxWebphoneController } from '../controllers/freepbx-webphone.controller.js';
-import { FreepbxWakeupController } from '../controllers/freepbx-wakeup.controller.js';
+import { FreePbxController } from '../pbx/freepbx/controllers/freepbx.controller.js';
+import { FreepbxRetentionController } from '../pbx/freepbx/controllers/freepbx-retention.controller.js';
+import { FreePbxCdrController } from '../pbx/freepbx/controllers/freepbx-cdr.controller.js';
+import { FreePbxVoicemailController } from '../pbx/freepbx/controllers/freepbx-voicemail.controller.js';
+import { FreepbxVoicemailRetentionController } from '../pbx/freepbx/controllers/freepbx-voicemail-retention.controller.js';
+import { FreepbxExtensionsController } from '../pbx/freepbx/controllers/freepbx-extensions.controller.js';
+import { FreepbxNumbersController } from '../pbx/freepbx/controllers/freepbx-numbers.controller.js';
+import { FreepbxTrunksController } from '../pbx/freepbx/controllers/freepbx-trunks.controller.js';
+import { FreepbxInboundRoutesController } from '../pbx/freepbx/controllers/freepbx-inbound-routes.controller.js';
+import { FreepbxOutboundRoutesController } from '../pbx/freepbx/controllers/freepbx-outbound-routes.controller.js';
+import { FreepbxRecordingsController } from '../pbx/freepbx/controllers/freepbx-recordings.controller.js';
+import { FreepbxRingGroupsController } from '../pbx/freepbx/controllers/freepbx-ring-groups.controller.js';
+import { FreepbxAnnouncementsController } from '../pbx/freepbx/controllers/freepbx-announcements.controller.js';
+import { FreepbxMohController } from '../pbx/freepbx/controllers/freepbx-moh.controller.js';
+import { FreepbxIvrController } from '../pbx/freepbx/controllers/freepbx-ivr.controller.js';
+import { FreepbxMonitorController } from '../pbx/freepbx/controllers/freepbx-monitor.controller.js';
+import { FreepbxWebphoneController } from '../pbx/freepbx/controllers/freepbx-webphone.controller.js';
+import { FreepbxWakeupController } from '../pbx/freepbx/controllers/freepbx-wakeup.controller.js';
 import { YealinkProvisionController } from '../controllers/yealink-provision.controller.js';
 import { DevicesController } from '../controllers/devices.controller.js';
 import { OpenAIController } from '../controllers/openai.controller.js';
@@ -379,7 +379,7 @@ router.get('/audio/:id/meta', async (req, res, next) => {
     // FreePBX WAV: range-read first bytes over SFTP.
     if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
       const { AccountSettings } = await import('../models/AccountSettings.js');
-      const { FreePbxSshService } = await import('../services/freepbx-ssh.service.js');
+      const { FreePbxSshService } = await import('../pbx/freepbx/services/freepbx-ssh.service.js');
       const { default: SftpClient } = await import('ssh2-sftp-client');
 
       const freepbxSettings = await AccountSettings.getFreepbxSettings(call.accountId);
@@ -533,7 +533,7 @@ router.get('/audio/:id', async (req, res, next) => {
     // FreePBX recordings: stream over SFTP with HTTP Range support.
     if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
       const { AccountSettings } = await import('../models/AccountSettings.js');
-      const { FreePbxSshService } = await import('../services/freepbx-ssh.service.js');
+      const { FreePbxSshService } = await import('../pbx/freepbx/services/freepbx-ssh.service.js');
       const { default: SftpClient } = await import('ssh2-sftp-client');
 
       const freepbxSettings = await AccountSettings.getFreepbxSettings(call.accountId);
