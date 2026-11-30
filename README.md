@@ -99,8 +99,7 @@ wisecall/
 ├── backend/                # Express API (src/core product logic + src/pbx adapters), jobs, config
 ├── frontend/               # Next.js dashboard and auth UI
 ├── integrations/           # PBX box-side assets (deployed onto PBX servers)
-│   ├── freepbx-module/     # FreePBX-side PHP module and setup docs
-│   └── asterisk-module/    # (future) Asterisk box-side tooling
+│   └── freepbx-module/     # FreePBX-side PHP module and setup docs
 ├── scripts/                # ops / maintenance scripts
 ├── docs/                   # guides (PCI redaction, etc.)
 ├── ecosystem.config.js     # PM2 process config
