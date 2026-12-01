@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
 # Install the WiseCall "SSH reboot grace window" — a lockout-recovery safety net for the
-# host firewall (ufw). On EVERY boot it temporarily opens SSH (22/tcp) to any IP for 2
+# host firewall (ufw). On EVERY boot it temporarily opens SSH (22/tcp) to any IP for 3
 # minutes, then automatically reverts to the normal IP-restricted SSH rules.
 #
 # Why: the Firewall card (Settings > System Monitor) lets a super-admin edit ufw. If a bad
 # change ever cut off SSH, you can reboot the box from your VPS provider's console/panel
-# (no SSH needed) and get a 2-minute window to log in and fix it.
+# (no SSH needed) and get a 3-minute window to log in and fix it.
 #
 # This is OS-level state (systemd units under /etc/systemd/system), not tracked by the app's
 # git history, so this script documents + reproduces exactly what is installed on the server.
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 UFW_BIN="/usr/sbin/ufw"
-GRACE_SECONDS=120
+GRACE_SECONDS=180
 
 echo "Installing WiseCall SSH reboot-grace units (window: ${GRACE_SECONDS}s)…"
 

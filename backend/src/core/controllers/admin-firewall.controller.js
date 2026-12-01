@@ -6,8 +6,13 @@ import { logger } from '../../utils/logger.js';
 const execFileAsync = promisify(execFile);
 
 // Critical ports that must never be closable from the UI, to prevent locking the operator
-// out of the management plane: 22 = SSH, 80/443 = the wisecall dashboard + API itself.
-const PROTECTED_PORTS = [22, 80, 443];
+// out of the management plane: 80/443 = the wisecall dashboard + API itself. Port 22 (SSH)
+// is intentionally NOT protected so the operator can open/close it freely from the UI; the
+// reboot grace window is the lockout backstop for SSH.
+const PROTECTED_PORTS = [80, 443];
+
+// How long after boot the SSH grace window stays open (kept in sync with the systemd timer).
+const SSH_GRACE_SECONDS = 180;
 
 /**
  * Run a `ufw` subcommand as root. Uses execFile with an argument ARRAY (never a shell string)
@@ -60,10 +65,24 @@ function stripV6(s) {
 }
 
 /**
+ * Sanitize a user-supplied note stored as a ufw rule comment. We pass it to ufw as a single
+ * execFile argument (no shell), but still restrict to a safe printable set and cap the length
+ * so the comment round-trips cleanly through `ufw status`. Returns '' when empty.
+ */
+function sanitizeComment(input) {
+  if (input == null) return '';
+  const s = String(input)
+    .replace(/[^\w\s.,:/()@#+-]/g, '')
+    .slice(0, 120)
+    .trim();
+  return s;
+}
+
+/**
  * Parse `ufw status verbose` into a structured state: status, defaults, logging, and the rule
- * list split into whitelisted IPs (allow-from-IP, all ports), open ports (allow port from
- * anywhere), and everything else (display-only — includes IP-restricted SSH rules, app
- * profiles, etc., which the UI intentionally will not let you delete).
+ * list split into whitelisted IPs (any allow-from-IP rule — all-ports OR scoped to a single
+ * port, e.g. the IP-restricted SSH rules), open ports (allow port from anywhere), and
+ * everything else (display-only — app profiles, non-ALLOW rules, etc.).
  */
 function parseStatus(raw) {
   const lines = raw.split('\n');
@@ -111,8 +130,17 @@ function parseStatus(raw) {
     const toAnywhere = /^Anywhere$/i.test(to);
     const fromAnywhere = /^Anywhere$/i.test(from);
 
-    if (action === 'ALLOW' && direction === 'IN' && toAnywhere && !fromAnywhere) {
-      whitelist.push({ ip: from, comment });
+    if (action === 'ALLOW' && direction === 'IN' && !fromAnywhere && (toAnywhere || portMatch)) {
+      // Allow-from-a-specific-IP rule: a whitelist entry. Scope is either all ports
+      // (to=Anywhere) or a single port (e.g. the IP-restricted SSH rules on 22/tcp).
+      const allPorts = toAnywhere;
+      whitelist.push({
+        ip: from,
+        allPorts,
+        port: allPorts ? null : Number(portMatch[1]),
+        proto: allPorts ? null : (portMatch[2] || 'both'),
+        comment,
+      });
     } else if (action === 'ALLOW' && direction === 'IN' && portMatch && fromAnywhere) {
       const portNum = Number(portMatch[1]);
       ports.push({
@@ -134,7 +162,7 @@ function parseStatus(raw) {
     ports,
     other,
     protectedPorts: PROTECTED_PORTS,
-    sshGraceSeconds: 120,
+    sshGraceSeconds: SSH_GRACE_SECONDS,
   };
 }
 
@@ -161,13 +189,41 @@ export class AdminFirewallController {
     if (!['add', 'remove'].includes(action)) {
       return res.status(400).json({ error: "action must be 'add' or 'remove'" });
     }
+
+    const scope = String(req.body?.scope || 'all').toLowerCase();
+    if (!['all', 'port'].includes(scope)) {
+      return res.status(400).json({ error: "scope must be 'all' or 'port'" });
+    }
+
+    let port = null;
+    let proto = null;
+    if (scope === 'port') {
+      const portCheck = validatePort(req.body?.port);
+      const protoCheck = validateProto(req.body?.proto);
+      if (!portCheck.valid) return res.status(400).json({ error: 'Port must be an integer 1-65535' });
+      if (!protoCheck.valid) return res.status(400).json({ error: "proto must be 'tcp', 'udp', or 'both'" });
+      port = portCheck.value;
+      proto = protoCheck.value;
+    }
+
+    const description = sanitizeComment(req.body?.description);
+
+    // Scope args: all ports => `from <ip>`; single port => `from <ip> to any port N [proto P]`.
+    // 'both' means no proto token (ufw then matches tcp+udp). Deletes must match the same spec.
+    const scopeArgs = scope === 'port'
+      ? ['to', 'any', 'port', String(port), ...(proto !== 'both' ? ['proto', proto] : [])]
+      : [];
+
     try {
-      if (action === 'add') await ufw(['allow', 'from', ip]);
-      else await ufw(['delete', 'allow', 'from', ip]);
-      logger.warn({ userId: req.user?.id, action, ip }, 'Firewall whitelist change');
+      if (action === 'add') {
+        await ufw(['allow', 'from', ip, ...scopeArgs, ...(description ? ['comment', description] : [])]);
+      } else {
+        await ufw(['delete', 'allow', 'from', ip, ...scopeArgs]);
+      }
+      logger.warn({ userId: req.user?.id, action, ip, scope, port, proto }, 'Firewall whitelist change');
       res.json(await getFirewallState());
     } catch (error) {
-      logger.error({ error: error.message, action, ip }, 'Firewall whitelist change failed');
+      logger.error({ error: error.message, action, ip, scope, port, proto }, 'Firewall whitelist change failed');
       res.status(500).json({ error: 'Firewall change failed', message: error.message });
     }
   }
@@ -188,7 +244,7 @@ export class AdminFirewallController {
       return res.status(400).json({
         error: `Port ${port} is protected and cannot be closed from here`,
         message:
-          'Closing 22 (SSH), 80, or 443 (dashboard) would lock you out of the server. Manage these from the console if truly needed.',
+          'Closing 80 or 443 would take down the wisecall dashboard + API. Manage these from the console if truly needed.',
       });
     }
 

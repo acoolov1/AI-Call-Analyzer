@@ -3,6 +3,9 @@ import apiClient from '@/lib/api-client'
 
 export interface FirewallWhitelistEntry {
   ip: string
+  allPorts: boolean
+  port: number | null
+  proto: 'tcp' | 'udp' | 'both' | null
   comment: string
 }
 
@@ -48,11 +51,24 @@ export function useFirewallStatus(options?: { enabled?: boolean }) {
   })
 }
 
-/** Add or remove a full-IP whitelist (allow all ports from an IP/CIDR). */
+export interface FirewallWhitelistPayload {
+  ip: string
+  action: 'add' | 'remove'
+  scope: 'all' | 'port'
+  port?: number
+  proto?: 'tcp' | 'udp' | 'both'
+  description?: string
+}
+
+/**
+ * Add or remove an IP whitelist rule. Scope 'all' allows every port from the IP; scope 'port'
+ * restricts it to a single port/proto (e.g. SSH on 22/tcp). An optional description is stored
+ * as the ufw rule comment.
+ */
 export function useFirewallWhitelist() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: { ip: string; action: 'add' | 'remove' }) => {
+    mutationFn: async (payload: FirewallWhitelistPayload) => {
       const { data } = await apiClient.post(`${BASE}/whitelist`, payload)
       return data as FirewallStatus
     },
