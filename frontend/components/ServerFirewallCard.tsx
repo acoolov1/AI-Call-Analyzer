@@ -146,7 +146,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                     ) : (
                       fw.whitelist.map((w) => (
                         <div key={`${w.ip}|${w.allPorts ? 'all' : `${w.port}/${w.proto}`}`} className="row">
-                          <Dot kind={w.protected ? 'warn' : 'ok'} />
+                          <Dot kind="ok" />
                           <span className="mono">{w.ip}</span>
                           <span className="scope">{wlScopeLabel(w)}</span>
                           {w.comment && <span className="note" title={w.comment}>{w.comment}</span>}
@@ -219,7 +219,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                     ) : (
                       fw.ports.map((p) => (
                         <div key={`${p.port}/${p.proto}`} className="row">
-                          <Dot kind={p.protected ? 'warn' : 'ok'} />
+                          <Dot kind="ok" />
                           <span className="mono">{p.port}<span className="proto">/{protoLabel(p.proto)}</span></span>
                           {p.comment && <span className="note" title={p.comment}>{p.comment}</span>}
                           {p.protected ? (
@@ -279,25 +279,28 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
       )}
 
       {removeTarget && (
-        <div className="fw-modal-overlay" onClick={() => setRemoveTarget(null)}>
-          <div className="fw-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="fw-modal-title">Remove whitelist rule</div>
-            <p className="fw-modal-body">
-              This removes firewall access for <strong>{removeTarget.ip}</strong> ({removeTarget.allPorts ? 'all ports' : `port ${removeTarget.port}`})
-              on <strong>{server.name}</strong>. Type <strong>proceed</strong> to confirm.
+        <div className="modal-overlay" onClick={() => setRemoveTarget(null)}>
+          <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-title">Delete whitelist rule</div>
+            <p className="modal-body">
+              Remove firewall access for <strong>{removeTarget.ip}</strong> ({removeTarget.allPorts ? 'all ports' : `port ${removeTarget.port}`}) on <strong>{server.name}</strong>. This cannot be undone.
             </p>
-            <input
-              className="in"
-              value={confirmText}
-              placeholder="proceed"
-              autoFocus
-              onChange={(e) => setConfirmText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && confirmText.trim() === 'proceed' && confirmRemoveIp()}
-            />
-            <div className="fw-modal-actions">
-              <button className="txt" onClick={() => setRemoveTarget(null)} disabled={busy}>cancel</button>
-              <button className="txt danger" onClick={confirmRemoveIp} disabled={busy || confirmText.trim() !== 'proceed'}>
-                {busy ? 'removing…' : 'remove'}
+            <label className="modal-field">
+              <span>Type proceed to confirm</span>
+              <input
+                value={confirmText}
+                placeholder="proceed"
+                autoFocus
+                onChange={(e) => setConfirmText(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && confirmText.trim() === 'proceed' && confirmRemoveIp()}
+              />
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="ghost-btn" onClick={() => setRemoveTarget(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button type="button" className="delete-btn" onClick={confirmRemoveIp} disabled={busy || confirmText.trim() !== 'proceed'}>
+                {busy ? 'Removing…' : 'Delete rule'}
               </button>
             </div>
           </div>
@@ -305,53 +308,74 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
       )}
 
       <style jsx>{`
+        /* ---- Firewall section: unified with the top-of-card styling ---- */
         .fw-sec { border-top: 1px solid #efeeec; margin-top: 4px; padding-top: 10px; }
         .fw-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
-        .fw-title { font-weight: 600; color: #37352f; }
-        .fw-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #6b7280; }
-        .link-btn { margin-left: auto; background: none; border: none; color: var(--app-accent, #4f46e5); font-size: 12px; cursor: pointer; padding: 0; }
+        .fw-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #37352f; }
+        .fw-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #6b7280; }
+        .link-btn { margin-left: auto; background: none; border: none; color: var(--app-accent, #4f46e5); font-size: 13px; cursor: pointer; padding: 0; font-family: inherit; }
         .link-btn:hover { text-decoration: underline; }
-        .fw-body { margin-top: 10px; }
-        .muted { color: #9b9a97; font-size: 12px; }
-        .muted.sm { font-size: 12px; padding: 2px 0; }
-        .err { color: #b91c1c; font-size: 12px; }
-        .err-line { color: #b91c1c; font-size: 12px; margin-bottom: 8px; }
-        .dot { width: 7px; height: 7px; border-radius: 9999px; display: inline-block; flex-shrink: 0; }
+        .fw-body { margin-top: 12px; }
+        .muted { color: #9ca3af; font-size: 13px; }
+        .muted.sm { font-size: 13px; padding: 2px 0; }
+        .err { color: #c0362c; font-size: 13px; }
+        .err-line { color: #c0362c; font-size: 13px; margin-bottom: 10px; }
+
+        .dot { width: 8px; height: 8px; border-radius: 9999px; display: inline-block; flex-shrink: 0; }
         .dot.ok { background: #16a34a; }
-        .dot.warn { background: #d97706; }
+        .dot.warn { background: #dc2626; }
         .dot.mute { background: #c4c3bf; }
-        .fw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
-        @media (max-width: 720px) { .fw-cols { grid-template-columns: 1fr; gap: 18px; } }
-        .col-head { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: #787774; margin-bottom: 8px; }
-        .col-head.mt { margin-top: 16px; }
-        .col-note { font-weight: 400; text-transform: none; letter-spacing: 0; color: #a1a09c; font-style: italic; margin-left: 6px; }
+
+        .fw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+        @media (max-width: 720px) { .fw-cols { grid-template-columns: 1fr; gap: 20px; } }
+
+        .col-head { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: #787774; margin-bottom: 10px; }
+        .col-head.mt { margin-top: 18px; }
+        .col-note { font-weight: 400; text-transform: none; letter-spacing: 0; color: #9ca3af; margin-left: 6px; }
+
         .rows { display: flex; flex-direction: column; }
-        .row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; border-bottom: 1px solid #f4f3f1; }
+        .row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 13px; color: #37352f; border-bottom: 1px solid #f4f3f1; }
         .row:last-child { border-bottom: none; }
         .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #37352f; }
-        .mono.dim { color: #9b9a97; }
-        .proto { color: #9b9a97; }
-        .scope { font-size: 11px; color: #4b3fa3; }
-        .note { font-size: 11px; color: #9b9a97; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
-        .lock { margin-left: auto; font-size: 11px; color: #92400e; }
+        .mono.dim { color: #9ca3af; }
+        .proto { color: #9ca3af; }
+        .scope { font-size: 13px; color: #9ca3af; }
+        .note { font-size: 13px; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+        .lock { margin-left: auto; font-size: 13px; color: #9ca3af; }
+
         .row .txt { margin-left: auto; }
-        .txt { background: none; border: none; padding: 0; font-size: 12px; cursor: pointer; color: var(--app-accent, #4f46e5); white-space: nowrap; }
+        .txt { background: none; border: none; padding: 0; font-size: 13px; cursor: pointer; color: #6b7280; white-space: nowrap; font-family: inherit; }
         .txt:hover:not(:disabled) { text-decoration: underline; }
         .txt:disabled { opacity: 0.45; cursor: not-allowed; }
-        .txt.danger { color: #b91c1c; }
-        .txt.add { align-self: flex-start; margin-top: 2px; }
-        .add { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-        .add-line { display: flex; gap: 6px; flex-wrap: wrap; }
-        .in { height: 28px; padding: 0 8px; border: 1px solid #e1e0dd; border-radius: 5px; font-size: 12px; color: #37352f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; width: 100%; box-sizing: border-box; }
-        .in:focus { border-color: #a1a09c; box-shadow: 0 0 0 1px #d6d5d2; }
-        .in.sel { width: auto; font-family: inherit; background: #fff; }
-        .in.port { width: 76px; }
-        .foot { margin-top: 14px; font-size: 11px; color: #a1a09c; }
-        .fw-modal-overlay { position: fixed; inset: 0; background: rgba(15, 15, 15, 0.45); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-        .fw-modal { background: #fff; border: 1px solid #e9e9e7; border-radius: 8px; padding: 20px; width: 100%; max-width: 420px; box-shadow: 0 10px 40px rgba(15, 15, 15, 0.18); }
-        .fw-modal-title { font-size: 14px; font-weight: 600; color: #37352f; margin-bottom: 8px; }
-        .fw-modal-body { font-size: 12px; line-height: 1.5; color: #6b6a66; margin: 0 0 12px; }
-        .fw-modal-actions { display: flex; justify-content: flex-end; gap: 16px; margin-top: 14px; }
+        .txt.danger:hover:not(:disabled) { color: #c0362c; }
+        .txt.add { align-self: flex-start; margin-top: 4px; color: var(--app-accent, #4f46e5); }
+
+        .add { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+        .add-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .in { height: 32px; padding: 0 10px; border: 1px solid #e9e9e7; border-radius: 6px; font-size: 13px; color: #37352f; outline: none; width: 100%; box-sizing: border-box; font-family: inherit; }
+        .in:focus { border-color: var(--app-accent, #4f46e5); box-shadow: 0 0 0 2px var(--app-accent-ring, rgba(79,70,229,0.15)); }
+        .in.sel { width: auto; background: #fff; }
+        .in.port { width: 84px; }
+
+        .foot { margin-top: 16px; font-size: 13px; color: #9ca3af; line-height: 1.5; }
+
+        /* ---- Standard wisecall dialog ---- */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .modal { background: #fff; border-radius: 8px; padding: 28px 32px; width: 640px; max-width: 92vw; max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.18); font-family: inherit; }
+        .modal.modal-narrow { width: 400px; }
+        .modal-title { font-size: 16px; font-weight: 600; color: #37352f; margin: 0 0 20px; }
+        .modal-body { margin: 0 0 16px; color: #37352f; font-size: 14px; line-height: 1.6; padding: 0 6px; }
+        .modal-field { display: block; margin-bottom: 16px; padding: 0 6px; }
+        .modal-field span { display: block; font-size: 12px; font-weight: 600; color: #37352f; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.3px; }
+        .modal-field input { width: 100%; border: 1px solid #e9e9e7; border-radius: 6px; padding: 9px 12px; background: #fff; font-size: 13px; color: #37352f; box-sizing: border-box; font-family: inherit; }
+        .modal-field input:focus { outline: none; border-color: var(--app-accent, #4f46e5); box-shadow: 0 0 0 2px var(--app-accent-ring, rgba(79,70,229,0.15)); }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+        .ghost-btn { padding: 8px 16px; border: 1px solid #d7d5d1; background: #fff; border-radius: 7px; font-size: 13px; cursor: pointer; color: #37352f; font-family: inherit; }
+        .ghost-btn:hover:not(:disabled) { background: #f7f6f3; }
+        .ghost-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .delete-btn { padding: 8px 16px; border: 1px solid #f0b8b4; background: #fff; border-radius: 7px; font-size: 13px; cursor: pointer; color: #c0362c; font-family: inherit; }
+        .delete-btn:hover:not(:disabled) { background: #fce8e6; }
+        .delete-btn:disabled { opacity: 0.6; cursor: not-allowed; }
       `}</style>
     </div>
   )
