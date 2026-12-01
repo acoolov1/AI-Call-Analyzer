@@ -1,5 +1,6 @@
 import express from 'express';
 import { AsteriskServersController } from './controllers/servers.controller.js';
+import { AsteriskServerFirewallController } from './controllers/servers-firewall.controller.js';
 import { AsteriskTenantController } from './controllers/tenant.controller.js';
 import { AsteriskExtensionController } from './controllers/extensions.controller.js';
 import { AsteriskTrunkController } from './controllers/trunks.controller.js';
@@ -55,5 +56,10 @@ router.get('/servers/:id/health', requirePerm('asterisk_servers.manage'), Asteri
 router.post('/servers/:id/provision', requirePerm('asterisk_servers.manage'), AsteriskServersController.provision);
 router.post('/servers/:id/tls/verify-dns', requirePerm('asterisk_servers.manage'), AsteriskServersController.verifyDns);
 router.post('/servers/:id/tls/issue', requirePerm('asterisk_servers.manage'), AsteriskServersController.issueCert);
+
+// --- Per-box firewall (ufw over SSH) ---
+router.get('/servers/:id/firewall', requirePerm('asterisk_servers.manage'), AsteriskServerFirewallController.getStatus);
+router.post('/servers/:id/firewall/whitelist', requirePerm('asterisk_servers.manage'), AsteriskServerFirewallController.whitelist);
+router.post('/servers/:id/firewall/port', requirePerm('asterisk_servers.manage'), AsteriskServerFirewallController.port);
 
 export default router;

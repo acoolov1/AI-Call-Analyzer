@@ -1,0 +1,179 @@
+import net from 'net';
+
+/**
+ * Shared ufw helpers used by BOTH the wisecall host firewall (admin-firewall.controller.js,
+ * run locally via execFile) and the per-box Asterisk firewall (servers-firewall.controller.js,
+ * run remotely over SSH). Validation + parsing live here so the two surfaces behave identically.
+ *
+ * SECURITY: these builders return argument ARRAYS. The local host path passes them straight to
+ * execFile (no shell). The SSH path turns them into a command string via toShellCommand(), which
+ * single-quote-escapes every token — so operator-supplied IPs/ports/notes can never be injected.
+ */
+
+/** Validate an IPv4/IPv6 address or CIDR. Returns { valid, value } (value is the trimmed input). */
+export function validateIpOrCidr(input) {
+  const value = String(input == null ? '' : input).trim();
+  if (!value || value.length > 49) return { valid: false, value };
+  let host = value;
+  let prefix = null;
+  if (value.includes('/')) {
+    const parts = value.split('/');
+    if (parts.length !== 2) return { valid: false, value };
+    host = parts[0];
+    prefix = Number(parts[1]);
+    if (!Number.isInteger(prefix) || prefix < 0) return { valid: false, value };
+  }
+  const fam = net.isIP(host);
+  if (fam === 0) return { valid: false, value };
+  if (prefix !== null) {
+    const max = fam === 4 ? 32 : 128;
+    if (prefix > max) return { valid: false, value };
+  }
+  return { valid: true, value };
+}
+
+/** Validate a port number (1-65535). */
+export function validatePort(input) {
+  const n = Number(input);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) return { valid: false, value: n };
+  return { valid: true, value: n };
+}
+
+/** Validate a protocol: tcp | udp | both. */
+export function validateProto(input) {
+  const p = String(input || 'tcp').toLowerCase();
+  if (!['tcp', 'udp', 'both'].includes(p)) return { valid: false, value: p };
+  return { valid: true, value: p };
+}
+
+/**
+ * Sanitize a user-supplied note stored as a ufw rule comment: restrict to a safe printable
+ * set and cap length so it round-trips cleanly through `ufw status`. Returns '' when empty.
+ */
+export function sanitizeComment(input) {
+  if (input == null) return '';
+  return String(input)
+    .replace(/[^\w\s.,:/()@#+-]/g, '')
+    .slice(0, 120)
+    .trim();
+}
+
+export function stripV6(s) {
+  return s.replace(/\s*\(v6\)\s*$/, '').trim();
+}
+
+/**
+ * Parse `ufw status verbose` into a structured state. Rules are split into:
+ *   - whitelist: allow-from-a-specific-IP (all-ports OR scoped to a single port, e.g. SSH)
+ *   - ports:     allow a port from Anywhere (public)
+ *   - other:     everything else (port ranges, app profiles, non-ALLOW rules)
+ *
+ * Options:
+ *   protectedPorts  numbers whose public rule must not be closable (marks ports[].protected)
+ *   protectedIps    IP/CIDRs whose whitelist rule must not be removable (marks whitelist[].protected)
+ */
+export function parseStatus(raw, { protectedPorts = [], protectedIps = [] } = {}) {
+  const lines = String(raw || '').split('\n');
+  let active = false;
+  let defaultIncoming = null;
+  let defaultOutgoing = null;
+  let logging = null;
+
+  for (const line of lines) {
+    const s = line.trim();
+    if (/^Status:/i.test(s)) active = /active/i.test(s);
+    else if (/^Logging:/i.test(s)) logging = s.replace(/^Logging:\s*/i, '');
+    else if (/^Default:/i.test(s)) {
+      const inc = s.match(/(\w+)\s*\(incoming\)/i);
+      const out = s.match(/(\w+)\s*\(outgoing\)/i);
+      if (inc) defaultIncoming = inc[1].toLowerCase();
+      if (out) defaultOutgoing = out[1].toLowerCase();
+    }
+  }
+
+  const ruleRe = /^(.+?)\s+(ALLOW|DENY|REJECT|LIMIT)\s+(IN|OUT|FWD)\s+(.+?)\s*$/;
+  const seen = new Set();
+  const whitelist = [];
+  const ports = [];
+  const other = [];
+
+  for (const line of lines) {
+    const hashIdx = line.indexOf('#');
+    const rulePart = hashIdx >= 0 ? line.slice(0, hashIdx) : line;
+    const comment = hashIdx >= 0 ? line.slice(hashIdx + 1).trim() : '';
+    const m = rulePart.match(ruleRe);
+    if (!m) continue;
+
+    const to = stripV6(m[1]);
+    const action = m[2].toUpperCase();
+    const direction = m[3].toUpperCase();
+    const from = stripV6(m[4]);
+
+    const key = `${action}|${direction}|${to}|${from}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const rule = { to, action, direction, from, comment };
+    const portMatch = to.match(/^(\d{1,5})(?:\/(tcp|udp))?$/);
+    const toAnywhere = /^Anywhere$/i.test(to);
+    const fromAnywhere = /^Anywhere$/i.test(from);
+
+    if (action === 'ALLOW' && direction === 'IN' && !fromAnywhere && (toAnywhere || portMatch)) {
+      const allPorts = toAnywhere;
+      whitelist.push({
+        ip: from,
+        allPorts,
+        port: allPorts ? null : Number(portMatch[1]),
+        proto: allPorts ? null : (portMatch[2] || 'both'),
+        comment,
+        protected: protectedIps.includes(from),
+      });
+    } else if (action === 'ALLOW' && direction === 'IN' && portMatch && fromAnywhere) {
+      const portNum = Number(portMatch[1]);
+      ports.push({
+        port: portNum,
+        proto: portMatch[2] || 'both',
+        protected: protectedPorts.includes(portNum),
+        comment,
+      });
+    } else {
+      other.push(rule);
+    }
+  }
+
+  return {
+    active,
+    defaults: { incoming: defaultIncoming, outgoing: defaultOutgoing },
+    logging,
+    whitelist,
+    ports,
+    other,
+  };
+}
+
+/** Build the ufw argument array for an IP-whitelist add/remove (no 'ufw'/sudo prefix). */
+export function buildWhitelistArgs({ action, ip, scope, port, proto, description }) {
+  const scopeArgs = scope === 'port'
+    ? ['to', 'any', 'port', String(port), ...(proto !== 'both' ? ['proto', proto] : [])]
+    : [];
+  if (action === 'add') {
+    return ['allow', 'from', ip, ...scopeArgs, ...(description ? ['comment', description] : [])];
+  }
+  return ['delete', 'allow', 'from', ip, ...scopeArgs];
+}
+
+/** Build the ufw argument array for opening/closing a public port (no 'ufw'/sudo prefix). */
+export function buildPortArgs({ action, port, proto }) {
+  const spec = proto === 'both' ? String(port) : `${port}/${proto}`;
+  return action === 'open' ? ['allow', spec] : ['delete', 'allow', spec];
+}
+
+/** POSIX single-quote-escape one argument for safe use in a remote shell command string. */
+export function shellQuote(arg) {
+  return `'${String(arg).replace(/'/g, `'\\''`)}'`;
+}
+
+/** Join a command prefix (e.g. 'ufw' or 'sudo -n ufw') with a quoted argument array. */
+export function toShellCommand(prefix, args) {
+  return [prefix, ...args.map(shellQuote)].join(' ');
+}

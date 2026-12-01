@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
+import ServerFirewallCard from '@/components/ServerFirewallCard'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -463,6 +464,10 @@ export default function AsteriskServersPage() {
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
                       <ServerTlsCard server={server} />
+                    )}
+
+                    {server.status !== 'new' && server.status !== 'provisioning' && (
+                      <ServerFirewallCard server={server} />
                     )}
 
                     {confirmDelete === server.id && (
