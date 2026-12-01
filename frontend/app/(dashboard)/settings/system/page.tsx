@@ -7,6 +7,7 @@ import DashboardLayout from '@/components/DashboardLayout'
 import { useSystemMetrics, useSystemMetricsHistory } from '@/hooks/use-system'
 import DatabaseMonitorCard from '@/components/DatabaseMonitorCard'
 import FilesystemMonitorCard from '@/components/FilesystemMonitorCard'
+import FirewallCard from '@/components/FirewallCard'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -635,6 +636,9 @@ export default function SystemMonitorPage() {
 
           {/* Filesystem monitor (footprint + jailed, metadata-only browser) */}
           <FilesystemMonitorCard />
+
+          {/* Firewall management (ufw) — super-admin only */}
+          {isSuperAdmin(currentUser) && <FirewallCard />}
         </div>
       </div>
 

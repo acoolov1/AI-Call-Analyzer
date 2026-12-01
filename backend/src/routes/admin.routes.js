@@ -4,6 +4,7 @@ import { AdminUsersController } from '../core/controllers/admin-users.controller
 import { AdminSystemController } from '../core/controllers/admin-system.controller.js';
 import { AdminDatabaseController } from '../core/controllers/admin-database.controller.js';
 import { AdminFilesystemController } from '../core/controllers/admin-filesystem.controller.js';
+import { AdminFirewallController } from '../core/controllers/admin-firewall.controller.js';
 import { AdminAccountsController } from '../core/controllers/admin-accounts.controller.js';
 import { AdminSitesController } from '../core/controllers/admin-sites.controller.js';
 import { AdminMembersController } from '../core/controllers/admin-members.controller.js';
@@ -240,6 +241,11 @@ router.get('/database/table', requirePerm('system_monitor.view'), AdminDatabaseC
 // Filesystem monitoring routes (project footprint + jailed, metadata-only browser)
 router.get('/filesystem', requirePerm('system_monitor.view'), AdminFilesystemController.getFilesystemMetrics);
 router.get('/filesystem/dir', requirePerm('system_monitor.view'), AdminFilesystemController.listDirectory);
+
+// Firewall management (ufw) — super-admin only; mutating host firewall is high-risk.
+router.get('/firewall', requireSuperAdmin, AdminFirewallController.getStatus);
+router.post('/firewall/whitelist', requireSuperAdmin, AdminFirewallController.whitelist);
+router.post('/firewall/port', requireSuperAdmin, AdminFirewallController.port);
 
 // Health snapshots (bulk FreePBX overview)
 router.get('/health-snapshots', requirePerm('bulk_freepbx.view'), async (req, res, next) => {
