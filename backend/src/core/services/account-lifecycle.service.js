@@ -3,6 +3,33 @@ import { Account } from '../models/Account.js';
 import { NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 
+/**
+ * Tear down a Wisecall Asterisk tenant (on-box config + local `asterisk.tenants` row) for an
+ * account, if one exists, BEFORE the core account row is deleted. The on-box teardown is
+ * best-effort (swallowed inside `deprovisionTenant`), but the local row removal must succeed
+ * so the account delete isn't blocked by the `tenants.account_id -> core.accounts` FK
+ * (ON DELETE RESTRICT). A genuine DB failure here re-throws so the caller aborts the delete
+ * rather than orphaning a live tenant. No-op when the Asterisk DB isn't configured or the
+ * account has no tenant.
+ */
+async function deprovisionAsteriskTenantForAccount(accountId) {
+  const { isAsteriskDbConfigured } = await import('../../pbx/asterisk/db.js');
+  if (!isAsteriskDbConfigured()) return;
+
+  const { AsteriskTenant } = await import('../../pbx/asterisk/tenant/tenant.model.js');
+  const tenant = await AsteriskTenant.findByAccountId(accountId);
+  if (!tenant) return;
+
+  const { deprovisionTenant } = await import(
+    '../../pbx/asterisk/tenant/tenant-provisioning.service.js'
+  );
+  await deprovisionTenant(tenant.id);
+  logger.info(
+    { accountId, tenantId: tenant.id, tenantCode: tenant.tenantCode },
+    'Asterisk tenant deprovisioned ahead of account delete'
+  );
+}
+
 export class AccountLifecycleService {
   static async setAccountStatus(accountId, status) {
     await Account.findById(accountId);
@@ -11,6 +38,14 @@ export class AccountLifecycleService {
   }
 
   static async deleteAccount(accountId, { deletedByUserId = null } = {}) {
+    // Asterisk tenants have a FK (asterisk.tenants.account_id -> core.accounts ON DELETE
+    // RESTRICT), so any tenant mapping MUST be torn down before the core account row is
+    // deleted below. Do the on-box teardown + local tenant-row removal FIRST. On-box
+    // teardown is best-effort (swallowed inside deprovisionTenant); this only throws on a
+    // real DB failure to remove the mapping, in which case we abort rather than leave a
+    // live tenant orphaned / blocked by the FK.
+    await deprovisionAsteriskTenantForAccount(accountId);
+
     const pool = getPool();
     const client = await pool.connect();
 
@@ -84,27 +119,6 @@ export class AccountLifecycleService {
       throw error;
     } finally {
       client.release();
-    }
-
-    // Best-effort: tear down a Wisecall Asterisk tenant (local DB row + on-box config) when
-    // one exists for this account. Non-fatal — the core account is already deleted.
-    try {
-      const { isAsteriskDbConfigured } = await import('../../pbx/asterisk/db.js');
-      if (isAsteriskDbConfigured()) {
-        const { AsteriskTenant } = await import('../../pbx/asterisk/tenant/tenant.model.js');
-        const tenant = await AsteriskTenant.findByAccountId(accountId);
-        if (tenant) {
-          const { deprovisionTenant } = await import(
-            '../../pbx/asterisk/tenant/tenant-provisioning.service.js'
-          );
-          await deprovisionTenant(tenant.id);
-        }
-      }
-    } catch (tenantError) {
-      logger.warn(
-        { accountId, error: tenantError.message },
-        'Account deleted but Asterisk tenant deprovision failed'
-      );
     }
 
     // Members were already removed from public.users inside the transaction above; with

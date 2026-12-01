@@ -134,7 +134,10 @@ with no "works on theirs, differs on ours" drift while we build.
   top-left sidebar launcher (owner-resolved), identical to FreePBX.
 
 ## Scope guardrails (current phase)
-- **Connect/disconnect only** — account delete does NOT deprovision yet.
+- **Account delete deprovisions the tenant.** Deleting a wisecall account tears down its
+  Asterisk tenant first (on-box config best-effort + local `asterisk.tenants` row) before the
+  `core.accounts` row is removed. `asterisk.tenants.account_id` has a FK to `core.accounts`
+  (`ON DELETE RESTRICT`, migration `010`), so a live tenant can never be orphaned by a delete.
 - Do not wire account-creation/provider selection to this yet.
 - Keep the schemas (`core` vs `asterisk`) fully separate.
 - No secrets (IPs, keys, passwords) committed in this repo.
