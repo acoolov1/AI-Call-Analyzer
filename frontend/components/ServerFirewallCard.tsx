@@ -340,7 +340,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
         .mono.dim { color: #9ca3af; }
         .proto { color: #9ca3af; }
         .scope { font-size: 13px; color: #9ca3af; }
-        .note { font-size: 13px; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+        .note { flex: 1 1 auto; min-width: 0; font-size: 13px; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .lock { margin-left: auto; font-size: 13px; color: #9ca3af; }
 
         .row .txt { margin-left: auto; }
