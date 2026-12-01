@@ -79,7 +79,7 @@ export class AdminFirewallController {
     const description = sanitizeComment(req.body?.description);
 
     try {
-      await ufw(buildWhitelistArgs({ action, ip, scope, port, proto, description }));
+      await ufw(buildWhitelistArgs({ action, ip, scope, portSpec: port != null ? String(port) : null, proto, description }));
       logger.warn({ userId: req.user?.id, action, ip, scope, port, proto }, 'Firewall whitelist change');
       res.json(await getFirewallState());
     } catch (error) {
@@ -109,7 +109,7 @@ export class AdminFirewallController {
     }
 
     try {
-      await ufw(buildPortArgs({ action, port, proto }));
+      await ufw(buildPortArgs({ action, portSpec: String(port), proto }));
       logger.warn({ userId: req.user?.id, action, port, proto }, 'Firewall port change');
       res.json(await getFirewallState());
     } catch (error) {

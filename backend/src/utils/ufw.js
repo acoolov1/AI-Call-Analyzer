@@ -39,6 +39,28 @@ export function validatePort(input) {
   return { valid: true, value: n };
 }
 
+/**
+ * Validate a port spec: a single port ("80") OR a range ("10000:20000", "10000-20000" accepted
+ * and normalized to ":"). Returns { valid, spec, isRange, startPort }.
+ */
+export function validatePortSpec(input) {
+  const raw = String(input == null ? '' : input).trim().replace('-', ':');
+  const single = raw.match(/^(\d{1,5})$/);
+  if (single) {
+    const n = Number(single[1]);
+    if (n < 1 || n > 65535) return { valid: false };
+    return { valid: true, spec: String(n), isRange: false, startPort: n };
+  }
+  const range = raw.match(/^(\d{1,5}):(\d{1,5})$/);
+  if (range) {
+    const a = Number(range[1]);
+    const b = Number(range[2]);
+    if (a < 1 || a > 65535 || b < 1 || b > 65535 || a >= b) return { valid: false };
+    return { valid: true, spec: `${a}:${b}`, isRange: true, startPort: a };
+  }
+  return { valid: false };
+}
+
 /** Validate a protocol: tcp | udp | both. */
 export function validateProto(input) {
   const p = String(input || 'tcp').toLowerCase();
@@ -114,26 +136,33 @@ export function parseStatus(raw, { protectedPorts = [], protectedIps = [] } = {}
     seen.add(key);
 
     const rule = { to, action, direction, from, comment };
-    const portMatch = to.match(/^(\d{1,5})(?:\/(tcp|udp))?$/);
+    // Matches a single port ("80") or a range ("10000:20000"), with optional /tcp|/udp.
+    const portMatch = to.match(/^(\d{1,5}(?::\d{1,5})?)(?:\/(tcp|udp))?$/);
     const toAnywhere = /^Anywhere$/i.test(to);
     const fromAnywhere = /^Anywhere$/i.test(from);
 
     if (action === 'ALLOW' && direction === 'IN' && !fromAnywhere && (toAnywhere || portMatch)) {
       const allPorts = toAnywhere;
+      const spec = allPorts ? null : portMatch[1];
+      const isRange = spec ? spec.includes(':') : false;
       whitelist.push({
         ip: from,
         allPorts,
-        port: allPorts ? null : Number(portMatch[1]),
+        port: allPorts || isRange ? null : Number(spec),
+        portSpec: spec,
         proto: allPorts ? null : (portMatch[2] || 'both'),
         comment,
         protected: protectedIps.includes(from),
       });
     } else if (action === 'ALLOW' && direction === 'IN' && portMatch && fromAnywhere) {
-      const portNum = Number(portMatch[1]);
+      const spec = portMatch[1];
+      const isRange = spec.includes(':');
+      const portNum = isRange ? null : Number(spec);
       ports.push({
         port: portNum,
+        portSpec: spec,
         proto: portMatch[2] || 'both',
-        protected: protectedPorts.includes(portNum),
+        protected: portNum != null && protectedPorts.includes(portNum),
         comment,
       });
     } else {
@@ -152,9 +181,9 @@ export function parseStatus(raw, { protectedPorts = [], protectedIps = [] } = {}
 }
 
 /** Build the ufw argument array for an IP-whitelist add/remove (no 'ufw'/sudo prefix). */
-export function buildWhitelistArgs({ action, ip, scope, port, proto, description }) {
+export function buildWhitelistArgs({ action, ip, scope, portSpec, proto, description }) {
   const scopeArgs = scope === 'port'
-    ? ['to', 'any', 'port', String(port), ...(proto !== 'both' ? ['proto', proto] : [])]
+    ? ['to', 'any', 'port', String(portSpec), ...(proto !== 'both' ? ['proto', proto] : [])]
     : [];
   if (action === 'add') {
     return ['allow', 'from', ip, ...scopeArgs, ...(description ? ['comment', description] : [])];
@@ -162,10 +191,13 @@ export function buildWhitelistArgs({ action, ip, scope, port, proto, description
   return ['delete', 'allow', 'from', ip, ...scopeArgs];
 }
 
-/** Build the ufw argument array for opening/closing a public port (no 'ufw'/sudo prefix). */
-export function buildPortArgs({ action, port, proto }) {
-  const spec = proto === 'both' ? String(port) : `${port}/${proto}`;
-  return action === 'open' ? ['allow', spec] : ['delete', 'allow', spec];
+/** Build the ufw argument array for opening/closing a public port/range (no 'ufw'/sudo prefix). */
+export function buildPortArgs({ action, portSpec, proto, description }) {
+  const spec = proto === 'both' ? String(portSpec) : `${portSpec}/${proto}`;
+  if (action === 'open') {
+    return ['allow', spec, ...(description ? ['comment', description] : [])];
+  }
+  return ['delete', 'allow', spec];
 }
 
 /** POSIX single-quote-escape one argument for safe use in a remote shell command string. */

@@ -14,12 +14,14 @@ const errMessage = (e: unknown, fallback: string): string => {
   return anyErr?.response?.data?.message || anyErr?.response?.data?.error || fallback
 }
 
+const PORT_RE = /^\d{1,5}(:\d{1,5})?$/
 const Dot = ({ kind }: { kind: 'ok' | 'warn' | 'mute' }) => <span className={`dot ${kind}`} />
 
 /**
  * Per-server Firewall section (nested in the server card, under TLS). Reads/edits the box's
- * ufw rules over SSH. Minimal two-column layout (whitelist | open ports) to match the compact
- * top-of-card styling. Collapsed by default; only queries the box when expanded.
+ * ufw rules over SSH. Minimal two-column layout (whitelist | open ports) matching the compact
+ * top-of-card styling. Collapsed by default; only queries the box when expanded. Supports
+ * single ports and ranges (e.g. 10000:20000).
  */
 export default function ServerFirewallCard({ server }: { server: AsteriskServer }) {
   const [open, setOpen] = useState(false)
@@ -28,12 +30,12 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
   const portMut = useServerFirewallPort(server.id)
 
   const [newIp, setNewIp] = useState('')
-  const [wlScope, setWlScope] = useState<'all' | 'port'>('all')
   const [wlPort, setWlPort] = useState('')
   const [wlProto, setWlProto] = useState<'tcp' | 'udp' | 'both'>('tcp')
   const [wlDesc, setWlDesc] = useState('')
   const [newPort, setNewPort] = useState('')
   const [newProto, setNewProto] = useState<'tcp' | 'udp' | 'both'>('tcp')
+  const [newPortDesc, setNewPortDesc] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [removeTarget, setRemoveTarget] = useState<BoxFirewallWhitelistEntry | null>(null)
   const [confirmText, setConfirmText] = useState('')
@@ -44,17 +46,15 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
     setActionError(null)
     const ip = newIp.trim()
     if (!ip) return
-    if (wlScope === 'port') {
-      const p = Number(wlPort)
-      if (!Number.isInteger(p) || p < 1 || p > 65535) {
-        setActionError('Port must be 1-65535')
-        return
-      }
+    const spec = wlPort.trim()
+    if (spec && !PORT_RE.test(spec)) {
+      setActionError('Port must be 1-65535 or a range like 10000:20000')
+      return
     }
     try {
       await whitelistMut.mutateAsync(
-        wlScope === 'port'
-          ? { ip, action: 'add', scope: 'port', port: Number(wlPort), proto: wlProto, description: wlDesc.trim() }
+        spec
+          ? { ip, action: 'add', scope: 'port', portSpec: spec, proto: wlProto, description: wlDesc.trim() }
           : { ip, action: 'add', scope: 'all', description: wlDesc.trim() },
       )
       setNewIp('')
@@ -73,7 +73,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
       await whitelistMut.mutateAsync(
         w.allPorts
           ? { ip: w.ip, action: 'remove', scope: 'all' }
-          : { ip: w.ip, action: 'remove', scope: 'port', port: w.port ?? undefined, proto: w.proto ?? undefined },
+          : { ip: w.ip, action: 'remove', scope: 'port', portSpec: w.portSpec ?? undefined, proto: w.proto ?? undefined },
       )
       setRemoveTarget(null)
       setConfirmText('')
@@ -84,23 +84,24 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
 
   const openPort = async () => {
     setActionError(null)
-    const port = Number(newPort)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      setActionError('Port must be 1-65535')
+    const spec = newPort.trim()
+    if (!PORT_RE.test(spec)) {
+      setActionError('Port must be 1-65535 or a range like 10000:20000')
       return
     }
     try {
-      await portMut.mutateAsync({ port, proto: newProto, action: 'open' })
+      await portMut.mutateAsync({ portSpec: spec, proto: newProto, action: 'open', description: newPortDesc.trim() })
       setNewPort('')
+      setNewPortDesc('')
     } catch (e) {
       setActionError(errMessage(e, 'Failed to open port'))
     }
   }
 
-  const closePort = async (port: number, proto: 'tcp' | 'udp' | 'both') => {
+  const closePort = async (portSpec: string, proto: 'tcp' | 'udp' | 'both') => {
     setActionError(null)
     try {
-      await portMut.mutateAsync({ port, proto, action: 'close' })
+      await portMut.mutateAsync({ portSpec, proto, action: 'close' })
     } catch (e) {
       setActionError(errMessage(e, 'Failed to close port'))
     }
@@ -108,7 +109,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
 
   const protoLabel = (p: string) => (p === 'both' ? 'tcp+udp' : p)
   const wlScopeLabel = (w: BoxFirewallWhitelistEntry) =>
-    w.allPorts ? 'all' : `:${w.port}${w.proto && w.proto !== 'both' ? `/${w.proto}` : ''}`
+    w.allPorts ? 'all ports' : `${w.portSpec}${w.proto && w.proto !== 'both' ? `/${w.proto}` : ''}`
 
   return (
     <div className="fw-sec">
@@ -145,7 +146,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                       <div className="muted sm">None</div>
                     ) : (
                       fw.whitelist.map((w) => (
-                        <div key={`${w.ip}|${w.allPorts ? 'all' : `${w.port}/${w.proto}`}`} className="row">
+                        <div key={`${w.ip}|${w.allPorts ? 'all' : `${w.portSpec}/${w.proto}`}`} className="row">
                           <Dot kind="ok" />
                           <span className="mono">{w.ip}</span>
                           <span className="scope">{wlScopeLabel(w)}</span>
@@ -165,48 +166,39 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                       ))
                     )}
                   </div>
-                  <div className="add">
+                  <div className="add-row">
                     <input
-                      className="in"
+                      className="in flex"
                       placeholder="IP or CIDR"
                       value={newIp}
                       onChange={(e) => setNewIp(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && addIp()}
                       disabled={busy}
                     />
-                    <div className="add-line">
-                      <select className="in sel" value={wlScope} onChange={(e) => setWlScope(e.target.value as 'all' | 'port')} disabled={busy}>
-                        <option value="all">all ports</option>
-                        <option value="port">one port</option>
-                      </select>
-                      {wlScope === 'port' && (
-                        <>
-                          <input
-                            className="in port"
-                            placeholder="port"
-                            value={wlPort}
-                            inputMode="numeric"
-                            onChange={(e) => setWlPort(e.target.value.replace(/[^0-9]/g, ''))}
-                            disabled={busy}
-                          />
-                          <select className="in sel" value={wlProto} onChange={(e) => setWlProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
-                            <option value="tcp">tcp</option>
-                            <option value="udp">udp</option>
-                            <option value="both">both</option>
-                          </select>
-                        </>
-                      )}
-                    </div>
                     <input
-                      className="in"
-                      placeholder="note (optional)"
+                      className="in flex"
+                      placeholder="note"
                       value={wlDesc}
                       maxLength={120}
                       onChange={(e) => setWlDesc(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && addIp()}
                       disabled={busy}
                     />
-                    <button className="txt add" onClick={addIp} disabled={busy || !newIp.trim()}>+ add IP</button>
+                    <input
+                      className="in port"
+                      placeholder="port (all)"
+                      value={wlPort}
+                      inputMode="numeric"
+                      onChange={(e) => setWlPort(e.target.value.replace(/[^0-9:]/g, ''))}
+                      onKeyDown={(e) => e.key === 'Enter' && addIp()}
+                      disabled={busy}
+                    />
+                    <select className="in sel" value={wlProto} onChange={(e) => setWlProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
+                      <option value="tcp">tcp</option>
+                      <option value="udp">udp</option>
+                      <option value="both">both</option>
+                    </select>
+                    <button className="txt add" onClick={addIp} disabled={busy || !newIp.trim()}>+ add</button>
                   </div>
                 </div>
 
@@ -218,56 +210,64 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                       <div className="muted sm">None</div>
                     ) : (
                       fw.ports.map((p) => (
-                        <div key={`${p.port}/${p.proto}`} className="row">
+                        <div key={`${p.portSpec}/${p.proto}`} className="row">
                           <Dot kind="ok" />
-                          <span className="mono">{p.port}<span className="proto">/{protoLabel(p.proto)}</span></span>
+                          <span className="mono">{p.portSpec}<span className="proto">/{protoLabel(p.proto)}</span></span>
                           {p.comment && <span className="note" title={p.comment}>{p.comment}</span>}
                           {p.protected ? (
                             <span className="lock">locked</span>
                           ) : (
-                            <button className="txt danger" onClick={() => closePort(p.port, p.proto)} disabled={busy}>close</button>
+                            <button className="txt danger" onClick={() => closePort(p.portSpec, p.proto)} disabled={busy}>close</button>
                           )}
                         </div>
                       ))
                     )}
                   </div>
-                  <div className="add">
-                    <div className="add-line">
-                      <input
-                        className="in port"
-                        placeholder="port"
-                        value={newPort}
-                        inputMode="numeric"
-                        onChange={(e) => setNewPort(e.target.value.replace(/[^0-9]/g, ''))}
-                        onKeyDown={(e) => e.key === 'Enter' && openPort()}
-                        disabled={busy}
-                      />
-                      <select className="in sel" value={newProto} onChange={(e) => setNewProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
-                        <option value="tcp">tcp</option>
-                        <option value="udp">udp</option>
-                        <option value="both">both</option>
-                      </select>
-                      <button className="txt add" onClick={openPort} disabled={busy || !newPort}>+ open port</button>
-                    </div>
+                  <div className="add-row">
+                    <input
+                      className="in port"
+                      placeholder="port / range"
+                      value={newPort}
+                      inputMode="numeric"
+                      onChange={(e) => setNewPort(e.target.value.replace(/[^0-9:]/g, ''))}
+                      onKeyDown={(e) => e.key === 'Enter' && openPort()}
+                      disabled={busy}
+                    />
+                    <input
+                      className="in flex"
+                      placeholder="note"
+                      value={newPortDesc}
+                      maxLength={120}
+                      onChange={(e) => setNewPortDesc(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && openPort()}
+                      disabled={busy}
+                    />
+                    <select className="in sel" value={newProto} onChange={(e) => setNewProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
+                      <option value="tcp">tcp</option>
+                      <option value="udp">udp</option>
+                      <option value="both">both</option>
+                    </select>
+                    <button className="txt add" onClick={openPort} disabled={busy || !newPort.trim()}>+ open</button>
                   </div>
-
-                  {fw.other.length > 0 && (
-                    <>
-                      <div className="col-head mt">Other <span className="col-note">read-only</span></div>
-                      <div className="rows">
-                        {fw.other.map((r, i) => (
-                          <div key={i} className="row">
-                            <Dot kind="mute" />
-                            <span className="mono">{r.to}</span>
-                            <span className="mono dim">from {r.from}</span>
-                            {r.comment && <span className="note" title={r.comment}>{r.comment}</span>}
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
                 </div>
               </div>
+
+              {/* Other rules (read-only) — rare now that ranges are editable */}
+              {fw.other.length > 0 && (
+                <div className="other">
+                  <div className="col-head mt">Other <span className="col-note">read-only</span></div>
+                  <div className="rows">
+                    {fw.other.map((r, i) => (
+                      <div key={i} className="row">
+                        <Dot kind="mute" />
+                        <span className="mono">{r.to}</span>
+                        <span className="mono dim">from {r.from}</span>
+                        {r.comment && <span className="note" title={r.comment}>{r.comment}</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="foot">
                 Changes apply to this box&apos;s ufw over SSH. Control IP
@@ -283,7 +283,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
           <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
             <div className="modal-title">Delete whitelist rule</div>
             <p className="modal-body">
-              Remove firewall access for <strong>{removeTarget.ip}</strong> ({removeTarget.allPorts ? 'all ports' : `port ${removeTarget.port}`}) on <strong>{server.name}</strong>. This cannot be undone.
+              Remove firewall access for <strong>{removeTarget.ip}</strong> ({removeTarget.allPorts ? 'all ports' : `port ${removeTarget.portSpec}`}) on <strong>{server.name}</strong>. This cannot be undone.
             </p>
             <label className="modal-field">
               <span>Type proceed to confirm</span>
@@ -348,15 +348,16 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
         .txt:hover:not(:disabled) { text-decoration: underline; }
         .txt:disabled { opacity: 0.45; cursor: not-allowed; }
         .txt.danger:hover:not(:disabled) { color: #c0362c; }
-        .txt.add { align-self: flex-start; margin-top: 4px; color: var(--app-accent, #4f46e5); }
+        .txt.add { color: var(--app-accent, #4f46e5); }
 
-        .add { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-        .add-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-        .in { height: 32px; padding: 0 10px; border: 1px solid #e9e9e7; border-radius: 6px; font-size: 13px; color: #37352f; outline: none; width: 100%; box-sizing: border-box; font-family: inherit; }
+        .add-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+        .in { height: 32px; padding: 0 10px; border: 1px solid #e9e9e7; border-radius: 6px; font-size: 13px; color: #37352f; outline: none; box-sizing: border-box; font-family: inherit; }
         .in:focus { border-color: var(--app-accent, #4f46e5); box-shadow: 0 0 0 2px var(--app-accent-ring, rgba(79,70,229,0.15)); }
-        .in.sel { width: auto; background: #fff; }
-        .in.port { width: 84px; }
+        .in.flex { flex: 1 1 60px; min-width: 0; }
+        .in.port { flex: 0 0 96px; }
+        .in.sel { flex: 0 0 auto; background: #fff; }
 
+        .other { margin-top: 2px; }
         .foot { margin-top: 16px; font-size: 13px; color: #9ca3af; line-height: 1.5; }
 
         /* ---- Standard wisecall dialog ---- */

@@ -5,13 +5,15 @@ export interface BoxFirewallWhitelistEntry {
   ip: string
   allPorts: boolean
   port: number | null
+  portSpec: string | null
   proto: 'tcp' | 'udp' | 'both' | null
   comment: string
   protected: boolean
 }
 
 export interface BoxFirewallPortEntry {
-  port: number
+  port: number | null
+  portSpec: string
   proto: 'tcp' | 'udp' | 'both'
   protected: boolean
   comment: string
@@ -41,15 +43,16 @@ export interface BoxFirewallWhitelistPayload {
   ip: string
   action: 'add' | 'remove'
   scope: 'all' | 'port'
-  port?: number
+  portSpec?: string
   proto?: 'tcp' | 'udp' | 'both'
   description?: string
 }
 
 export interface BoxFirewallPortPayload {
-  port: number
+  portSpec: string
   proto: 'tcp' | 'udp' | 'both'
   action: 'open' | 'close'
+  description?: string
 }
 
 const base = (id: string) => `/api/v1/integrations/asterisk/servers/${id}/firewall`

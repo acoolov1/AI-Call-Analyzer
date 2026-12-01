@@ -6,7 +6,7 @@ import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
 import {
   validateIpOrCidr,
-  validatePort,
+  validatePortSpec,
   validateProto,
   sanitizeComment,
   parseStatus,
@@ -85,14 +85,17 @@ export class AsteriskServerFirewallController {
       const scope = String(req.body?.scope || 'all').toLowerCase();
       if (!['all', 'port'].includes(scope)) throw new BadRequestError("scope must be 'all' or 'port'");
 
-      let port = null;
+      let portSpec = null;
       let proto = null;
       if (scope === 'port') {
-        const portCheck = validatePort(req.body?.port);
+        const portCheck = validatePortSpec(req.body?.portSpec ?? req.body?.port);
         const protoCheck = validateProto(req.body?.proto);
-        if (!portCheck.valid) throw new BadRequestError('Port must be an integer 1-65535');
+        if (!portCheck.valid) throw new BadRequestError('Port must be 1-65535 or a range like 10000:20000');
         if (!protoCheck.valid) throw new BadRequestError("proto must be 'tcp', 'udp', or 'both'");
-        port = portCheck.value;
+        if (portCheck.isRange && protoCheck.value === 'both') {
+          throw new BadRequestError('A protocol (TCP or UDP) is required for a port range');
+        }
+        portSpec = portCheck.spec;
         proto = protoCheck.value;
       }
 
@@ -103,9 +106,9 @@ export class AsteriskServerFirewallController {
       }
 
       const description = sanitizeComment(req.body?.description);
-      await runUfw(server, buildWhitelistArgs({ action, ip, scope, port, proto, description }));
+      await runUfw(server, buildWhitelistArgs({ action, ip, scope, portSpec, proto, description }));
       logger.warn(
-        { userId: req.user?.id, serverId: server.id, action, ip, scope, port, proto },
+        { userId: req.user?.id, serverId: server.id, action, ip, scope, portSpec, proto },
         'Box firewall whitelist change'
       );
       res.json({ success: true, data: await readState(server) });
@@ -120,23 +123,27 @@ export class AsteriskServerFirewallController {
       const server = await getServerWithSecrets(req.params.id);
 
       const action = String(req.body?.action || '').toLowerCase();
-      const portCheck = validatePort(req.body?.port);
+      const portCheck = validatePortSpec(req.body?.portSpec ?? req.body?.port);
       const protoCheck = validateProto(req.body?.proto);
-      if (!portCheck.valid) throw new BadRequestError('Port must be an integer 1-65535');
+      if (!portCheck.valid) throw new BadRequestError('Port must be 1-65535 or a range like 10000:20000');
       if (!protoCheck.valid) throw new BadRequestError("proto must be 'tcp', 'udp', or 'both'");
       if (!['open', 'close'].includes(action)) throw new BadRequestError("action must be 'open' or 'close'");
+      if (portCheck.isRange && protoCheck.value === 'both') {
+        throw new BadRequestError('A protocol (TCP or UDP) is required for a port range');
+      }
 
-      const port = portCheck.value;
+      const portSpec = portCheck.spec;
       const proto = protoCheck.value;
 
-      if (action === 'close' && BOX_PROTECTED_PORTS.includes(port)) {
+      if (action === 'close' && !portCheck.isRange && BOX_PROTECTED_PORTS.includes(portCheck.startPort)) {
         throw new BadRequestError(
-          `Port ${port} is a wisecall control-plane port (SSH/AMI/ARI) and cannot be closed from here.`
+          `Port ${portSpec} is a wisecall control-plane port (SSH/AMI/ARI) and cannot be closed from here.`
         );
       }
 
-      await runUfw(server, buildPortArgs({ action, port, proto }));
-      logger.warn({ userId: req.user?.id, serverId: server.id, action, port, proto }, 'Box firewall port change');
+      const description = sanitizeComment(req.body?.description);
+      await runUfw(server, buildPortArgs({ action, portSpec, proto, description }));
+      logger.warn({ userId: req.user?.id, serverId: server.id, action, portSpec, proto }, 'Box firewall port change');
       res.json({ success: true, data: await readState(server) });
     } catch (error) {
       if (error.code === 'NOT_FOUND') return next(new NotFoundError('Asterisk server'));
