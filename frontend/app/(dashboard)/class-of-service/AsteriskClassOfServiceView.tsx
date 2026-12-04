@@ -1,7 +1,7 @@
 'use client'
 
 // -----------------------------------------------------------------------------------------
-// Class of Service page — native Asterisk backend (no FreePBX equivalent).
+// Class of Service page — native Asterisk backend.
 //
 // A class of service is a dialplan context that `include`s the base internal context plus the
 // outbound routes the class allows. Each extension points at one class (Extensions modal); the

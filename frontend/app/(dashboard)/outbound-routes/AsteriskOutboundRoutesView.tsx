@@ -3,9 +3,8 @@
 // -----------------------------------------------------------------------------------------
 // Outbound Routes page — native Asterisk backend.
 //
-// Rendered by app/(dashboard)/outbound-routes/page.tsx for accounts whose pbx_platform is
-// 'asterisk'. Mirrors the FreePBX Outbound Routes UI (same table, same wide modal with dial
-// patterns + ordered trunk failover), but talks to the per-account Asterisk tenant. Native
+// Rendered by app/(dashboard)/outbound-routes/page.tsx. The Outbound Routes UI (table + wide
+// modal with dial patterns + ordered trunk failover) talks to the per-account Asterisk tenant. Native
 // Asterisk dialplan: each pattern becomes `exten => _<prefix><match>` dialed to the ordered
 // trunks; the dialed prefix is stripped and `prepend` concatenated. Per-extension access is
 // handled by Class of Service (not per-route allowed-extensions), so that section is gone.

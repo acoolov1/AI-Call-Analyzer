@@ -144,7 +144,7 @@ export default function WebphonePage() {
         // "complete" OR this timeout fires; its default is 5000ms, which — when the single
         // STUN srflx candidate is slow/blocked — adds a ~5s delay before every call starts.
         // Host candidates (+ whatever srflx arrives within the window) are enough for
-        // intra-PBX calls since Asterisk/FreePBX do their own ICE on the media side.
+        // intra-PBX calls since Asterisk does its own ICE on the media side.
         iceGatheringTimeout: ICE_GATHERING_TIMEOUT_MS,
         constraints: { audio: true, video: false },
       },

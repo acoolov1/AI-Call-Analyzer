@@ -66,7 +66,7 @@ async function testOpenAITranscription() {
     
     console.log('\n✅ OpenAI connection test complete!');
     console.log('\n💡 To test actual transcription, you would need to:');
-    console.log('   1. Make a test call to your Twilio number');
+    console.log('   1. Make a test call into your Wisecall number');
     console.log('   2. Check the backend logs for transcription progress');
     console.log('   3. Check the database to see if transcript was saved');
     

@@ -5,7 +5,6 @@ import { logger } from '../utils/logger.js';
 const results = {
   database: { status: 'pending', message: '' },
   redis: { status: 'pending', message: '' },
-  twilio: { status: 'pending', message: '' },
   openai: { status: 'pending', message: '' },
   supabase: { status: 'pending', message: '' },
 };
@@ -63,33 +62,6 @@ async function testRedis() {
     console.log('⚠️  Redis: Connection failed (optional - background jobs will not work)');
     console.log('   Error:', error.message);
     console.log('   💡 Tip: Redis is optional. Install it for background job processing.');
-  }
-}
-
-async function testTwilio() {
-  try {
-    console.log('\n📞 Testing Twilio Configuration...');
-    if (!config.twilio.accountSid || !config.twilio.authToken) {
-      throw new Error('TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN not set');
-    }
-    
-    // Just validate credentials are present and format
-    if (config.twilio.accountSid.length < 30) {
-      throw new Error('TWILIO_ACCOUNT_SID appears to be invalid (too short)');
-    }
-    
-    results.twilio = {
-      status: 'success',
-      message: 'Credentials configured (not testing API call to avoid charges)',
-    };
-    console.log('✅ Twilio: Credentials configured');
-  } catch (error) {
-    results.twilio = {
-      status: 'failed',
-      message: error.message,
-    };
-    console.log('❌ Twilio: Configuration issue');
-    console.log('   Error:', error.message);
   }
 }
 
@@ -152,7 +124,6 @@ async function runAllTests() {
   
   await testDatabase();
   await testRedis();
-  await testTwilio();
   await testOpenAI();
   await testSupabase();
   

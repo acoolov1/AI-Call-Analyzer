@@ -3,9 +3,8 @@
 // -----------------------------------------------------------------------------------------
 // Inbound Routes page — native Asterisk backend.
 //
-// Rendered by app/(dashboard)/inbound-routes/page.tsx for accounts whose pbx_platform is
-// 'asterisk'. Mirrors the FreePBX Inbound Routes UI (same table + modal), but talks to the
-// per-account Asterisk tenant. Destinations are limited to an extension or hangup (native
+// Rendered by app/(dashboard)/inbound-routes/page.tsx. The Inbound Routes UI (table + modal)
+// talks to the per-account Asterisk tenant. Destinations are limited to an extension or hangup (native
 // Asterisk Goto / Hangup), and a DID is required (specific DIDs merge into the trunk landing
 // contexts and win over the catch-all).
 // -----------------------------------------------------------------------------------------

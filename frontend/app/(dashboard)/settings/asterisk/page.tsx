@@ -9,7 +9,7 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAsteriskTenant } from '@/hooks/use-asterisk-tenant'
 import type { AsteriskServerStatus, AsteriskTenantStatus } from '@/lib/asterisk'
-import { Server, Settings, Link2, ServerCog } from 'lucide-react'
+import { Server, Settings, Link2 } from 'lucide-react'
 
 function StatusBadge({ status }: { status: AsteriskServerStatus | AsteriskTenantStatus }) {
   const map: Record<string, { label: string; color: string; bg: string }> = {
@@ -49,8 +49,6 @@ export default function AsteriskIntegrationPage() {
 
   const { data: tenantCtx, isLoading: isTenantLoading, error: tenantError } = useAsteriskTenant()
   const tenant = tenantCtx?.tenant ?? null
-  const pbxPlatform = tenantCtx?.pbxPlatform ?? 'freepbx'
-  const needsProvision = !tenant && pbxPlatform === 'asterisk'
 
   if (status === 'loading' || isUserLoading || isTenantLoading) {
     return <DashboardLayout><div /></DashboardLayout>
@@ -71,7 +69,6 @@ export default function AsteriskIntegrationPage() {
           <div>
             <h1 className="page-title">Asterisk Integration</h1>
             <p className="page-subtitle">
-              The PBX platform (FreePBX or Wisecall Asterisk) is chosen when the account is created.
               Wisecall Asterisk accounts are served by a tenant on a multi-tenant Asterisk server.
             </p>
           </div>
@@ -132,27 +129,16 @@ export default function AsteriskIntegrationPage() {
                 </div>
               </div>
             </div>
-          ) : needsProvision ? (
+          ) : (
             <div className="settings-section">
               <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Link2 size={18} /> Tenant Missing
               </h2>
               <div className="settings-message error">
-                This account is set to <strong>Wisecall Asterisk</strong> but has no tenant. Tenants are
-                created automatically when an Asterisk account is created (and only if the target server is
-                reachable), so this is an unexpected state. Please recreate the account, or contact support.
+                This account has no Asterisk tenant yet. Tenants are created automatically when an
+                account is created (and only if the target server is reachable), so this is an
+                unexpected state. Please recreate the account, or contact support.
               </div>
-            </div>
-          ) : (
-            <div className="settings-section">
-              <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <ServerCog size={18} /> FreePBX Account
-              </h2>
-              <p className="page-subtitle" style={{ marginTop: 0 }}>
-                This is a <strong>FreePBX</strong> account, so the Wisecall Asterisk integration is not used here.
-                Manage its PBX from the <Link href="/settings/freepbx">FreePBX Integration</Link> page.
-                The platform is selected when the account is created.
-              </p>
             </div>
           )}
         </div>

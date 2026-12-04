@@ -35,8 +35,6 @@ export class AdminUsersController {
           ...user,
           callCount: parseInt(callCountResult.rows[0].count, 10),
           hasOpenAISettings: userDetail.openaiSettings?.hasApiKey || false,
-          hasFreePBXSettings: userDetail.freepbxSettings?.enabled || false,
-          hasTwilioSettings: Boolean(userDetail.twilioSettings),
           accounts: (userDetail.accessibleAccounts || []).map((account) => ({
             accountId: account.accountId,
             accountName: account.accountName,

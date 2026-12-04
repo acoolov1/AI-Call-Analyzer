@@ -7,8 +7,7 @@ export interface GlobalProvisionSettingsResponse {
 }
 
 /**
- * Instance-wide (global) phone-provisioning settings used by the Asterisk side.
- * The FreePBX side keeps using per-account settings (useAccountSettings).
+ * Instance-wide (global) phone-provisioning settings.
  */
 export function useGlobalProvisionSettings(opts?: { enabled?: boolean }) {
   return useQuery<GlobalProvisionSettingsResponse>({

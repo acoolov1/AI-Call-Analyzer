@@ -3,16 +3,14 @@
 // -----------------------------------------------------------------------------------------
 // Users page — native Asterisk accounts.
 //
-// Rendered by app/(dashboard)/users/page.tsx for accounts whose pbx_platform is 'asterisk'.
-// It mirrors the FreePBX Users UI exactly (same table, same create/edit modal, same CSS) and
-// reuses the SAME core identity backend (account members live in the core Supabase DB — name,
+// Rendered by app/(dashboard)/users/page.tsx. It presents the Users UI (table + create/edit
+// modal) and reuses the SAME core identity backend (account members live in the core DB — name,
 // email, role, status, site, timezone, app/portal access are platform identity, not PBX
-// data, so they are shared by both PBX types and never duplicated).
+// data, so they are never duplicated).
 //
-// The only Asterisk-specific part is the derived "Extension" and "Devices" columns: for an
-// Asterisk account a user's extensions live in wisecall_asterisk (asterisk_extensions, keyed
-// by assigned_user_id) with their SIP devices, instead of the core user_extensions/devices
-// tables FreePBX syncs into. We read the tenant's extensions once (useAsteriskExtensions) and
+// The only Asterisk-specific part is the derived "Extension" and "Devices" columns: an
+// account user's extensions live in wisecall_asterisk (asterisk_extensions, keyed
+// by assigned_user_id) with their SIP devices. We read the tenant's extensions once (useAsteriskExtensions) and
 // map them to users by assigned_user_id on the client — no extra backend needed.
 // -----------------------------------------------------------------------------------------
 

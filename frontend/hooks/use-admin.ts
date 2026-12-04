@@ -18,8 +18,6 @@ export interface AdminUser {
   updatedAt: string;
   callCount: number;
   hasOpenAISettings: boolean;
-  hasFreePBXSettings: boolean;
-  hasTwilioSettings: boolean;
   defaultAccountId?: string | null;
   defaultAccountName?: string;
   defaultRole?: 'account_owner' | 'account_admin' | 'user' | 'admin' | 'super_admin';

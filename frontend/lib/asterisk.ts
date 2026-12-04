@@ -130,7 +130,7 @@ export interface AsteriskExtensionDevice {
   linkedHardware?: { label: string; model: string | null; type: string } | null
 }
 
-/** FreePBX-parity extension types (type grouping + per-type permissions). */
+/** Extension types (type grouping + per-type permissions). */
 export type AsteriskExtensionType = 'user' | 'department' | 'common_area' | 'room'
 export const ASTERISK_EXTENSION_TYPES: AsteriskExtensionType[] = ['user', 'department', 'common_area', 'room']
 
@@ -158,7 +158,7 @@ export interface AsteriskExtension {
   webphoneEnabled: boolean
 }
 
-/** Dialer credentials returned for an extension's webphone (mirrors the FreePBX shape). */
+/** Dialer credentials returned for an extension's webphone. */
 export interface AsteriskWebphoneCredentials {
   wssUrl: string
   wsPath: string
@@ -201,7 +201,7 @@ export interface AsteriskExtensionInput {
   cosId?: string | null
 }
 
-/** Partial edit of an existing extension (FreePBX edit form; all keys optional). */
+/** Partial edit of an existing extension (all keys optional). */
 export interface AsteriskExtensionUpdateInput {
   type?: AsteriskExtensionType
   assignedUserId?: string | null
@@ -239,7 +239,7 @@ export interface AsteriskAddDeviceInput {
 /** Live registration presence per device, keyed by SIP username (e.g. "t1003-500"). */
 export type AsteriskExtensionStatusMap = Record<string, { online: boolean; rttMs: number | null; ip?: string | null }>
 
-// ---- Trunks (external SIP provider lines; FreePBX/VitalPBX trunk model) ----------------
+// ---- Trunks (external SIP provider lines) ----------------------------------------------
 
 export type AsteriskTrunkAuthMode = 'ip' | 'userpass'
 export type AsteriskTrunkRegister = 'none' | 'send'
@@ -327,7 +327,7 @@ export type AsteriskTrunkStatusMap = Record<string, AsteriskTrunkStatus>
 
 // ---- Outbound routes (native Asterisk dial patterns -> ordered trunks) -----------------
 
-/** One dial pattern: prepend / prefix / match (FreePBX model). No CID — CoS handles access. */
+/** One dial pattern: prepend / prefix / match. No CID — CoS handles access. */
 export interface AsteriskOutboundRoutePattern {
   id?: string
   prepend: string

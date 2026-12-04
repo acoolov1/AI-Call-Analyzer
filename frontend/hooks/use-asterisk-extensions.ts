@@ -8,7 +8,7 @@ const BASE = '/api/v1/integrations/asterisk/extensions'
 
 /**
  * Whether the CURRENT user owns a webphone-enabled Asterisk extension. Drives the top-left
- * sidebar launcher for Asterisk accounts (parity with FreePBX useMyWebphone). Auth-only;
+ * sidebar launcher for Asterisk accounts. Auth-only;
  * resolved on the backend by assigned_user_id.
  */
 export function useMyAsteriskWebphone(options?: { enabled?: boolean }) {
@@ -95,7 +95,7 @@ export function useCreateAsteriskExtension() {
   })
 }
 
-/** Edit an existing extension (FreePBX edit form: type, owner, name, voicemail, transport). */
+/** Edit an existing extension (type, owner, name, voicemail, transport). */
 export function useUpdateAsteriskExtension() {
   const queryClient = useQueryClient()
   const scope = useAdminScope()

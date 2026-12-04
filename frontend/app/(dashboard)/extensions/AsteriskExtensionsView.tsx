@@ -3,22 +3,21 @@
 // -----------------------------------------------------------------------------------------
 // Extensions page — native Asterisk backend.
 //
-// Rendered by app/(dashboard)/extensions/page.tsx for accounts whose pbx_platform is
-// 'asterisk'. It mirrors the FreePBX Extensions UI (same grouped-by-type table, same
-// per-type permission gating, same create/edit/delete modal — identical field order,
-// labels, hints and checkbox look), but talks to the per-account Asterisk tenant instead
-// of a FreePBX box. The code is written fresh for our data model (it is NOT a copy of the
-// FreePBX page): no GraphQL, no physical-device/ATA provisioning, no bulk-edit machinery.
+// Rendered by app/(dashboard)/extensions/page.tsx. It presents the Extensions UI (grouped-by-type
+// table, per-type permission gating, create/edit/delete modal with a clear field order,
+// labels, hints and checkbox look) and talks to the per-account Asterisk tenant. The code is
+// written fresh for our data model: no GraphQL, no physical-device/ATA provisioning, no
+// bulk-edit machinery.
 //
-// Differences from FreePBX, by design:
+// Design notes:
 //   * Presence: instead of one Online/Offline badge, we show ONE small dot per registered
 //     DEVICE (wisecall purple when online, gray when offline). The browser webphone device
 //     shows as a same-size globe icon. Hover reveals "t1003-500 · Online · 32ms · primary".
 //   * Webphone LAUNCH lives in the top-left sidebar (per-user, resolved by assigned user),
 //     not per row.
 //   * Device MANAGEMENT (add/reveal/regenerate/remove SIP devices, physical phones) is
-//     deferred to the future Devices page; the modal shows a READ-ONLY device list, exactly
-//     like FreePBX ("Manage device assignments from the Devices page.").
+//     deferred to the future Devices page; the modal shows a READ-ONLY device list
+//     ("Manage device assignments from the Devices page.").
 // -----------------------------------------------------------------------------------------
 
 import { useCallback, useMemo, useState } from 'react'
@@ -64,7 +63,7 @@ const TYPE_LABELS: Record<AsteriskExtensionType, string> = {
 
 type DeviceState = { online: boolean; rttMs: number | null; ip?: string | null }
 
-/** FreePBX-parity random SIP password (A–Z a–z 0–9, no ambiguous punctuation). */
+/** Random SIP password (A–Z a–z 0–9, no ambiguous punctuation). */
 function generateRandomSecret(length = 24) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
   const arr = new Uint8Array(length)
@@ -220,7 +219,7 @@ export default function AsteriskExtensionsView() {
   const [addDeviceLabel, setAddDeviceLabel] = useState('')
   const [addDeviceTransport, setAddDeviceTransport] = useState<AsteriskTransport>('')
 
-  // Account members shaped for the Assigned-User dropdown (same source as FreePBX).
+  // Account members shaped for the Assigned-User dropdown.
   const assignableUsers = useMemo(() => {
     return (members || [])
       .map((m) => {
@@ -279,7 +278,7 @@ export default function AsteriskExtensionsView() {
 
   const notify = (type: 'success' | 'error' | 'info', message: string) => setNotification({ type, message })
 
-  // Keep display name in sync with the assigned user's full name (FreePBX behavior).
+  // Keep display name in sync with the assigned user's full name.
   const handleAssignedUserChange = (userId: string) => {
     const u = assignableUsers.find((m) => m.id === userId)
     setForm((p) => ({ ...p, assignedUserId: userId, name: u?.fullName || '', voicemailToEmail: u?.email || '' }))
@@ -340,8 +339,8 @@ export default function AsteriskExtensionsView() {
       webphoneEnabled: ext.webphoneEnabled,
     })
     setModalOpen(true)
-    // Prefill the Password field from the primary device's secret (FreePBX prefills from its
-    // stored extPassword; ours is encrypted at rest, so we reveal the primary device).
+    // Prefill the Password field from the primary device's secret (encrypted at rest, so we
+    // reveal the primary device).
     if (ext.device?.id) {
       try {
         const res = await revealMutation.mutateAsync({ extId: ext.id, deviceId: ext.device.id })
@@ -597,7 +596,7 @@ export default function AsteriskExtensionsView() {
                       const assigned = ext.type === 'user' ? memberName(ext.assignedUserId) : ''
                       const devices = orderedDevices(ext)
                       // Hardware phones linked to this extension's SIP devices (label + model),
-                      // de-duped across devices. Mirrors the FreePBX "Device" column.
+                      // de-duped across devices.
                       const hardware = Array.from(new Set(
                         (ext.devices || [])
                           .map((d) => d.linkedHardware)
@@ -654,7 +653,7 @@ export default function AsteriskExtensionsView() {
         )}
       </div>
 
-      {/* Create / Edit modal — field order + labels mirror the FreePBX extension modal. */}
+      {/* Create / Edit modal. */}
       {modalOpen && (
         <div className="modal-overlay" onClick={closeModal}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>

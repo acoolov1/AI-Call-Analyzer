@@ -35,7 +35,7 @@ export function canAccessAdminPanel(user: User | null | undefined): boolean {
  */
 export function canAccessSettings(
   user: User | null | undefined,
-  settingType: 'twilio' | 'freepbx' | 'openai' | 'account' | 'preferences'
+  settingType: 'openai' | 'account' | 'preferences'
 ): boolean {
   if (!canUseApp(user)) {
     return false;
@@ -69,8 +69,6 @@ export function getAllowedMenuItems(user: User | null | undefined) {
     : [];
 
   const adminSettings = [
-    { href: '/settings/twilio', label: 'Twilio Call Settings' },
-    { href: '/settings/freepbx', label: 'FreePBX Integration' },
     { href: '/settings/asterisk', label: 'Asterisk Integration' },
     { href: '/settings/openai', label: 'OpenAI Integration' },
   ];
