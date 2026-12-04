@@ -4,9 +4,9 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // recommended for GCM
 
 function getKey() {
-  const secret = process.env.FREEPBX_CRED_SECRET;
+  const secret = process.env.WISECALL_CRED_SECRET;
   if (!secret) {
-    throw new Error('FREEPBX_CRED_SECRET is required for credential encryption');
+    throw new Error('WISECALL_CRED_SECRET is required for credential encryption');
   }
   return crypto.createHash('sha256').update(secret).digest();
 }
