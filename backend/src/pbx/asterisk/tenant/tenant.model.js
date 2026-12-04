@@ -59,6 +59,20 @@ export class AsteriskTenant {
     return res.rows[0].cnt;
   }
 
+  /**
+   * Count ALL tenants on a server regardless of status. Mirrors the `tenants.server_id`
+   * FK (ON DELETE RESTRICT): any leftover tenant row — disabled included — blocks a server
+   * delete, so the delete guard uses this to fail with a clean message instead of a raw FK
+   * error.
+   */
+  static async countByServer(serverId) {
+    const res = await asteriskQuery(
+      `SELECT COUNT(*)::int AS cnt FROM tenants WHERE server_id = $1`,
+      [serverId]
+    );
+    return res.rows[0].cnt;
+  }
+
   static async create(input) {
     const res = await asteriskQuery(
       `INSERT INTO tenants

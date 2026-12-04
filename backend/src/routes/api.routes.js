@@ -4,6 +4,7 @@ import { StatsController } from '../core/controllers/stats.controller.js';
 import { UserController } from '../core/controllers/user.controller.js';
 import freepbxRoutes from '../pbx/freepbx/routes.js';
 import { YealinkProvisionController } from '../core/controllers/yealink-provision.controller.js';
+import { GlobalSettingsController } from '../core/controllers/global-settings.controller.js';
 import { DevicesController } from '../core/controllers/devices.controller.js';
 import { OpenAIController } from '../core/controllers/openai.controller.js';
 import { OpenAIUsageController } from '../core/controllers/openai-usage.controller.js';
@@ -110,6 +111,10 @@ router.post('/yealink/provisions', YealinkProvisionController.upsert);
 router.delete('/yealink/provisions/:extensionId', YealinkProvisionController.remove);
 router.get('/yealink/provisions/:extensionId/download', YealinkProvisionController.download);
 router.get('/yealink/provision-logs', YealinkProvisionController.listLogs);
+
+// Global (instance-wide) provisioning settings — used by the Asterisk side
+router.get('/yealink/global-provision-settings', GlobalSettingsController.getProvisionSettings);
+router.patch('/yealink/global-provision-settings', GlobalSettingsController.saveProvisionSettings);
 
 // OpenAI routes
 router.post('/integrations/openai/test', OpenAIController.testConnection);

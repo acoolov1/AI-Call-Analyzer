@@ -2,12 +2,15 @@
 
 import { useState } from 'react'
 import type { AsteriskServer } from '@/lib/asterisk'
+import StatusDot from '@/components/StatusDot'
 import {
   useServerFirewall,
   useServerFirewallWhitelist,
   useServerFirewallPort,
+  useServerListeningPorts,
   type BoxFirewallWhitelistEntry,
 } from '@/hooks/use-asterisk-firewall'
+import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 
 const errMessage = (e: unknown, fallback: string): string => {
   const anyErr = e as { response?: { data?: { message?: string; error?: string } } }
@@ -15,7 +18,6 @@ const errMessage = (e: unknown, fallback: string): string => {
 }
 
 const PORT_RE = /^\d{1,5}(:\d{1,5})?$/
-const Dot = ({ kind }: { kind: 'ok' | 'warn' | 'mute' }) => <span className={`dot ${kind}`} />
 
 /**
  * Per-server Firewall section (nested in the server card, under TLS). Reads/edits the box's
@@ -25,7 +27,15 @@ const Dot = ({ kind }: { kind: 'ok' | 'warn' | 'mute' }) => <span className={`do
  */
 export default function ServerFirewallCard({ server }: { server: AsteriskServer }) {
   const [open, setOpen] = useState(false)
+  const [showPorts, setShowPorts] = useState(false)
+  const { data: section } = useServerSectionStatus(server.id)
   const { data: fw, isLoading, error } = useServerFirewall(server.id, { enabled: open })
+  const {
+    data: portsData,
+    isFetching: portsFetching,
+    error: portsError,
+    refetch: refetchPorts,
+  } = useServerListeningPorts(server.id, { enabled: open && showPorts })
   const whitelistMut = useServerFirewallWhitelist(server.id)
   const portMut = useServerFirewallPort(server.id)
 
@@ -114,21 +124,37 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
   return (
     <div className="fw-sec">
       <div className="fw-head">
-        <span className="fw-title">Firewall (ufw)</span>
-        {open && fw && (
-          <span className="fw-meta">
-            <Dot kind={fw.active ? 'ok' : 'warn'} />
-            {fw.active ? 'active' : 'inactive'}
-            {fw.defaults?.incoming ? ` · default ${fw.defaults.incoming} in` : ''}
-          </span>
-        )}
+        <StatusDot on={section?.firewall?.active} title={section?.firewall?.active ? 'ufw active' : 'ufw inactive'} />
+        <span className="fw-title">Firewall</span>
         <button className="link-btn" onClick={() => setOpen((v) => !v)}>
-          {open ? 'Hide' : 'Manage'}
+          {open ? 'Hide' : 'Show'}
         </button>
       </div>
 
       {open && (
         <div className="fw-body">
+          <div className="ports-bar">
+            <button className="txt add" onClick={() => setShowPorts((v) => !v)}>
+              {showPorts ? 'Hide listening ports' : 'Listening ports'}
+            </button>
+            {showPorts && (
+              <button className="txt" onClick={() => refetchPorts()} disabled={portsFetching}>
+                {portsFetching ? 'refreshing…' : 'refresh'}
+              </button>
+            )}
+          </div>
+          {showPorts && (
+            <div className="ports-out">
+              {portsFetching && !portsData ? (
+                <div className="muted">Reading listening ports over SSH…</div>
+              ) : portsError ? (
+                <div className="err">{errMessage(portsError, 'Failed to read listening ports from the box.')}</div>
+              ) : (
+                <pre className="ports-pre">{portsData?.output || 'No listening ports returned.'}</pre>
+              )}
+            </div>
+          )}
+
           {isLoading ? (
             <div className="muted">Connecting to box over SSH…</div>
           ) : error || !fw ? (
@@ -147,7 +173,6 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                     ) : (
                       fw.whitelist.map((w) => (
                         <div key={`${w.ip}|${w.allPorts ? 'all' : `${w.portSpec}/${w.proto}`}`} className="row">
-                          <Dot kind="ok" />
                           <span className="mono">{w.ip}</span>
                           <span className="scope">{wlScopeLabel(w)}</span>
                           {w.comment && <span className="note" title={w.comment}>{w.comment}</span>}
@@ -211,7 +236,6 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                     ) : (
                       fw.ports.map((p) => (
                         <div key={`${p.portSpec}/${p.proto}`} className="row">
-                          <Dot kind="ok" />
                           <span className="mono">{p.portSpec}<span className="proto">/{protoLabel(p.proto)}</span></span>
                           {p.comment && <span className="note" title={p.comment}>{p.comment}</span>}
                           {p.protected ? (
@@ -259,7 +283,6 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                   <div className="rows">
                     {fw.other.map((r, i) => (
                       <div key={i} className="row">
-                        <Dot kind="mute" />
                         <span className="mono">{r.to}</span>
                         <span className="mono dim">from {r.from}</span>
                         {r.comment && <span className="note" title={r.comment}>{r.comment}</span>}
@@ -312,19 +335,16 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
         .fw-sec { border-top: 1px solid #efeeec; margin-top: 4px; padding-top: 10px; }
         .fw-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
         .fw-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #37352f; }
-        .fw-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #6b7280; }
         .link-btn { margin-left: auto; background: none; border: none; color: var(--app-accent, #4f46e5); font-size: 13px; cursor: pointer; padding: 0; font-family: inherit; }
         .link-btn:hover { text-decoration: underline; }
         .fw-body { margin-top: 12px; }
+        .ports-bar { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+        .ports-out { margin-top: 0; margin-bottom: 16px; }
+        .ports-pre { margin: 0; padding: 10px 12px; background: #faf9f7; border: 1px solid #efeeec; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; color: #37352f; overflow-x: auto; white-space: pre; }
         .muted { color: #9ca3af; font-size: 13px; }
         .muted.sm { font-size: 13px; padding: 2px 0; }
         .err { color: #c0362c; font-size: 13px; }
         .err-line { color: #c0362c; font-size: 13px; margin-bottom: 10px; }
-
-        .dot { width: 8px; height: 8px; border-radius: 9999px; display: inline-block; flex-shrink: 0; }
-        .dot.ok { background: #16a34a; }
-        .dot.warn { background: #dc2626; }
-        .dot.mute { background: #c4c3bf; }
 
         .fw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
         @media (max-width: 720px) { .fw-cols { grid-template-columns: 1fr; gap: 20px; } }

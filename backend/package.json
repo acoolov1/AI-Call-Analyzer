@@ -13,6 +13,8 @@
     "migrate-google-email-integration": "node src/scripts/add-google-email-integration-migration.js",
     "migrate-numbers-table": "node src/scripts/add-numbers-table-migration.js",
     "migrate-account-pbx-platform": "node src/scripts/add-account-pbx-platform-migration.js",
+    "migrate-device-extension-asterisk-link": "node src/scripts/add-device-extension-asterisk-link-migration.js",
+    "migrate-global-settings": "node src/scripts/add-global-settings-migration.js",
     "migrate-numbers-cleanup": "node src/scripts/remove-numbers-freepbx-columns-migration.js",
     "migrate-data": "node src/scripts/migrate-data.js",
     "migrate-to-user": "node src/scripts/migrate-to-current-user.js",

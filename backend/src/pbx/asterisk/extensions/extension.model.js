@@ -87,9 +87,24 @@ function isWebphoneUsername(u) {
   return typeof u === 'string' && u.endsWith(WEBPHONE_SUFFIX);
 }
 
-/** The "primary" (base) device of an extension: the first non-webphone device. */
-function pickPrimaryDevice(devices) {
+/** Canonical base (primary) sip_username for an extension: "<tag>-<ext>" (e.g. t1003-500). */
+function baseSipUsername(tenantIdTag, extension) {
+  return `${tenantIdTag}-${extension}`;
+}
+
+/**
+ * The "primary" (base) device of an extension. Deterministic: prefer the device whose
+ * sip_username is exactly the canonical base "<tag>-<ext>". Only when that device is absent
+ * do we fall back to the first non-webphone device. This matters because every new device
+ * name is minted off the primary — relying on sort order could latch onto an extra device
+ * like "t1003-500-1" and then nest children under it ("t1003-500-1-1", "-1-wp").
+ */
+function pickPrimaryDevice(devices, canonicalBase) {
   if (!devices || !devices.length) return null;
+  if (canonicalBase) {
+    const exact = devices.find((d) => d.sipUsername === canonicalBase);
+    if (exact) return exact;
+  }
   return devices.find((d) => !isWebphoneUsername(d.sipUsername)) || devices[0];
 }
 
@@ -102,10 +117,12 @@ function extensionFields(row) {
     extension: row.extension,
     type: row.type || 'user',
     assignedUserId: row.assigned_user_id || null,
+    tenantIdTag: row.tenant_id_tag || null,
     displayName: row.display_name,
     email: row.email,
     outboundCid: row.outbound_cid,
     voicemailEnabled: row.voicemail_enabled,
+    cosId: row.cos_id || null,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -134,7 +151,8 @@ function groupRows(rows, { internal = false } = {}) {
   }
   return order.map((id) => {
     const e = map.get(id);
-    e.device = pickPrimaryDevice(e.devices);
+    const canonicalBase = e.tenantIdTag ? baseSipUsername(e.tenantIdTag, e.extension) : null;
+    e.device = pickPrimaryDevice(e.devices, canonicalBase);
     e.webphoneEnabled = e.devices.some((d) => isWebphoneUsername(d.sipUsername));
     return e;
   });
@@ -143,10 +161,12 @@ function groupRows(rows, { internal = false } = {}) {
 // Extension columns joined with ALL of its devices (one row per device).
 const SELECT_JOINED = `
   SELECT e.id, e.tenant_id, e.extension, e.type, e.assigned_user_id, e.display_name, e.email,
-         e.outbound_cid, e.voicemail_enabled, e.voicemail_pin, e.status, e.created_at, e.updated_at,
+         e.outbound_cid, e.voicemail_enabled, e.voicemail_pin, e.cos_id, e.status, e.created_at, e.updated_at,
+         t.tenant_id_tag,
          d.id AS device_id, d.tech, d.sip_username, d.sip_secret, d.webrtc,
          d.max_contacts, d.codecs, d.transport, d.label, d.ring, d.extra
   FROM extensions e
+  LEFT JOIN tenants t ON t.id = e.tenant_id
   LEFT JOIN devices d ON d.extension_id = e.id
 `;
 
@@ -207,6 +227,16 @@ export class AsteriskExtension {
     return res.rows.length > 0;
   }
 
+  /** Fetch a single extension (public shape, with devices[]) by tenant + number, or null. */
+  static async getByTenantAndExtension(tenantId, extension) {
+    const res = await asteriskQuery(
+      `${SELECT_JOINED} WHERE e.tenant_id = $1 AND e.extension = $2 ORDER BY d.sip_username ASC`,
+      [tenantId, String(extension)]
+    );
+    const grouped = groupRows(res.rows);
+    return grouped.length ? grouped[0] : null;
+  }
+
   /**
    * Create an extension + its base PJSIP device in one transaction. Returns the public
    * shape. `input.sipSecret` is encrypted before storage.
@@ -218,8 +248,8 @@ export class AsteriskExtension {
       await client.query('BEGIN');
       const extRes = await client.query(
         `INSERT INTO extensions
-          (tenant_id, extension, type, assigned_user_id, display_name, email, outbound_cid, voicemail_enabled, voicemail_pin, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          (tenant_id, extension, type, assigned_user_id, display_name, email, outbound_cid, voicemail_enabled, voicemail_pin, cos_id, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          RETURNING id`,
         [
           input.tenantId,
@@ -231,6 +261,7 @@ export class AsteriskExtension {
           input.outboundCid || null,
           Boolean(input.voicemailEnabled),
           input.voicemailPin || null,
+          input.cosId || null,
           input.status || 'active',
         ]
       );
@@ -266,6 +297,75 @@ export class AsteriskExtension {
   }
 
   /**
+   * Create MANY extensions (each with its own base PJSIP device) in ONE transaction.
+   * Used by the ATA bulk-save path so that up to 24 ports become 24 independent
+   * extensions atomically, after which the caller runs a SINGLE applyExtensions (one
+   * reload) - the Asterisk-recommended batch pattern. Each item mirrors `create` input.
+   * Returns the list of created public extension shapes (in input order).
+   */
+  static async createManyWithPrimaryDevices(items) {
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) return [];
+    const pool = getAsteriskPool();
+    const client = await pool.connect();
+    const createdIds = [];
+    try {
+      await client.query('BEGIN');
+      for (const input of list) {
+        const extRes = await client.query(
+          `INSERT INTO extensions
+            (tenant_id, extension, type, assigned_user_id, display_name, email, outbound_cid, voicemail_enabled, voicemail_pin, cos_id, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+           RETURNING id`,
+          [
+            input.tenantId,
+            String(input.extension),
+            input.type || 'user',
+            input.assignedUserId || null,
+            input.displayName || '',
+            input.email || null,
+            input.outboundCid || null,
+            Boolean(input.voicemailEnabled),
+            input.voicemailPin || null,
+            input.cosId || null,
+            input.status || 'active',
+          ]
+        );
+        const extensionId = extRes.rows[0].id;
+        createdIds.push(extensionId);
+        await client.query(
+          `INSERT INTO devices
+            (tenant_id, extension_id, tech, sip_username, sip_secret, webrtc, max_contacts, codecs, transport, label, ring, extra)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
+          [
+            input.tenantId,
+            extensionId,
+            'pjsip',
+            input.sipUsername || String(input.extension),
+            encryptSecret(input.sipSecret),
+            input.webrtc !== undefined ? Boolean(input.webrtc) : false,
+            Number(input.maxContacts) || 1,
+            input.codecs || DEFAULT_CODECS,
+            normalizeTransport(input.transport),
+            input.label || 'Primary device',
+            true,
+            JSON.stringify(input.extra || {}),
+          ]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    const out = [];
+    for (const id of createdIds) out.push(await AsteriskExtension.getById(id));
+    return out;
+  }
+
+  /**
    * Update an extension's editable fields. Only keys present on `input` are changed
    * (partial update), mirroring the FreePBX edit form: type, assigned_user_id, display_name,
    * email, outbound_cid, voicemail_enabled, voicemail_pin, status. The optional
@@ -285,6 +385,7 @@ export class AsteriskExtension {
     if (input.outboundCid !== undefined) put('outbound_cid', input.outboundCid || null);
     if (input.voicemailEnabled !== undefined) put('voicemail_enabled', Boolean(input.voicemailEnabled));
     if (input.voicemailPin !== undefined) put('voicemail_pin', input.voicemailPin || null);
+    if (input.cosId !== undefined) put('cos_id', input.cosId || null);
     if (input.status !== undefined) put('status', input.status);
 
     const pool = getAsteriskPool();
@@ -427,7 +528,9 @@ export class AsteriskExtension {
       err.code = 'NO_BASE_DEVICE';
       throw err;
     }
-    const webphoneUsername = `${base.sipUsername}${WEBPHONE_SUFFIX}`;
+    // Always derive the webphone name from the canonical base "<tag>-<ext>", never from the
+    // picked primary device, so it can't nest (e.g. "t1003-500-1-wp").
+    const webphoneUsername = `${baseSipUsername(ext.tenantIdTag, ext.extension)}${WEBPHONE_SUFFIX}`;
     const existing = await AsteriskExtension.getDeviceByUsername(ext.tenantId, webphoneUsername, { internal: true });
     if (existing) return existing;
 
@@ -454,10 +557,13 @@ export class AsteriskExtension {
   static async removeWebphoneDevice(extensionId) {
     const ext = await AsteriskExtension.getById(extensionId);
     if (!ext || !ext.device) return false;
-    const webphoneUsername = `${ext.device.sipUsername}${WEBPHONE_SUFFIX}`;
+    // Delete ANY "-wp" device under this extension, not one exact constructed name. An
+    // extension has at most one webphone, and "enabled" is detected the same way
+    // (sip_username ending in "-wp"), so remove stays symmetric with detection and also
+    // tears down legacy nested names (e.g. "t1003-500-1-wp") that predate canonical naming.
     const res = await asteriskQuery(
-      `DELETE FROM devices WHERE extension_id = $1 AND sip_username = $2`,
-      [extensionId, webphoneUsername]
+      `DELETE FROM devices WHERE extension_id = $1 AND sip_username LIKE $2`,
+      [extensionId, `%${WEBPHONE_SUFFIX}`]
     );
     return res.rowCount > 0;
   }

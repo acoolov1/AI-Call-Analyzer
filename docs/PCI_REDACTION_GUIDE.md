@@ -261,7 +261,7 @@ WHERE id = 'your-call-id';
    ```
 2. **Check backend logs for FFmpeg errors:**
    ```bash
-   pm2 logs ai-call-backend | grep -i ffmpeg
+   pm2 logs wisecall-backend | grep -i ffmpeg
    ```
 
 ### Original File Not Replaced on FreePBX
@@ -275,7 +275,7 @@ WHERE id = 'your-call-id';
    ```
 3. **Check backend logs:**
    ```bash
-   pm2 logs ai-call-backend | grep -i "ssh upload"
+   pm2 logs wisecall-backend | grep -i "ssh upload"
    ```
 
 ### Text Redacted but Audio Still Has Sensitive Data
@@ -330,7 +330,7 @@ Potential improvements for future versions:
 ## 📞 Support
 
 For issues or questions about sensitive-data redaction:
-1. Check backend logs: `pm2 logs ai-call-backend`
+1. Check backend logs: `pm2 logs wisecall-backend`
 2. Review database redaction status: `SELECT * FROM calls WHERE redacted = true`
 3. Test with known phrases: "My credit card number is 1234 5678"
 4. Contact system administrator

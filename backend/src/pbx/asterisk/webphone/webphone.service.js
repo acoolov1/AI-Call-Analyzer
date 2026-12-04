@@ -64,7 +64,9 @@ export async function buildWebphoneCredentials(tenant, extensionId) {
     throw err;
   }
 
-  const webphoneUsername = `${ext.device.sipUsername}${AsteriskExtension.WEBPHONE_SUFFIX}`;
+  // Canonical base "<tag>-<ext>" + "-wp" (matches ensureWebphoneDevice); never nests off a
+  // numbered device.
+  const webphoneUsername = `${ext.tenantIdTag}-${ext.extension}${AsteriskExtension.WEBPHONE_SUFFIX}`;
   let device = await AsteriskExtension.getDeviceByUsername(tenant.id, webphoneUsername, { internal: true });
   if (!device) {
     device = await AsteriskExtension.ensureWebphoneDevice(extensionId);

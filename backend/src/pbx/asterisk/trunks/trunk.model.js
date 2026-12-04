@@ -31,7 +31,9 @@ function looksEncrypted(value) {
 function baseFields(row) {
   return {
     id: row.id,
+    scope: row.scope || 'tenant',
     tenantId: row.tenant_id,
+    serverId: row.server_id,
     name: row.name,
     tech: row.tech,
     sipServer: row.sip_server,
@@ -73,10 +75,10 @@ function mapInternal(row) {
 }
 
 const SELECT = `
-  SELECT id, tenant_id, name, tech, sip_server, sip_server_port, auth_mode, auth_username,
-         auth_password, register, from_domain, from_user, match_hosts, codecs, transport,
-         expiration, qualify_frequency, max_channels, outbound_cid, context, disabled, extra,
-         created_at, updated_at
+  SELECT id, scope, tenant_id, server_id, name, tech, sip_server, sip_server_port, auth_mode,
+         auth_username, auth_password, register, from_domain, from_user, match_hosts, codecs,
+         transport, expiration, qualify_frequency, max_channels, outbound_cid, context,
+         disabled, extra, created_at, updated_at
   FROM trunks
 `;
 
@@ -158,9 +160,62 @@ export class AsteriskTrunk {
     return res.rows[0].cnt;
   }
 
+  // --- System (box-level) scope: shared trunks owned by a server, not a tenant. ---
+  static async listBySystem(serverId) {
+    const res = await asteriskQuery(
+      `${SELECT} WHERE scope = 'system' AND server_id = $1 ORDER BY name ASC`,
+      [serverId]
+    );
+    return res.rows.map(mapPublic);
+  }
+
+  static async listBySystemWithSecrets(serverId) {
+    const res = await asteriskQuery(
+      `${SELECT} WHERE scope = 'system' AND server_id = $1 ORDER BY name ASC`,
+      [serverId]
+    );
+    return res.rows.map(mapInternal);
+  }
+
+  static async existsInSystem(serverId, name) {
+    const res = await asteriskQuery(
+      `SELECT 1 FROM trunks WHERE scope = 'system' AND server_id = $1 AND name = $2 LIMIT 1`,
+      [serverId, String(name)]
+    );
+    return res.rows.length > 0;
+  }
+
+  static async countBySystem(serverId) {
+    const res = await asteriskQuery(
+      `SELECT COUNT(*)::int AS cnt FROM trunks WHERE scope = 'system' AND server_id = $1`,
+      [serverId]
+    );
+    return res.rows[0].cnt;
+  }
+
+  /** Public shape for a set of SYSTEM trunk ids (used to resolve a tenant's connected trunks). */
+  static async listSystemByIds(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return [];
+    const res = await asteriskQuery(
+      `${SELECT} WHERE scope = 'system' AND id = ANY($1::uuid[]) ORDER BY name ASC`,
+      [ids]
+    );
+    return res.rows.map(mapPublic);
+  }
+
   static async create(input) {
-    const cols = toColumns({ tenantId: input.tenantId, ...input }, { partial: false });
-    cols.tenant_id = input.tenantId;
+    const cols = toColumns(input, { partial: false });
+    // Scope + ownership are set explicitly (never via toColumns): a trunk is either a
+    // tenant trunk (tenant_id) or a system trunk (server_id), enforced by trunks_scope_chk.
+    if (input.scope === 'system') {
+      cols.scope = 'system';
+      cols.server_id = input.serverId;
+      cols.tenant_id = null;
+    } else {
+      cols.scope = 'tenant';
+      cols.tenant_id = input.tenantId;
+      cols.server_id = null;
+    }
     const keys = Object.keys(cols);
     const placeholders = keys.map((_, i) => `$${i + 1}`);
     const values = keys.map((k) => cols[k]);

@@ -104,13 +104,76 @@ ufw allow "${RTP_START}:${RTP_END}/udp" comment 'rtp media'
 ufw --force enable
 log "ufw status:"; ufw status verbose | sed 's/^/  /' || true
 
-log "Install + configure fail2ban (sshd via systemd journal; asterisk via log file)"
+log "Install + configure fail2ban (sshd via systemd journal; asterisk via dedicated log)"
 apt-get update -y
 apt-get install -y fail2ban
+
+# --- Dedicated Asterisk security log for fail2ban --------------------------------------
+# Instead of parsing the giant messages/full log, use a compact channel named "fail2ban"
+# carrying ONLY the levels the asterisk filter needs: notice (SIP probe / toll-fraud
+# NOTICEs like "No matching endpoint found") + security (PJSIP auth SecurityEvents). This
+# mirrors FreePBX's approach and keeps the file small and purpose-built.
+LOGGER_CONF="${ASTERISK_ETC}/logger.conf"
+[ -f "$LOGGER_CONF" ] || printf '[general]\n[logfiles]\nconsole => notice,warning,error\nmessages.log => notice,warning,error\n' > "$LOGGER_CONF"
+if ! grep -qE '^[[:space:]]*fail2ban[[:space:]]*=>' "$LOGGER_CONF"; then
+  grep -qE '^\[logfiles\]' "$LOGGER_CONF" || printf '\n[logfiles]\n' >> "$LOGGER_CONF"
+  # Insert right after the [logfiles] header so the channel always lands in-section,
+  # regardless of what other sections may follow.
+  sed -i '/^\[logfiles\]/a fail2ban => notice,warning,security' "$LOGGER_CONF"
+fi
 mkdir -p /var/log/asterisk
-touch /var/log/asterisk/messages
-# On Debian 12 the default sshd jail points at /var/log/auth.log (absent) and aborts
-# fail2ban entirely; force the systemd journal backend.
+touch /var/log/asterisk/fail2ban
+chown "${RUN_USER}:${RUN_USER}" /var/log/asterisk/fail2ban 2>/dev/null || true
+asterisk -rx "logger reload" >/dev/null 2>&1 || true
+
+# --- Keep the fail2ban log small (rotate hard; long history is not needed) --------------
+# fail2ban only ever tails the live file, so we don't need to retain much. Rotate daily or
+# at 10M, keep 3 compressed generations (~30MB retained worst-case). copytruncate avoids
+# needing Asterisk to reopen the file.
+cat > /etc/logrotate.d/asterisk-fail2ban <<EOF
+/var/log/asterisk/fail2ban {
+    daily
+    rotate 3
+    maxsize 10M
+    missingok
+    notifempty
+    compress
+    copytruncate
+    su ${RUN_USER} ${RUN_USER}
+}
+EOF
+
+# --- Cap the general Asterisk logs (source-compiled Asterisk ships NO logrotate) --------
+# Without this, messages.log (and the optional wisecall-debug.log) grow unbounded until
+# someone runs `logger rotate` by hand. This managed drop-in is the SAME file the server
+# Logs section reads/writes, so provisioned and UI-adjusted boxes converge. fail2ban is
+# intentionally excluded here (it has its own stanza above). copytruncate + su make it work
+# on both apt and source installs regardless of Asterisk's internal rotatestrategy.
+cat > /etc/logrotate.d/asterisk <<EOF
+# Managed by wisecall. Do not edit by hand (adjust via the server Logs section).
+/var/log/asterisk/messages.log
+/var/log/asterisk/wisecall-debug.log
+{
+    size 100M
+    rotate 10
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    su ${RUN_USER} ${RUN_USER}
+}
+EOF
+
+# --- Jails ------------------------------------------------------------------------------
+# On Debian the default sshd jail points at /var/log/auth.log (absent) and can abort
+# fail2ban; force the systemd journal backend for ssh. Asterisk reads the dedicated log.
+#
+# Seed the asterisk jail's ignoreip with localhost + the wisecall control IP so fail2ban can
+# never ban the control plane. Operators add more trusted IPs from the UI, which layers them
+# into /etc/fail2ban/jail.d/wisecall-asterisk.local (read AFTER jail.local, so it wins).
+F2B_IGNOREIP="127.0.0.1/8 ::1"
+[ -n "${WISECALL_IP}" ] && F2B_IGNOREIP="${F2B_IGNOREIP} ${WISECALL_IP}"
 cat > /etc/fail2ban/jail.local <<EOF
 [DEFAULT]
 allowipv6 = auto
@@ -121,12 +184,14 @@ backend = systemd
 
 [asterisk]
 enabled  = true
+backend  = auto
 filter   = asterisk
-logpath  = /var/log/asterisk/messages
+logpath  = /var/log/asterisk/fail2ban
 maxretry = 5
 findtime = 600
 bantime  = 3600
 port     = 5060,5061
+ignoreip = ${F2B_IGNOREIP}
 EOF
 systemctl enable fail2ban >/dev/null 2>&1 || true
 systemctl restart fail2ban || service fail2ban restart || true

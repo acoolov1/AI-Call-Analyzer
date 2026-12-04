@@ -3,7 +3,29 @@ import { AsteriskServer } from '../servers/server.model.js';
 import { mintTenantCode, buildTenantIdentity } from './tenant-code.js';
 import { pickServerForNewTenant } from '../servers/placement.service.js';
 import { applyTenant, removeTenantConfig } from '../apply.service.js';
+import { applyRouting } from '../routing/route.service.js';
+import { execOnce } from '../connection/ssh.client.js';
 import { logger } from '../../../utils/logger.js';
+
+/**
+ * Quick SSH liveness probe for the target box. Throws SERVER_UNREACHABLE (with a clear
+ * message) when the server can't be reached, so account/tenant creation fails fast and
+ * cleanly instead of writing a tenant row and dying mid-apply against a dead box.
+ */
+async function assertServerReachable(serverWithSecrets) {
+  if (!serverWithSecrets) {
+    const err = new Error('Target Asterisk server not found');
+    err.code = 'SERVER_UNREACHABLE';
+    throw err;
+  }
+  try {
+    await execOnce(serverWithSecrets, 'echo wisecall-ping', 8000);
+  } catch (error) {
+    const err = new Error(`Asterisk server "${serverWithSecrets.name}" is unreachable: ${error.message}`);
+    err.code = 'SERVER_UNREACHABLE';
+    throw err;
+  }
+}
 
 /**
  * Create a new Asterisk tenant for a wisecall account:
@@ -23,6 +45,11 @@ export async function provisionTenant({ accountId, preferredServerId = null, lim
   }
 
   const server = await pickServerForNewTenant(preferredServerId);
+
+  // Preflight: the target box must answer over SSH before we create any tenant state.
+  const serverWithSecrets = await AsteriskServer.getByIdWithSecrets(server.id);
+  await assertServerReachable(serverWithSecrets);
+
   const code = await mintTenantCode();
   const identity = buildTenantIdentity(code, server.baseDomain);
 
@@ -38,8 +65,10 @@ export async function provisionTenant({ accountId, preferredServerId = null, lim
   });
 
   try {
-    const serverWithSecrets = await AsteriskServer.getByIdWithSecrets(server.id);
     await applyTenant(serverWithSecrets, tenant);
+    // Seed the default Class of Service + routing dialplan so the <prefix>cos-default
+    // context exists before any extension endpoint references it.
+    await applyRouting(tenant.id);
     return AsteriskTenant.setStatus(tenant.id, 'active');
   } catch (error) {
     logger.error({ accountId, tenantId: tenant.id, error: error.message }, 'Tenant provisioning failed');

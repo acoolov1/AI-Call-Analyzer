@@ -18,6 +18,24 @@ import {
 import { useTrunksList } from '@/hooks/use-trunks'
 import { useExtensionsList } from '@/hooks/use-extensions'
 import { PenSquare, Trash, Plus, X } from 'lucide-react'
+import AsteriskOutboundRoutesView from './AsteriskOutboundRoutesView'
+import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
+
+/**
+ * Route entry for Outbound Routes. FreePBX accounts keep the existing FreepbxOutboundRoutesView
+ * (below, unchanged); native-Asterisk accounts get the Asterisk-backed view. Platform is read
+ * scope-aware so a super-admin viewing another account branches on the SELECTED account.
+ */
+export default function OutboundRoutesPage() {
+  const { data: platform, isLoading } = useResolvedPbxPlatform()
+  if (isLoading && !platform) {
+    return <DashboardLayout><div /></DashboardLayout>
+  }
+  if (platform === 'asterisk') {
+    return <AsteriskOutboundRoutesView />
+  }
+  return <FreepbxOutboundRoutesView />
+}
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {
   const v = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? null
@@ -55,7 +73,7 @@ const emptyForm: RouteForm = {
   patterns: [{ ...emptyPattern }], trunks: [], allowedExtensions: [],
 }
 
-export default function OutboundRoutesPage() {
+function FreepbxOutboundRoutesView() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()

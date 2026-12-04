@@ -6,6 +6,12 @@ import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
 import ServerFirewallCard from '@/components/ServerFirewallCard'
+import ServerFail2banCard from '@/components/ServerFail2banCard'
+import ServerTrunksCard from '@/components/ServerTrunksCard'
+import ServerLogsCard from '@/components/ServerLogsCard'
+import ServerResourcesCard from '@/components/ServerResourcesCard'
+import ServerTlsCard from '@/components/ServerTlsCard'
+import StatusDot from '@/components/StatusDot'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -15,162 +21,29 @@ import {
   useDeleteAsteriskServer,
   useCheckAsteriskServerHealth,
   useProvisionAsteriskServer,
-  useVerifyServerDns,
-  useIssueServerCert,
 } from '@/hooks/use-asterisk-servers'
-import type { AsteriskServer, AsteriskServerInput, AsteriskServerStatus, AsteriskHealthSnapshot, AsteriskDnsVerifyResult } from '@/lib/asterisk'
-import { ArrowLeft, Plus, RefreshCw, Rocket, Trash, Server as ServerIcon, ShieldCheck, Lock, Check, Copy } from 'lucide-react'
-
-function StatusBadge({ status }: { status: AsteriskServerStatus }) {
-  const map: Record<string, { label: string; color: string; bg: string }> = {
-    online: { label: 'Online', color: '#15803d', bg: '#dcfce7' },
-    degraded: { label: 'Degraded', color: '#b45309', bg: '#fef3c7' },
-    provisioning: { label: 'Provisioning', color: '#1d4ed8', bg: '#dbeafe' },
-    offline: { label: 'Offline', color: '#b91c1c', bg: '#fee2e2' },
-    new: { label: 'New', color: '#6b7280', bg: '#f3f4f6' },
-  }
-  const s = map[status] || map.new
-  return (
-    <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 9999, fontSize: 12, fontWeight: 600, color: s.color, background: s.bg }}>
-      {s.label}
-    </span>
-  )
-}
-
-function CheckDot({ ok, label }: { ok?: boolean; label: string }) {
-  const color = ok === undefined ? '#9ca3af' : ok ? '#16a34a' : '#dc2626'
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, marginRight: 10 }}>
-      <span style={{ width: 8, height: 8, borderRadius: 9999, background: color, display: 'inline-block' }} />
-      {label}
-    </span>
-  )
-}
-
-function slugifyName(name: string): string {
-  return (name || 'node')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'node'
-}
-
-function CopyField({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      type="button"
-      className="copy-chip"
-      onClick={async () => {
-        try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1200) } catch { /* noop */ }
-      }}
-      title="Copy"
-    >
-      <code>{value}</code>
-      {copied ? <Check size={12} /> : <Copy size={12} />}
-    </button>
-  )
-}
+import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
+import type { AsteriskServer, AsteriskServerInput, AsteriskServerStatus, AsteriskHealthSnapshot } from '@/lib/asterisk'
+import { ArrowLeft, Plus, RefreshCw, Rocket, Trash, Server as ServerIcon } from 'lucide-react'
 
 /**
- * Per-server TLS card: shows cert status, and (when not yet secured) the exact DNS
- * A-record to add, a DNS-verify gate, and the one-click issue button.
+ * Live server timezone, shown at the start of the server's subtle meta line. Sourced from the
+ * shared section-status probe (React-Query-deduped with the section dots — no extra call).
+ * Only queries provisioned servers; renders nothing until the box answers.
  */
-function ServerTlsCard({ server }: { server: AsteriskServer }) {
-  const verifyMutation = useVerifyServerDns()
-  const issueMutation = useIssueServerCert()
-  const suggested = server.tlsFqdn || `${slugifyName(server.name)}.${server.baseDomain}`
-  const [fqdn, setFqdn] = useState(suggested)
-  const [verify, setVerify] = useState<AsteriskDnsVerifyResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
+function ServerTimezoneInfo({ server }: { server: AsteriskServer }) {
+  const provisioned = server.status !== 'new' && server.status !== 'provisioning'
+  const { data } = useServerSectionStatus(server.id, { enabled: provisioned })
+  if (!data?.timezone) return null
+  return <>{data.timezone} · </>
+}
 
-  const active = server.tlsStatus === 'active'
-  const expiry = server.tlsExpiresAt ? new Date(server.tlsExpiresAt) : null
-  const expired = expiry ? expiry.getTime() < Date.now() : false
-
-  const handleVerify = async () => {
-    setError(null)
-    try {
-      const res = await verifyMutation.mutateAsync({ id: server.id, fqdn })
-      setVerify(res)
-    } catch (e: unknown) {
-      const err = e as { response?: { data?: { message?: string } } }
-      setError(err.response?.data?.message || 'DNS check failed.')
-    }
-  }
-
-  const handleIssue = async () => {
-    setError(null)
-    try {
-      await issueMutation.mutateAsync({ id: server.id, fqdn })
-      setOpen(false)
-    } catch (e: unknown) {
-      const err = e as { response?: { data?: { message?: string } } }
-      setError(err.response?.data?.message || 'Certificate issuance failed.')
-    }
-  }
-
-  const canIssue = Boolean(verify?.matches) && !issueMutation.isPending
-
-  return (
-    <div className="tls-card">
-      <div className="tls-head">
-        <span className="tls-title">
-          {active ? <ShieldCheck size={14} color="#16a34a" /> : <Lock size={14} color="#9ca3af" />}
-          TLS Certificate
-        </span>
-        {active ? (
-          <span className="tls-status ok">
-            Secured · {server.tlsFqdn}
-            {expiry && <> · {expired ? <span style={{ color: '#b91c1c' }}>expired {expiry.toLocaleDateString()}</span> : <>expires {expiry.toLocaleDateString()}</>}</>}
-          </span>
-        ) : server.tlsStatus === 'error' ? (
-          <span className="tls-status err">Last attempt failed</span>
-        ) : (
-          <span className="tls-status none">Self-signed (ARI not yet trusted)</span>
-        )}
-        <button className="link-btn" onClick={() => setOpen((v) => !v)}>
-          {open ? 'Hide' : active ? 'Renew / change' : 'Set up'}
-        </button>
-      </div>
-
-      {open && (
-        <div className="tls-body">
-          <label className="setting-label">Node FQDN</label>
-          <input className="text-input" value={fqdn} onChange={(e) => { setFqdn(e.target.value.trim()); setVerify(null) }} placeholder={`node1.${server.baseDomain}`} />
-
-          <div className="dns-hint">
-            <span className="dns-hint-label">Before issuing, add this DNS record at your DNS provider, then verify:</span>
-            <div className="dns-row">
-              <CopyField value={fqdn} /> <span className="dns-arrow">→</span> <span className="dns-type">A</span> <span className="dns-arrow">→</span> <CopyField value={server.sshHost} />
-            </div>
-            <span className="dns-note">DNS can take a few minutes to propagate.</span>
-          </div>
-
-          <div className="tls-actions">
-            <button className="ghost-btn" onClick={handleVerify} disabled={verifyMutation.isPending || !fqdn}>
-              {verifyMutation.isPending ? 'Checking DNS…' : 'Verify DNS'}
-            </button>
-            <button className="primary-btn" onClick={handleIssue} disabled={!canIssue} title={!verify?.matches ? 'Verify DNS first' : 'Issue certificate'}>
-              {issueMutation.isPending ? 'Issuing… (~1 min)' : active ? 'Re-issue certificate' : 'Issue certificate'}
-            </button>
-          </div>
-
-          {verify && (
-            <div className={`dns-result ${verify.matches ? 'ok' : 'bad'}`}>
-              {verify.matches
-                ? <><Check size={13} /> {verify.fqdn} resolves to {verify.expectedIp} — ready to issue.</>
-                : <>{verify.fqdn} {verify.resolvedIps.length ? `resolves to ${verify.resolvedIps.join(', ')}` : 'has no A record yet'}, but should point to {verify.expectedIp}. Add/fix the record and re-verify.</>}
-            </div>
-          )}
-
-          {(error || (server.tlsStatus === 'error' && server.tlsLastError)) && (
-            <pre className="tls-error">{error || server.tlsLastError}</pre>
-          )}
-        </div>
-      )}
-    </div>
-  )
+const STATUS_LABELS: Record<AsteriskServerStatus, string> = {
+  online: 'Online',
+  degraded: 'Degraded',
+  provisioning: 'Provisioning',
+  offline: 'Offline',
+  new: 'New',
 }
 
 const emptyForm: AsteriskServerInput = {
@@ -203,6 +76,7 @@ export default function AsteriskServersPage() {
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null)
   const [health, setHealth] = useState<Record<string, AsteriskHealthSnapshot>>({})
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [confirmText, setConfirmText] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
 
   if (status === 'loading' || isUserLoading) {
@@ -270,6 +144,7 @@ export default function AsteriskServersPage() {
     try {
       await deleteMutation.mutateAsync(id)
       setConfirmDelete(null)
+      setConfirmText('')
       setMessage({ text: 'Server removed.', type: 'success' })
     } catch (e: unknown) {
       const err = e as { response?: { data?: { message?: string } } }
@@ -315,30 +190,31 @@ export default function AsteriskServersPage() {
     const checks = snap?.checks
     if (!checks) return <span style={{ fontSize: 12, color: '#9ca3af' }}>Not checked yet</span>
     return (
-      <div style={{ marginTop: 6 }}>
-        <CheckDot ok={checks.ssh?.ok} label="SSH" />
-        <CheckDot ok={checks.version?.ok} label={`Version${checks.version?.detected ? ` ${checks.version.detected}` : ''}`} />
-        <CheckDot ok={checks.include?.ok} label="Include" />
-        <CheckDot ok={checks.ami?.ok} label="AMI" />
-        <CheckDot ok={checks.ari?.ok} label="ARI" />
+      <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <StatusDot on={checks.ssh?.ok} label="SSH" />
+        <StatusDot on={checks.version?.ok} label={`Version${checks.version?.detected ? ` ${checks.version.detected}` : ''}`} />
+        <StatusDot on={checks.include?.ok} label="Include" />
+        <StatusDot on={checks.ami?.ok} label="AMI" />
+        <StatusDot on={checks.ari?.ok} label="ARI" />
       </div>
     )
   }
 
   const notConfigured = (error as { response?: { status?: number } } | null)?.response?.status === 400
+  const deleteTarget = servers?.find((s) => s.id === confirmDelete) ?? null
 
   return (
     <DashboardLayout>
       <div className="settings-container">
         <div className="page-header">
-          <div>
+          <div className="page-header-text">
             <h1 className="page-title">Asterisk Servers</h1>
             <p className="page-subtitle">
               Manage the fleet of shared, multi-tenant Asterisk servers. Register a Debian 12 host, then
               provision it to install Asterisk 22, harden it, and lay down the wisecall config tree.
             </p>
           </div>
-          <div className="header-actions" style={{ display: 'flex', gap: 8 }}>
+          <div className="header-actions">
             <Link href="/settings/asterisk" className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <ArrowLeft size={16} /> Back
             </Link>
@@ -434,12 +310,14 @@ export default function AsteriskServersPage() {
                   const snap = health[server.id] || (server.lastHealth as AsteriskHealthSnapshot | undefined)
                   return (
                   <div key={server.id} className="info-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-                      <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'nowrap' }}>
+                      <div style={{ flex: '1 1 auto', minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-                          <ServerIcon size={16} /> {server.name} <StatusBadge status={server.status} />
+                          <ServerIcon size={16} /> {server.name}
+                          <StatusDot on={server.status === 'online'} title={STATUS_LABELS[server.status] || 'Unknown'} />
                         </div>
                         <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+                          <ServerTimezoneInfo server={server} />
                           {server.sshUsername}@{server.sshHost}:{server.sshPort} · {server.baseDomain} ·
                           {' '}Asterisk {server.asteriskVersion || `target ${server.targetVersion}`} ·
                           {snap?.osVersion ? ` ${snap.osVersion} ·` : ''}
@@ -449,18 +327,22 @@ export default function AsteriskServersPage() {
                         {renderChecks(server)}
                         {renderProvision(server)}
                       </div>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', flexShrink: 0, justifyContent: 'flex-end' }}>
                         <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleHealth(server.id)} disabled={busyId === server.id || isProvisioning}>
                           <RefreshCw size={14} /> Check Health
                         </button>
                         <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleProvision(server.id)} disabled={busyId === server.id || isProvisioning}>
                           <Rocket size={14} /> {isProvisioning ? 'Provisioning…' : 'Provision'}
                         </button>
-                        <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#b91c1c' }} onClick={() => setConfirmDelete(server.id)} disabled={busyId === server.id || isProvisioning}>
+                        <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#b91c1c' }} onClick={() => { setConfirmDelete(server.id); setConfirmText('') }} disabled={busyId === server.id || isProvisioning}>
                           <Trash size={14} /> Delete
                         </button>
                       </div>
                     </div>
+
+                    {server.status !== 'new' && server.status !== 'provisioning' && (
+                      <ServerResourcesCard server={server} />
+                    )}
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
                       <ServerTlsCard server={server} />
@@ -470,15 +352,18 @@ export default function AsteriskServersPage() {
                       <ServerFirewallCard server={server} />
                     )}
 
-                    {confirmDelete === server.id && (
-                      <div style={{ borderTop: '1px solid #fecaca', paddingTop: 8 }}>
-                        <span style={{ marginRight: 8 }}>Remove this server? Servers with active tenants cannot be deleted.</span>
-                        <button className="primary-btn" style={{ background: '#b91c1c' }} onClick={() => handleDelete(server.id)} disabled={busyId === server.id}>
-                          Confirm delete
-                        </button>
-                        <button className="ghost-btn" style={{ marginLeft: 8 }} onClick={() => setConfirmDelete(null)}>Cancel</button>
-                      </div>
+                    {server.status !== 'new' && server.status !== 'provisioning' && (
+                      <ServerFail2banCard server={server} />
                     )}
+
+                    {server.status !== 'new' && server.status !== 'provisioning' && (
+                      <ServerLogsCard server={server} />
+                    )}
+
+                    {server.status !== 'new' && server.status !== 'provisioning' && (
+                      <ServerTrunksCard server={server} />
+                    )}
+
                   </div>
                   )
                 })}
@@ -488,12 +373,49 @@ export default function AsteriskServersPage() {
         </div>
       </div>
 
+      {deleteTarget && (
+        <div className="modal-overlay" onClick={() => { setConfirmDelete(null); setConfirmText('') }}>
+          <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-title">Delete Server Permanently</div>
+            <p className="modal-body">
+              Remove <strong>{deleteTarget.name}</strong> and its records (system trunks, their tenant
+              connections, and TLS state) from wisecall. Servers with tenants cannot be deleted — move or
+              remove them first. This cannot be undone.
+            </p>
+            <label className="modal-field">
+              <span>Type server name to confirm</span>
+              <input
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder={deleteTarget.name}
+                autoFocus
+                onKeyDown={(e) => { if (e.key === 'Enter' && confirmText.trim() === deleteTarget.name && busyId !== deleteTarget.id) handleDelete(deleteTarget.id) }}
+              />
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="ghost-btn" onClick={() => { setConfirmDelete(null); setConfirmText('') }}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="delete-btn"
+                disabled={busyId === deleteTarget.id || confirmText.trim() !== deleteTarget.name}
+                onClick={() => handleDelete(deleteTarget.id)}
+              >
+                {busyId === deleteTarget.id ? 'Deleting...' : 'Delete Server'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style jsx>{`
         .settings-container { width: 100%; padding: 18px 32px 32px; }
-        .page-header { margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+        .page-header { margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+        .page-header-text { min-width: 0; flex: 1 1 auto; }
         .page-title { font-size: 17px; font-weight: 600; color: #2f2f2f; margin-bottom: 4px; letter-spacing: -0.2px; }
         .page-subtitle { color: #787774; font-size: 13px; line-height: 1.5; }
-        .header-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+        .header-actions { display: flex; gap: 12px; flex-shrink: 0; flex-wrap: nowrap; }
         .settings-message { padding: 12px 16px; border-radius: 8px; font-size: 14px; margin-bottom: 24px; border: 1px solid; }
         .settings-message.success { background: #d4edda; border-color: #c3e6cb; color: #155724; }
         .settings-message.error { background: #f8d7da; border-color: #f5c6cb; color: #721c24; }
@@ -512,31 +434,21 @@ export default function AsteriskServersPage() {
         .ghost-btn:hover { background: #fcfcfb; }
         .ghost-btn:disabled { opacity: 0.6; cursor: not-allowed; }
         .info-card { padding: 16px; background-color: #ffffff; border-radius: 8px; border: 1px solid #e9e9e7; }
-        .tls-card { border-top: 1px solid #efeeec; margin-top: 4px; padding-top: 10px; }
-        .tls-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
-        .tls-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #37352f; }
-        .tls-status { font-size: 12px; }
-        .tls-status.ok { color: #15803d; }
-        .tls-status.err { color: #b91c1c; }
-        .tls-status.none { color: #9ca3af; }
-        .link-btn { margin-left: auto; background: none; border: none; color: var(--app-accent, #4f46e5); font-size: 12px; cursor: pointer; padding: 0; }
-        .link-btn:hover { text-decoration: underline; }
-        .tls-body { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
-        .dns-hint { background: #fbfbfa; border: 1px solid #ececea; border-radius: 6px; padding: 10px 12px; }
-        .dns-hint-label { font-size: 12px; color: #787774; display: block; margin-bottom: 8px; }
-        .dns-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .dns-arrow { color: #b4b2ad; font-size: 13px; }
-        .dns-type { font-size: 12px; font-weight: 600; color: #37352f; background: #efeeec; border-radius: 4px; padding: 2px 8px; }
-        .dns-note { display: block; margin-top: 8px; font-size: 11px; color: #a1a09c; }
-        .copy-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e1e0dd; background: #fff; border-radius: 5px; padding: 3px 8px; cursor: pointer; }
-        .copy-chip:hover { background: #fcfcfb; }
-        .copy-chip code { font-family: monospace; font-size: 12px; color: #37352f; }
-        .tls-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-        .tls-actions .primary-btn { padding: 8px 16px; font-size: 13px; }
-        .dns-result { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; padding: 8px 10px; }
-        .dns-result.ok { color: #15803d; background: #dcfce7; }
-        .dns-result.bad { color: #b45309; background: #fef3c7; }
-        .tls-error { font-size: 11px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; margin: 0; font-family: monospace; }
+
+        /* Delete confirmation — match the Accounts "Delete Account" modal */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .modal { background: #fff; border-radius: 8px; padding: 28px 32px; width: 640px; max-width: 92vw; max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.18); font-family: inherit; }
+        .modal.modal-narrow { width: 400px; }
+        .modal-title { font-size: 16px; font-weight: 600; color: #37352f; margin: 0 0 20px; }
+        .modal-body { margin: 0 0 16px; color: #37352f; font-size: 14px; line-height: 1.6; padding: 0 6px; }
+        .modal-field { margin-bottom: 16px; padding: 0 6px; }
+        .modal-field span { display: block; font-size: 12px; font-weight: 600; color: #37352f; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.3px; }
+        .modal-field input { width: 100%; border: 1px solid #e9e9e7; border-radius: 6px; padding: 9px 12px; background: #fff; font-size: 13px; color: #37352f; box-sizing: border-box; font-family: inherit; }
+        .modal-field input:focus { outline: none; border-color: var(--app-accent); box-shadow: 0 0 0 2px var(--app-accent-ring); }
+        .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+        .delete-btn { padding: 8px 16px; border: 1px solid #f0b8b4; background: #fff; border-radius: 6px; font-size: 13px; color: #b91c1c; cursor: pointer; font-family: inherit; }
+        .delete-btn:hover:not(:disabled) { background: #fce8e6; }
+        .delete-btn:disabled { opacity: 0.6; cursor: not-allowed; }
         :global(.spin) { animation: wc-spin 1s linear infinite; }
         @keyframes wc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>

@@ -269,10 +269,12 @@ export class User {
   // (including password_hash, which mapRowToUser intentionally never exposes).
   static async findAuthByEmail(email) {
     const result = await query(
-      `SELECT id, email, password_hash, role, status, can_use_app, email_confirmed_at,
-              first_name, last_name
-         FROM users
-        WHERE lower(email) = lower($1)
+      `SELECT u.id, u.email, u.password_hash, u.role, u.status, u.can_use_app,
+              u.email_confirmed_at, u.first_name, u.last_name,
+              a.status AS account_status
+         FROM users u
+         LEFT JOIN accounts a ON a.id = u.account_id
+        WHERE lower(u.email) = lower($1)
         LIMIT 1`,
       [email]
     );

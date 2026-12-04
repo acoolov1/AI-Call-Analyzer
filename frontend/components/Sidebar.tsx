@@ -33,6 +33,7 @@ import {
   Lock,
   Mail,
   Building2,
+  Layers,
 } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import styles from './Sidebar.module.css'
@@ -227,6 +228,7 @@ export default function Sidebar() {
         ...(can('trunks.view') ? [{ href: '/trunks', label: 'Trunks', icon: Network }] : []),
         ...(can('inbound_routes.view') ? [{ href: '/inbound-routes', label: 'Inbound Routes', icon: PhoneIncoming }] : []),
         ...(can('outbound_routes.view') ? [{ href: '/outbound-routes', label: 'Outbound Routes', icon: PhoneOutgoing }] : []),
+        ...(isAsteriskAccount && can('class_of_service.view') ? [{ href: '/class-of-service', label: 'Class of Service', icon: Layers }] : []),
         ...(can('system_recordings.view') ? [{ href: '/recordings', label: 'System Recordings', icon: Mic }] : []),
         ...(can('announcements.view') ? [{ href: '/announcements', label: 'Announcements', icon: Megaphone }] : []),
         ...(can('music_on_hold.view') ? [{ href: '/music-on-hold', label: 'Music on Hold', icon: Music }] : []),

@@ -13,6 +13,7 @@ import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useAccountSites } from '@/hooks/use-account-management'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { getDeviceTypePermissionKey } from '@/lib/permission-definitions'
@@ -195,6 +196,7 @@ export default function DevicesPage() {
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { selectedUserId, selectedAccountId } = useAdminUser()
   const adminScope = { userId: selectedUserId, accountId: selectedAccountId }
+  const { data: platform } = useResolvedPbxPlatform()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const isPlatformAdmin = isSuperAdmin(currentUser)
   const isAllowed = isPlatformAdmin || hasPermission(myPermissions, 'devices.view')
@@ -314,8 +316,18 @@ export default function DevicesPage() {
   }, [sites])
 
   const { data: pbxExtData } = useQuery<{ extensions: PbxExtensionOption[] }>({
-    queryKey: ['pbx-extensions-list', selectedUserId || null, selectedAccountId || null],
+    queryKey: ['pbx-extensions-list', platform || 'freepbx', selectedUserId || null, selectedAccountId || null],
     queryFn: async () => {
+      // Asterisk accounts assign from the Asterisk extensions list; FreePBX from GraphQL.
+      if (platform === 'asterisk') {
+        const url = buildApiUrl('/api/v1/integrations/asterisk/extensions', adminScope)
+        const { data } = await apiClient.get(url)
+        const list = (data?.data?.extensions || []).map((e: any) => ({
+          extensionId: String(e.extension ?? '').trim(),
+          name: e.displayName ?? null,
+        }))
+        return { extensions: list }
+      }
       const url = buildApiUrl('/api/v1/integrations/freepbx/extensions/list', adminScope)
       const { data } = await apiClient.get(url)
       const list = data?.data?.extensions || []

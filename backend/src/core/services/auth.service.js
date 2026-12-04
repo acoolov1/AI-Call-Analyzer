@@ -67,6 +67,14 @@ export async function login(email, password) {
   if ((row.status || 'active') !== 'active') {
     throw new UnauthorizedError('This account is inactive');
   }
+  // Account-level lockout: a deactivated account (accounts.status !== 'active') blocks login
+  // entirely for its tenant users. Super admins are exempt. This keys off the same status
+  // flag the admin "Deactivate/Reactivate Account" action toggles, so reactivating an
+  // account instantly restores login with no extra state to clean up.
+  const accountActive = !row.account_status || row.account_status === 'active';
+  if (row.role !== 'super_admin' && !accountActive) {
+    throw new UnauthorizedError('This account has been deactivated. Contact support to restore access.');
+  }
 
   const fullName = [row.first_name, row.last_name].filter(Boolean).join(' ').trim();
   const user = {

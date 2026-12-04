@@ -10,6 +10,8 @@ import apiClient from '@/lib/api-client'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useAccountSettings, useSaveAccountSettings } from '@/hooks/use-account-settings'
+import { useGlobalProvisionSettings, useSaveGlobalProvisionSettings } from '@/hooks/use-global-provision-settings'
+import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -78,8 +80,14 @@ export default function YealinkProvisionSettingsPage() {
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const canEdit = hasPermission(myPermissions, 'yealink_provision.edit')
   const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
+  const { data: platform } = useResolvedPbxPlatform()
+  const isAsterisk = platform === 'asterisk'
   const { data: accountSettings, isLoading: isLoadingAccountSettings, error: accountSettingsError } = useAccountSettings(effectiveAccountId)
   const saveAccountSettings = useSaveAccountSettings(effectiveAccountId)
+  // Asterisk accounts use GLOBAL provision settings (no account/server scope).
+  const { data: globalSettings } = useGlobalProvisionSettings({ enabled: isAsterisk })
+  const saveGlobalSettings = useSaveGlobalProvisionSettings()
+  const effectiveProvision = isAsterisk ? globalSettings?.provisionSettings : accountSettings?.provisionSettings
   const queryClient = useQueryClient()
 
   const [form, setForm] = useState({
@@ -104,8 +112,8 @@ export default function YealinkProvisionSettingsPage() {
   })
 
   useEffect(() => {
-    if (accountSettings?.provisionSettings) {
-      const ps = accountSettings.provisionSettings
+    if (effectiveProvision) {
+      const ps = effectiveProvision
       setForm({
         enabled: ps.enabled !== false,
         sipHost: ps.sipHost || '',
@@ -119,7 +127,7 @@ export default function YealinkProvisionSettingsPage() {
         firmwareUrl: ps.firmwareUrl || '',
       })
     }
-  }, [accountSettings])
+  }, [effectiveProvision])
 
   const isResolvingPageAccess =
     status === 'loading'
@@ -173,7 +181,11 @@ export default function YealinkProvisionSettingsPage() {
       payload.provisionSettings.authUsername = form.authUsername
       payload.provisionSettings.authPassword = form.authPassword
 
-      await saveAccountSettings.mutateAsync(payload)
+      if (isAsterisk) {
+        await saveGlobalSettings.mutateAsync(payload)
+      } else {
+        await saveAccountSettings.mutateAsync(payload)
+      }
 
       setMessage('Provision server settings saved successfully.')
       setMessageType('success')
@@ -200,7 +212,9 @@ export default function YealinkProvisionSettingsPage() {
           <div>
             <h1 className="page-title">Yealink Provision Server</h1>
             <p className="page-subtitle">
-              Configure auto-provisioning defaults and server controls for Yealink phones.
+              {isAsterisk
+                ? 'Global auto-provisioning defaults applied to all phones on the Asterisk platform.'
+                : 'Configure auto-provisioning defaults and server controls for Yealink phones.'}
             </p>
           </div>
         </div>

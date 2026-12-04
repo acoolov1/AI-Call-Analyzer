@@ -97,7 +97,7 @@ export default function WebphonePage() {
       switch (state) {
         case SessionState.Establishing:
           setCallState((prev) => (prev === 'incoming' ? 'incoming' : 'connecting'))
-          setStatusText('Connecting...')
+          setStatusText('Connecting…')
           break
         case SessionState.Established:
           setCallState('in-call')
@@ -261,11 +261,25 @@ export default function WebphonePage() {
     sessionRef.current = inviter
     setRemoteId(num)
     setRemoteName(lookupName(num))
-    setCallState('ringing')
-    setStatusText('Calling…')
+    setCallState('connecting')
+    setStatusText('Connecting…')
     attachSessionHandlers(inviter)
     try {
-      await inviter.invite()
+      // SessionState.Establishing lumps "trying" and "ringing" together, so to show a real
+      // ringing stage we watch the provisional (1xx) responses directly: 180 Ringing (far end
+      // alerting) and 183 Session Progress (early media / carrier ringback) flip the UI from
+      // "Connecting…" to "Ringing…". Blocked/no-route calls Answer() immediately (straight to
+      // Established with no 1xx), so they stay on "Connecting…" → "In call", which is correct.
+      await inviter.invite({
+        requestDelegate: {
+          onProgress: (response) => {
+            const code = response?.message?.statusCode
+            if (code !== 180 && code !== 183) return
+            setCallState((prev) => (prev === 'connecting' ? 'ringing' : prev))
+            setStatusText((prev) => (prev === 'Connecting…' ? 'Ringing…' : prev))
+          },
+        },
+      })
     } catch (e: any) {
       setStatusText(e?.message || 'Call failed')
       cleanupSession()

@@ -21,6 +21,16 @@ export function tenantDir(profile, tenant) {
 }
 
 /**
+ * Box-level folder for shared "system" trunks. A sibling of the per-tenant dirs; the leading
+ * underscore keeps it from ever colliding with a tenant tag (tags are "t<code>"). It is
+ * auto-included by the existing `wisecall/*\/pjsip.trunks.conf` / `extensions.trunks.conf`
+ * globs in ensureIncludeChain, so no include-chain change is needed.
+ */
+export function systemDir(profile) {
+  return `${profile.paths.wisecallRoot}/_system`;
+}
+
+/**
  * Build the baseline per-tenant config skeleton. Phase 1 emits placeholder sections
  * (no extensions yet — those arrive in Phase 2) so the include chain is valid and
  * reloads cleanly.
@@ -74,7 +84,9 @@ export async function ensureIncludeChain(server, profile) {
     `${includesDir}/extensions.inc`,
     '; Managed by wisecall.\n' +
       '#include "wisecall/*/extensions.conf"\n' +
-      '#include "wisecall/*/extensions.trunks.conf"\n'
+      '#include "wisecall/*/extensions.trunks.conf"\n' +
+      '#include "wisecall/*/extensions.routing.conf"\n' +
+      '#include "wisecall/*/extensions.inbound.conf"\n'
   );
   await putFile(server, `${includesDir}/voicemail.inc`, `; Managed by wisecall.\n#include "wisecall/*/voicemail.conf"\n`);
 

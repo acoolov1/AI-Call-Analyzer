@@ -20,6 +20,12 @@
   }
 }
 
+/* Reserve the scrollbar gutter so pages don't reflow/"shrink" when content grows past the
+   viewport and a vertical scrollbar appears (e.g. expanding a server card section). */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   color: #37352f;
   background: #ffffff;

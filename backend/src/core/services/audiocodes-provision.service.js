@@ -12,12 +12,14 @@ export class AudiocodesProvisionService {
    * @param {object} opts.provisionSettings User's provision_settings
    * @returns {string} .ini file content
    */
-  static generateForDevice({ device, freepbxSettings, provisionSettings }) {
+  static generateForDevice({ device, freepbxSettings, provisionSettings, sipHost: sipHostOverride }) {
     const ps = provisionSettings || {};
     const dev = device || {};
     const ports = Array.isArray(dev.ataPorts) ? dev.ataPorts : [];
 
-    const sipHost = ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '';
+    const sipHost = (sipHostOverride != null && String(sipHostOverride).trim())
+      ? String(sipHostOverride).trim()
+      : (ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '');
     if (!sipHost) {
       throw new Error('No SIP server host configured (FreePBX SSH host or provision SIP host)');
     }
@@ -33,6 +35,8 @@ export class AudiocodesProvisionService {
         extNumber: String(p.ext_number).trim(),
         password: String(p.password || ''),
         name: String(p.name || ''),
+        // Asterisk SIP identity "<tag>-<ext>" when the caller injects it; else bare ext.
+        authId: p.authId != null && String(p.authId).trim() ? String(p.authId).trim() : null,
       }));
 
     const macUpper = String(dev.mac || '').toUpperCase().replace(/(.{2})(?=.)/g, '$1:');
@@ -160,7 +164,7 @@ export class AudiocodesProvisionService {
     for (let i = 0; i < 24; i++) {
       const channel = i + 1;
       const p = portMap.get(channel);
-      const phoneNum = p ? p.extNumber : '';
+      const phoneNum = p ? (p.authId || p.extNumber) : '';
       L.push(`TrunkGroup ${i} = 0, 255, ${channel}, ${channel}, "${phoneNum}", 0, 255, 255;`);
     }
     L.push('');
@@ -211,7 +215,7 @@ export class AudiocodesProvisionService {
 
     const sortedPopulated = [...populated].sort((a, b) => a.port - b.port);
     sortedPopulated.forEach((p, idx) => {
-      L.push(`Authentication ${idx} = "${p.extNumber}", "${p.password}", ${p.port}, "FXS";`);
+      L.push(`Authentication ${idx} = "${p.authId || p.extNumber}", "${p.password}", ${p.port}, "FXS";`);
     });
     L.push('');
     L.push('[ \\Authentication ]');

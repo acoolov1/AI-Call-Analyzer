@@ -107,13 +107,24 @@ if (config.redis.url) {
   });
 }
 
-scheduleFreePbxSync();
-scheduleFreePbxCdrSync();
-scheduleFreePbxRetention();
-scheduleFreePbxVoicemailJobs();
-scheduleFreePbxVoicemailAutoDelete();
+// FreePBX background schedulers can be disabled system-wide (e.g. during the
+// Asterisk/FreePBX server decoupling) by setting FREEPBX_BACKGROUND_JOBS=off.
+// This gates every FreePBX job that reaches out to client PBX boxes or spends
+// OpenAI: sync, CDR/AI analysis, recording retention, voicemail (incl. emails),
+// voicemail auto-delete, and the health check. Local-only system metrics
+// sampling always runs so server monitoring is unaffected.
+if (process.env.FREEPBX_BACKGROUND_JOBS === 'off') {
+  logger.warn('FREEPBX_BACKGROUND_JOBS=off — FreePBX schedulers (sync, CDR/AI, retention, voicemail, voicemail auto-delete, health check) are DISABLED');
+} else {
+  scheduleFreePbxSync();
+  scheduleFreePbxCdrSync();
+  scheduleFreePbxRetention();
+  scheduleFreePbxVoicemailJobs();
+  scheduleFreePbxVoicemailAutoDelete();
+  scheduleFreePbxHealthCheck();
+}
+
 scheduleSystemMetricsHistorySampling();
-scheduleFreePbxHealthCheck();
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {

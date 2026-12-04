@@ -84,6 +84,20 @@ export function useServerFirewallWhitelist(id: string) {
   })
 }
 
+/** Read-only: raw `PROTO ADDRESS:PORT PROCESS` listing of every listening socket on the box. */
+export function useServerListeningPorts(id: string, options?: { enabled?: boolean }) {
+  return useQuery<{ output: string }>({
+    queryKey: ['asterisk-server-listening-ports', id],
+    queryFn: async () => {
+      const { data } = await apiClient.get(`${base(id)}/listening-ports`)
+      return data.data as { output: string }
+    },
+    enabled: options?.enabled ?? false,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+}
+
 /** Open/close a public port on the box. Control-plane ports cannot be closed. */
 export function useServerFirewallPort(id: string) {
   const qc = useQueryClient()

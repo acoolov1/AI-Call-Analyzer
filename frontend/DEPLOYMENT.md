@@ -78,7 +78,7 @@ Use this when you **did not change** `package.json` / `package-lock.json` in `fr
 sudo -u deployer -H npm --prefix /home/deployer/wisecall/frontend run build
 
 # Restart the running frontend
-sudo -u deployer -H pm2 restart ai-call-frontend
+sudo -u deployer -H pm2 restart wisecall-frontend
 ```
 
 #### Full path (when dependencies changed)
@@ -89,7 +89,7 @@ cd /home/deployer/wisecall/frontend
 sudo -u deployer -H npm ci
 sudo -u deployer -H npm run build
 
-sudo -u deployer -H pm2 restart ai-call-frontend
+sudo -u deployer -H pm2 restart wisecall-frontend
 ```
 
 > Note: Avoid long chained one-liners. If a step looks “frozen”, it’s often just quiet while Next.js is
@@ -98,13 +98,13 @@ sudo -u deployer -H pm2 restart ai-call-frontend
 ### Also restart backend (recommended when features include new API routes)
 
 ```bash
-sudo -u deployer -H pm2 restart ai-call-backend
+sudo -u deployer -H pm2 restart wisecall-backend
 ```
 
 ### Sanity checks (prevents the “wrong PM2” problem)
 
 ```bash
-# Must show ai-call-frontend / ai-call-backend as deployer-owned
+# Must show wisecall-frontend / wisecall-backend as deployer-owned
 sudo -u deployer -H pm2 status
 
 # Root PM2 should be empty (or not running)

@@ -8,7 +8,7 @@ const FRONTEND = path.join(ROOT, 'frontend');
 module.exports = {
   apps: [
     {
-      name: 'ai-call-backend',
+      name: 'wisecall-backend',
       cwd: BACKEND,
       script: 'src/server.js',
       interpreter: 'node',
@@ -26,7 +26,7 @@ module.exports = {
       merge_logs: true
     },
     {
-      name: 'ai-call-frontend',
+      name: 'wisecall-frontend',
       cwd: FRONTEND,
       script: 'node_modules/.bin/next',
       args: 'start',

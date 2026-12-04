@@ -4,6 +4,7 @@ export class DeviceExtension {
   static async listByDevice(accountId, deviceId) {
     const result = await query(
       `SELECT de.device_id, de.ext_number, de.account_index, de.extension_id,
+              de.asterisk_device_username,
               e.name AS ext_name,
               de.created_at, de.updated_at
        FROM device_extensions de
@@ -19,6 +20,7 @@ export class DeviceExtension {
       extNumber: r.ext_number,
       extensionId: r.extension_id || null,
       accountIndex: r.account_index,
+      asteriskDeviceUsername: r.asterisk_device_username || null,
       extName: r.ext_name ?? null,
       createdAt: r.created_at ? r.created_at.toISOString() : null,
       updatedAt: r.updated_at ? r.updated_at.toISOString() : null,
@@ -92,6 +94,7 @@ export class DeviceExtension {
       `SELECT de.device_id,
               de.ext_number,
               de.account_index,
+              de.asterisk_device_username,
               e.name AS ext_name
        FROM device_extensions de
        LEFT JOIN extensions e
@@ -109,6 +112,7 @@ export class DeviceExtension {
       map.get(deviceId).push({
         extNumber: String(r.ext_number),
         accountIndex: Number(r.account_index) || 1,
+        asteriskDeviceUsername: r.asterisk_device_username || null,
         extName: r.ext_name ?? null,
       });
     }
@@ -121,6 +125,10 @@ export class DeviceExtension {
       .map((a) => ({
         extNumber: String(a.extNumber || '').trim(),
         accountIndex: Number(a.accountIndex) || 1,
+        // Optional soft link to an Asterisk PJSIP device (sip_username). NULL on FreePBX.
+        asteriskDeviceUsername: a.asteriskDeviceUsername != null && String(a.asteriskDeviceUsername).trim()
+          ? String(a.asteriskDeviceUsername).trim()
+          : null,
       }))
       .filter((a) => a.extNumber && /^\d+$/.test(a.extNumber))
       .sort((a, b) => a.accountIndex - b.accountIndex);
@@ -137,9 +145,9 @@ export class DeviceExtension {
         const extensionId = extResult.rows.length ? extResult.rows[0].id : null;
 
         await query(
-          `INSERT INTO device_extensions (device_id, account_id, ext_number, account_index, extension_id, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
-          [String(deviceId), accountId, a.extNumber, a.accountIndex, extensionId]
+          `INSERT INTO device_extensions (device_id, account_id, ext_number, account_index, extension_id, asterisk_device_username, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())`,
+          [String(deviceId), accountId, a.extNumber, a.accountIndex, extensionId, a.asteriskDeviceUsername]
         );
       }
       await query('COMMIT');

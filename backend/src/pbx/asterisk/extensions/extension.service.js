@@ -1,6 +1,7 @@
 import { AsteriskExtension } from './extension.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
+import { AsteriskCos } from '../routing/cos.model.js';
 import { generateTenantExtensionFiles } from './extension.generator.js';
 import { tenantDir, ensureIncludeChain, reloadAsterisk } from '../apply.service.js';
 import { putFile } from '../connection/ssh.client.js';
@@ -30,6 +31,16 @@ export async function applyExtensions(tenantId) {
   }
 
   const exts = await AsteriskExtension.listByTenantWithSecrets(tenantId);
+
+  // Resolve each extension's Class of Service slug so its endpoint lands in the right
+  // dialplan context (<prefix>cos-<slug>). A null cos_id falls back to the tenant default.
+  const classes = await AsteriskCos.listByTenant(tenantId);
+  const slugById = new Map(classes.map((c) => [c.id, c.slug]));
+  const defaultSlug = (classes.find((c) => c.isDefault) || {}).slug || 'default';
+  for (const e of exts) {
+    e.cosSlug = (e.cosId && slugById.get(e.cosId)) || defaultSlug;
+  }
+
   const profile = getVersionProfile(server.asterisk_version || server.target_version);
   const dir = tenantDir(profile, tenant);
 
@@ -63,7 +74,7 @@ export async function getExtensionStatuses(tenant) {
   const statuses = {};
   for (const e of exts) {
     for (const d of (e.devices || [])) {
-      if (d.sipUsername) statuses[d.sipUsername] = { online: false, rttMs: null };
+      if (d.sipUsername) statuses[d.sipUsername] = { online: false, rttMs: null, ip: null };
     }
   }
 
@@ -86,7 +97,11 @@ export async function getExtensionStatuses(tenant) {
     const reachable = /reachable/i.test(c.Status || '');
     if (reachable) {
       const rttMs = c.RoundtripUsec ? Math.round(Number(c.RoundtripUsec) / 1000) : null;
-      statuses[name] = { online: true, rttMs: rttMs ?? statuses[name].rttMs };
+      // Registrant source IP: host part of the contact Uri (sip:user@host:port), falling
+      // back to ViaAddress. Already in this AMI payload, so no extra query.
+      const ipMatch = c.Uri && c.Uri.match(/@([^;:>]+)/);
+      const ip = (ipMatch && ipMatch[1]) || (c.ViaAddress ? String(c.ViaAddress).split(':')[0] : null) || null;
+      statuses[name] = { online: true, rttMs: rttMs ?? statuses[name].rttMs, ip };
     }
   }
   return statuses;

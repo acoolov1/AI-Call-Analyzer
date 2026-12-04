@@ -26,6 +26,24 @@ import {
   type DestType,
 } from '@/lib/freepbx-destination'
 import { PenSquare, Trash } from 'lucide-react'
+import AsteriskInboundRoutesView from './AsteriskInboundRoutesView'
+import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
+
+/**
+ * Route entry for Inbound Routes. FreePBX accounts keep the existing FreepbxInboundRoutesView
+ * (below, unchanged); native-Asterisk accounts get the Asterisk-backed view. Platform is read
+ * scope-aware so a super-admin viewing another account branches on the SELECTED account.
+ */
+export default function InboundRoutesPage() {
+  const { data: platform, isLoading } = useResolvedPbxPlatform()
+  if (isLoading && !platform) {
+    return <DashboardLayout><div /></DashboardLayout>
+  }
+  if (platform === 'asterisk') {
+    return <AsteriskInboundRoutesView />
+  }
+  return <FreepbxInboundRoutesView />
+}
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {
   const v = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? null
@@ -44,7 +62,7 @@ interface RouteForm {
 
 const emptyForm: RouteForm = { extension: '', cidnum: '', description: '', destType: '', destValue: '' }
 
-export default function InboundRoutesPage() {
+function FreepbxInboundRoutesView() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()

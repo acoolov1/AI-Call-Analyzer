@@ -38,9 +38,13 @@ import {
   useUpdateAsteriskExtension,
   useDeleteAsteriskExtension,
   useRevealAsteriskDeviceSecret,
+  useRegenerateAsteriskDeviceSecret,
+  useAddAsteriskDevice,
+  useRemoveAsteriskDevice,
   useEnableAsteriskWebphone,
   useDisableAsteriskWebphone,
 } from '@/hooks/use-asterisk-extensions'
+import { useAsteriskCos } from '@/hooks/use-asterisk-cos'
 import { ASTERISK_EXTENSION_TYPES } from '@/lib/asterisk'
 import type {
   AsteriskExtension,
@@ -49,7 +53,7 @@ import type {
   AsteriskTransport,
   AsteriskExtensionStatusMap,
 } from '@/lib/asterisk'
-import { Globe, PenSquare, Trash, Eye, EyeOff, CheckSquare2, Square } from 'lucide-react'
+import { Globe, PenSquare, Trash, Eye, EyeOff, CheckSquare2, Square, RotateCw, Plus } from 'lucide-react'
 
 const TYPE_LABELS: Record<AsteriskExtensionType, string> = {
   user: 'User',
@@ -58,7 +62,7 @@ const TYPE_LABELS: Record<AsteriskExtensionType, string> = {
   room: 'Room',
 }
 
-type DeviceState = { online: boolean; rttMs: number | null }
+type DeviceState = { online: boolean; rttMs: number | null; ip?: string | null }
 
 /** FreePBX-parity random SIP password (A–Z a–z 0–9, no ambiguous punctuation). */
 function generateRandomSecret(length = 24) {
@@ -93,6 +97,7 @@ function orderedDevices(ext: AsteriskExtension): AsteriskExtensionDevice[] {
 function presenceTitle(device: AsteriskExtensionDevice, role: string, st?: DeviceState) {
   const parts = [device.sipUsername, st?.online ? 'Online' : 'Offline']
   if (st?.online && st.rttMs != null) parts.push(`${st.rttMs}ms`)
+  if (st?.online && st.ip) parts.push(st.ip)
   parts.push(role)
   return parts.join(' · ')
 }
@@ -135,6 +140,7 @@ interface ExtForm {
   assignedUserId: string
   name: string
   outboundCid: string
+  cosId: string
   transport: AsteriskTransport
   secret: string
   vmEnable: boolean
@@ -149,6 +155,7 @@ const EMPTY_FORM: ExtForm = {
   assignedUserId: '',
   name: '',
   outboundCid: '',
+  cosId: '',
   transport: '',
   secret: '',
   vmEnable: false,
@@ -181,12 +188,17 @@ export default function AsteriskExtensionsView() {
 
   const { data, isLoading, error } = useAsteriskExtensions({ enabled: isAllowed })
   const { data: statuses } = useAsteriskExtensionStatuses({ enabled: isAllowed })
+  const { data: cosData } = useAsteriskCos({ enabled: isAllowed })
+  const classes = useMemo(() => cosData?.classes || [], [cosData])
   const { data: members } = usePrimaryAccountMembers(effectiveAccountId, { enabled: !!effectiveAccountId })
 
   const createMutation = useCreateAsteriskExtension()
   const updateMutation = useUpdateAsteriskExtension()
   const deleteMutation = useDeleteAsteriskExtension()
   const revealMutation = useRevealAsteriskDeviceSecret()
+  const regenerateDeviceMutation = useRegenerateAsteriskDeviceSecret()
+  const addDeviceMutation = useAddAsteriskDevice()
+  const removeDeviceMutation = useRemoveAsteriskDevice()
   const enableWebphoneMutation = useEnableAsteriskWebphone()
   const disableWebphoneMutation = useDisableAsteriskWebphone()
 
@@ -197,6 +209,16 @@ export default function AsteriskExtensionsView() {
   const [deleteTarget, setDeleteTarget] = useState<AsteriskExtension | null>(null)
   const [notification, setNotification] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null)
   const [saving, setSaving] = useState(false)
+
+  // Per-device password reveal state (deviceId -> plaintext / open flag) + per-row busy id.
+  const [deviceSecrets, setDeviceSecrets] = useState<Record<string, string>>({})
+  const [deviceRevealOpen, setDeviceRevealOpen] = useState<Record<string, boolean>>({})
+  const [deviceBusyId, setDeviceBusyId] = useState<string | null>(null)
+  const [removeDeviceTarget, setRemoveDeviceTarget] = useState<AsteriskExtensionDevice | null>(null)
+  // Add-device inline row.
+  const [addDeviceOpen, setAddDeviceOpen] = useState(false)
+  const [addDeviceLabel, setAddDeviceLabel] = useState('')
+  const [addDeviceTransport, setAddDeviceTransport] = useState<AsteriskTransport>('')
 
   // Account members shaped for the Assigned-User dropdown (same source as FreePBX).
   const assignableUsers = useMemo(() => {
@@ -280,9 +302,21 @@ export default function AsteriskExtensionsView() {
     })
   }
 
+  /** Clear the per-device reveal / add-device UI state (called on every modal open/close). */
+  const resetDeviceUiState = () => {
+    setDeviceSecrets({})
+    setDeviceRevealOpen({})
+    setDeviceBusyId(null)
+    setRemoveDeviceTarget(null)
+    setAddDeviceOpen(false)
+    setAddDeviceLabel('')
+    setAddDeviceTransport('')
+  }
+
   const openCreate = () => {
     setEditTarget(null)
     setShowSecret(false)
+    resetDeviceUiState()
     setForm({ ...EMPTY_FORM, type: editableTypes[0] || 'user', secret: generateRandomSecret() })
     setModalOpen(true)
   }
@@ -290,12 +324,14 @@ export default function AsteriskExtensionsView() {
   const openEdit = async (ext: AsteriskExtension) => {
     setEditTarget(ext)
     setShowSecret(false)
+    resetDeviceUiState()
     setForm({
       type: ext.type,
       extension: ext.extension,
       assignedUserId: ext.assignedUserId || '',
       name: ext.displayName || '',
       outboundCid: ext.outboundCid || '',
+      cosId: ext.cosId || '',
       transport: (ext.device?.transport as AsteriskTransport) || '',
       secret: '',
       vmEnable: ext.voicemailEnabled,
@@ -320,6 +356,7 @@ export default function AsteriskExtensionsView() {
     setModalOpen(false)
     setEditTarget(null)
     setShowSecret(false)
+    resetDeviceUiState()
     setForm(EMPTY_FORM)
   }
 
@@ -357,6 +394,7 @@ export default function AsteriskExtensionsView() {
           displayName,
           email: email || undefined,
           outboundCid: form.outboundCid || undefined,
+          cosId: form.cosId || null,
           webrtc: false, // desk SIP line; the browser webphone is a separate -wp device
           transport: form.transport,
           sipSecret: form.secret || undefined,
@@ -376,6 +414,7 @@ export default function AsteriskExtensionsView() {
             displayName,
             email: email ?? '',
             outboundCid: form.outboundCid,
+            cosId: form.cosId || null,
             transport: form.transport,
             sipSecret: form.secret || undefined,
             voicemailEnabled: form.vmEnable,
@@ -411,8 +450,82 @@ export default function AsteriskExtensionsView() {
     }
   }
 
+  const isPrimaryDevice = (device: AsteriskExtensionDevice, ext: AsteriskExtension) =>
+    deviceRole(device, ext) === 'primary'
+
+  // Reveal/hide a device's password. Primary uses the already-revealed form.secret (the top
+  // Password field), so no extra fetch; other devices are fetched on demand and cached.
+  const toggleDeviceReveal = async (ext: AsteriskExtension, device: AsteriskExtensionDevice) => {
+    const willOpen = !deviceRevealOpen[device.id]
+    if (willOpen && !isPrimaryDevice(device, ext) && deviceSecrets[device.id] === undefined) {
+      setDeviceBusyId(device.id)
+      try {
+        const res = await revealMutation.mutateAsync({ extId: ext.id, deviceId: device.id })
+        setDeviceSecrets((p) => ({ ...p, [device.id]: res.sipSecret }))
+      } catch (e) {
+        notify('error', apiErrorMessage(e, 'Failed to reveal password.'))
+        setDeviceBusyId(null)
+        return
+      }
+      setDeviceBusyId(null)
+    }
+    setDeviceRevealOpen((p) => ({ ...p, [device.id]: willOpen }))
+  }
+
+  const regenerateDevice = async (ext: AsteriskExtension, device: AsteriskExtensionDevice) => {
+    setDeviceBusyId(device.id)
+    try {
+      const res = await regenerateDeviceMutation.mutateAsync({ extId: ext.id, deviceId: device.id })
+      const newSecret = res.data.sipSecret
+      setDeviceSecrets((p) => ({ ...p, [device.id]: newSecret }))
+      setDeviceRevealOpen((p) => ({ ...p, [device.id]: true }))
+      // Keep the standalone primary Password field in sync with the primary device.
+      if (isPrimaryDevice(device, ext)) setForm((p) => ({ ...p, secret: newSecret }))
+      notify(res.warning ? 'info' : 'success', res.warning || 'Password regenerated.')
+    } catch (e) {
+      notify('error', apiErrorMessage(e, 'Failed to regenerate password.'))
+    } finally {
+      setDeviceBusyId(null)
+    }
+  }
+
+  const handleAddDevice = async (ext: AsteriskExtension) => {
+    setDeviceBusyId('add')
+    try {
+      const res = await addDeviceMutation.mutateAsync({
+        extId: ext.id,
+        input: {
+          label: addDeviceLabel.trim() || undefined,
+          transport: addDeviceTransport || undefined,
+        },
+      })
+      setAddDeviceOpen(false)
+      setAddDeviceLabel('')
+      setAddDeviceTransport('')
+      notify(res.warning ? 'info' : 'success', res.warning || `Device ${res.data.sipUsername} added.`)
+    } catch (e) {
+      notify('error', apiErrorMessage(e, 'Failed to add device.'))
+    } finally {
+      setDeviceBusyId(null)
+    }
+  }
+
+  const confirmRemoveDevice = async () => {
+    if (!removeDeviceTarget || !editTarget) return
+    setDeviceBusyId(removeDeviceTarget.id)
+    try {
+      await removeDeviceMutation.mutateAsync({ extId: editTarget.id, deviceId: removeDeviceTarget.id })
+      setRemoveDeviceTarget(null)
+      notify('success', 'Device removed.')
+    } catch (e) {
+      notify('error', apiErrorMessage(e, 'Failed to remove device.'))
+    } finally {
+      setDeviceBusyId(null)
+    }
+  }
+
   const isUserType = form.type === 'user'
-  // Read-only device list reflects live data so it stays current after changes elsewhere.
+  // Device list reflects live data so it stays current after changes elsewhere.
   const liveEditTarget = editTarget ? extensions.find((e) => e.id === editTarget.id) || editTarget : null
 
   return (
@@ -454,13 +567,14 @@ export default function AsteriskExtensionsView() {
               <div key={type} className="table-wrap">
                 <table className="ext-table">
                   <colgroup>
+                    <col style={{ width: '9%' }} />
                     <col style={{ width: '10%' }} />
-                    <col style={{ width: '12%' }} />
-                    <col style={{ width: '18%' }} />
-                    <col style={{ width: '18%' }} />
-                    <col style={{ width: '8%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '15%' }} />
                     <col style={{ width: '14%' }} />
+                    <col style={{ width: '7%' }} />
                     <col style={{ width: '12%' }} />
+                    <col style={{ width: '10%' }} />
                     <col style={{ width: '8%' }} />
                   </colgroup>
                   <thead>
@@ -469,6 +583,7 @@ export default function AsteriskExtensionsView() {
                       <th>Type</th>
                       <th>Display Name</th>
                       <th>Assigned User</th>
+                      <th>Device</th>
                       <th>VM</th>
                       <th>Outbound CID</th>
                       <th>Presence</th>
@@ -481,12 +596,23 @@ export default function AsteriskExtensionsView() {
                       const canDeleteThis = canDelete && canAccessExtensionType(ext.type, 'delete')
                       const assigned = ext.type === 'user' ? memberName(ext.assignedUserId) : ''
                       const devices = orderedDevices(ext)
+                      // Hardware phones linked to this extension's SIP devices (label + model),
+                      // de-duped across devices. Mirrors the FreePBX "Device" column.
+                      const hardware = Array.from(new Set(
+                        (ext.devices || [])
+                          .map((d) => d.linkedHardware)
+                          .filter((h): h is NonNullable<typeof h> => !!h)
+                          .map((h) => [h.label, h.model].filter(Boolean).join(' ').trim())
+                          .filter(Boolean)
+                      ))
+                      const deviceText = hardware.length ? hardware.join(', ') : '\u2014'
                       return (
                         <tr key={ext.id}>
                           <td className="ext-number">{ext.extension}</td>
                           <td className="type-cell">{TYPE_LABELS[ext.type]}</td>
                           <td className="text-cell">{ext.displayName || '\u2014'}</td>
                           <td className="assigned-cell">{assigned || '\u2014'}</td>
+                          <td className="text-cell" title={hardware.join(', ')}>{deviceText}</td>
                           <td className="text-cell">{ext.voicemailEnabled ? 'On' : '\u2014'}</td>
                           <td className="text-cell">{ext.outboundCid || '\u2014'}</td>
                           <td className="status-cell">
@@ -602,10 +728,28 @@ export default function AsteriskExtensionsView() {
               <input
                 type="text"
                 className="text-input"
+                autoComplete="off"
                 value={form.outboundCid}
                 onChange={(e) => setForm((p) => ({ ...p, outboundCid: e.target.value }))}
               />
               <span className="field-hint">Overrides trunk caller ID for outbound calls</span>
+            </div>
+
+            <div className="modal-field">
+              <label>Class of Service</label>
+              <select
+                className="text-input"
+                value={form.cosId}
+                onChange={(e) => setForm((p) => ({ ...p, cosId: e.target.value }))}
+              >
+                <option value="">Default{classes.some((c) => c.isDefault) ? '' : ' (all routes)'}</option>
+                {classes
+                  .filter((c) => !c.isDefault)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+              </select>
+              <span className="field-hint">Which outbound routes this extension may use. Default allows all routes.</span>
             </div>
 
             <div className="modal-field">
@@ -628,8 +772,15 @@ export default function AsteriskExtensionsView() {
               <div className="password-row">
                 <div className="password-input-wrap">
                   <input
-                    type={showSecret ? 'text' : 'password'}
-                    className="text-input password-input"
+                    // Always a plain text input (never type="password"), masked with CSS when
+                    // hidden. Using type="password" made Chrome's password manager offer to
+                    // "update your WiseCall password" every time the modal unmounted (Save OR
+                    // Cancel). With no password field in the DOM the manager never engages —
+                    // no save/update prompt, no autofill pairing.
+                    type="text"
+                    className={`text-input password-input${showSecret ? '' : ' secret-masked'}`}
+                    name="asterisk-sip-secret"
+                    autoComplete="off"
                     value={form.secret}
                     onChange={(e) => setForm((p) => ({ ...p, secret: e.target.value }))}
                     onFocus={(e) => e.target.select()}
@@ -668,19 +819,13 @@ export default function AsteriskExtensionsView() {
                   type="text"
                   inputMode="numeric"
                   className="text-input"
+                  autoComplete="off"
                   placeholder={editTarget ? 'Leave blank to keep current' : 'Numeric PIN'}
                   value={form.vmPassword}
                   onChange={(e) => setForm((p) => ({ ...p, vmPassword: e.target.value.replace(/\D/g, '') }))}
                 />
               </div>
             )}
-
-            <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, webphoneEnabled: !p.webphoneEnabled }))}>
-              <button type="button" className={`icon-action bulk-check ${form.webphoneEnabled ? 'bulk-check-selected' : ''}`}>
-                {form.webphoneEnabled ? <CheckSquare2 size={15} /> : <Square size={15} />}
-              </button>
-              <span>Enable Webphone</span>
-            </div>
 
             {isUserType ? (
               <div className="modal-field">
@@ -700,6 +845,7 @@ export default function AsteriskExtensionsView() {
                 <input
                   type="email"
                   className="text-input"
+                  autoComplete="off"
                   placeholder="name@example.com"
                   value={form.voicemailToEmail}
                   onChange={(e) => setForm((p) => ({ ...p, voicemailToEmail: e.target.value }))}
@@ -708,28 +854,132 @@ export default function AsteriskExtensionsView() {
               </div>
             )}
 
-            {/* Devices (read-only). Management lives on the Devices page (FreePBX parity). */}
+            <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, webphoneEnabled: !p.webphoneEnabled }))}>
+              <button type="button" className={`icon-action bulk-check ${form.webphoneEnabled ? 'bulk-check-selected' : ''}`}>
+                {form.webphoneEnabled ? <CheckSquare2 size={15} /> : <Square size={15} />}
+              </button>
+              <span>Enable Webphone</span>
+            </div>
+
+            {/* Devices. Primary shows first; each row can reveal/regenerate its SIP password,
+                extra devices can be removed, and new SIP devices can be added (edit mode). */}
             <div className="section-divider"><span>Devices</span></div>
             <div className="modal-field">
-              {(() => {
-                const devs = orderedDevices(liveEditTarget || editTarget || ({ devices: [] } as unknown as AsteriskExtension))
-                if (!editTarget || devs.length === 0) return <span className="device-none">No devices assigned</span>
+              {!editTarget ? (
+                <span className="device-hint">Save the extension to add more devices. The primary device uses the Password above.</span>
+              ) : (() => {
+                const activeExt = liveEditTarget || editTarget
+                if (!activeExt) return <span className="device-none">No devices assigned</span>
+                const devs = orderedDevices(activeExt)
                 return (
-                  <div className="device-readonly-list">
-                    {devs.map((d) => {
-                      const role = deviceRole(d, liveEditTarget || editTarget)
-                      return (
-                        <div key={d.id} className="device-readonly-item">
-                          <PresenceIndicator device={d} ext={liveEditTarget || editTarget} statuses={statuses} />
-                          <code>{d.sipUsername}</code>
-                          <span className="device-role">{role} · {d.webrtc ? 'wss' : (d.transport || 'auto')}</span>
-                        </div>
-                      )
-                    })}
-                  </div>
+                  <>
+                    <div className="device-list">
+                      {devs.length === 0 ? (
+                        <span className="device-none">No devices assigned</span>
+                      ) : devs.map((d) => {
+                        const role = deviceRole(d, activeExt)
+                        const isPrimary = role === 'primary'
+                        const isWebphone = role === 'webphone'
+                        const open = !!deviceRevealOpen[d.id]
+                        const secret = isPrimary ? form.secret : (deviceSecrets[d.id] ?? '')
+                        const busy = deviceBusyId === d.id
+                        return (
+                          <div key={d.id} className="device-item">
+                            <div className="device-main">
+                              <PresenceIndicator device={d} ext={activeExt} statuses={statuses} />
+                              <code>{d.sipUsername}</code>
+                              <span className="device-role">{role} · {d.webrtc ? 'wss' : (d.transport || 'auto')}</span>
+                              {d.linkedHardware && (
+                                <span className="device-role">
+                                  · {d.linkedHardware.label || d.linkedHardware.model || 'hardware'}
+                                  {d.linkedHardware.model ? ` (${d.linkedHardware.model})` : ''}
+                                </span>
+                              )}
+                              <div className="device-actions">
+                                <button
+                                  type="button"
+                                  className="dev-link"
+                                  onClick={() => toggleDeviceReveal(activeExt, d)}
+                                  disabled={busy}
+                                  title={open ? 'Hide password' : 'Reveal password'}
+                                >
+                                  {open ? <EyeOff size={13} /> : <Eye size={13} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="dev-link"
+                                  onClick={() => regenerateDevice(activeExt, d)}
+                                  disabled={busy}
+                                  title="Regenerate password"
+                                >
+                                  <RotateCw size={13} />
+                                </button>
+                                {!isPrimary && !isWebphone && (
+                                  <button
+                                    type="button"
+                                    className="dev-link danger"
+                                    onClick={() => setRemoveDeviceTarget(d)}
+                                    disabled={busy}
+                                    title="Remove device"
+                                  >
+                                    <Trash size={13} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {open && <code className="device-secret">{secret || '(empty)'}</code>}
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    {addDeviceOpen ? (
+                      <div className="device-add-row">
+                        <input
+                          type="text"
+                          className="text-input"
+                          autoComplete="off"
+                          placeholder="Label (optional)"
+                          value={addDeviceLabel}
+                          onChange={(e) => setAddDeviceLabel(e.target.value)}
+                        />
+                        <select
+                          className="text-input"
+                          value={addDeviceTransport}
+                          onChange={(e) => setAddDeviceTransport(e.target.value as AsteriskTransport)}
+                        >
+                          <option value="">Auto</option>
+                          <option value="udp">UDP</option>
+                          <option value="tcp">TCP</option>
+                          <option value="tls">TLS</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="ghost-btn small"
+                          onClick={() => handleAddDevice(activeExt)}
+                          disabled={deviceBusyId === 'add'}
+                        >
+                          {deviceBusyId === 'add' ? 'Adding…' : 'Add'}
+                        </button>
+                        <button
+                          type="button"
+                          className="dev-link"
+                          onClick={() => { setAddDeviceOpen(false); setAddDeviceLabel(''); setAddDeviceTransport('') }}
+                          disabled={deviceBusyId === 'add'}
+                          title="Cancel"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button type="button" className="dev-add-btn" onClick={() => setAddDeviceOpen(true)}>
+                        <Plus size={13} /> Add device
+                      </button>
+                    )}
+                  </>
                 )
               })()}
-              <span className="field-hint">Manage device assignments from the Devices page.</span>
+              <span className="field-hint">Each device is a separate SIP login that rings with this extension. The browser webphone is managed by the checkbox above.</span>
             </div>
 
             <div className="modal-actions">
@@ -739,6 +989,34 @@ export default function AsteriskExtensionsView() {
                   {saving ? 'Saving...' : (editTarget ? 'Save Changes' : 'Create Extension')}
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Remove device confirm */}
+      {removeDeviceTarget && (
+        <div className="modal-overlay" onClick={() => setRemoveDeviceTarget(null)}>
+          <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
+            <h2 className="modal-title">Remove Device</h2>
+            <p className="modal-body">
+              Remove device <strong>{removeDeviceTarget.sipUsername}</strong> from this extension? Any phone using these credentials will stop registering. This cannot be undone.
+            </p>
+            <div className="modal-actions">
+              <button
+                className="ghost-btn"
+                onClick={() => setRemoveDeviceTarget(null)}
+                disabled={deviceBusyId === removeDeviceTarget.id}
+              >
+                Cancel
+              </button>
+              <button
+                className="delete-btn-confirm"
+                onClick={confirmRemoveDevice}
+                disabled={deviceBusyId === removeDeviceTarget.id}
+              >
+                {deviceBusyId === removeDeviceTarget.id ? 'Removing...' : 'Remove'}
+              </button>
             </div>
           </div>
         </div>
@@ -817,15 +1095,29 @@ export default function AsteriskExtensionsView() {
         .password-row { display: flex; gap: 8px; }
         .password-input-wrap { flex: 1; position: relative; }
         .password-input { padding-right: 36px !important; }
+        .secret-masked { -webkit-text-security: disc; }
         .eye-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 4px; color: #787774; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
         .eye-toggle:hover { color: #37352f; background: #f0f0ee; }
         .section-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0 16px; color: #787774; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
         .section-divider::before, .section-divider::after { content: ''; flex: 1; height: 1px; background: #e9e9e7; }
-        .device-readonly-list { display: flex; flex-direction: column; gap: 6px; }
-        .device-readonly-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #37352f; padding: 2px 0; }
-        .device-readonly-item code { font-size: 12px; }
+        .device-list { display: flex; flex-direction: column; gap: 8px; }
+        .device-item { display: flex; flex-direction: column; gap: 4px; padding: 2px 0; }
+        .device-main { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #37352f; }
+        .device-main code { font-size: 12px; }
         .device-role { font-size: 11px; color: #9ca3af; }
+        .device-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+        .dev-link { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 24px; height: 24px; padding: 0 6px; border: none; background: none; color: #6b7280; cursor: pointer; border-radius: 6px; font-family: inherit; font-size: 12px; }
+        .dev-link:hover:not(:disabled) { background: var(--app-accent-soft-bg); color: var(--app-accent); }
+        .dev-link.danger:hover:not(:disabled) { background: #fce8e6; color: #c0362c; }
+        .dev-link:disabled { opacity: 0.4; cursor: not-allowed; }
+        .device-secret { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #37352f; background: #f7f6f3; padding: 4px 8px; border-radius: 6px; margin-left: 20px; word-break: break-all; }
+        .device-add-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+        .device-add-row .text-input { flex: 1; }
+        .device-add-row select.text-input { flex: 0 0 92px; }
+        .dev-add-btn { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; background: none; border: none; padding: 0; color: var(--app-accent); font-size: 12px; cursor: pointer; font-family: inherit; }
+        .dev-add-btn:hover { text-decoration: underline; }
         .device-none { font-size: 13px; color: #a5a5a0; }
+        .device-hint { font-size: 13px; color: #a5a5a0; }
         .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
         .delete-btn-confirm { padding: 8px 18px; background: #c0362c; color: #fff; border: none; border-radius: 7px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; }
         .delete-btn-confirm:hover:not(:disabled) { background: #a22e25; }

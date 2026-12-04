@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminScope } from './use-admin-scope'
@@ -37,25 +37,5 @@ export function useAsteriskAvailableServers(options?: { enabled?: boolean }) {
     enabled: options?.enabled ?? true,
     retry: 1,
     refetchOnWindowFocus: false,
-  })
-}
-
-/**
- * Provision (or retry provisioning) the current account's Asterisk tenant. Used by the
- * Asterisk Integration page for an asterisk-typed account whose tenant hasn't been created
- * yet (e.g. provisioning failed at account creation).
- */
-export function useProvisionAsteriskTenant() {
-  const queryClient = useQueryClient()
-  const scope = useAdminScope()
-  return useMutation({
-    mutationFn: async (payload: { serverId?: string | null; limits?: Record<string, unknown> }) => {
-      const { data } = await apiClient.post(buildApiUrl(`${BASE}/connect`, scope), payload)
-      return data.data as AsteriskTenant
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['asterisk-tenant'] })
-      queryClient.invalidateQueries({ queryKey: ['asterisk-available-servers'] })
-    },
   })
 }

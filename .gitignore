@@ -19,6 +19,12 @@ out/
 .env.test.local
 .env.production.local
 
+# Backup / temporary artifacts (never commit — may contain secrets)
+*.bak
+*.bak.*
+.env.bak*
+deactivated-freepbx-accounts.*.json
+
 # Logs
 logs
 *.log

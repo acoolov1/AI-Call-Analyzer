@@ -150,4 +150,29 @@ export class AsteriskServerFirewallController {
       next(error);
     }
   }
+
+  /**
+   * GET /servers/:id/firewall/listening-ports — read-only diagnostic: a clean, de-noised
+   * listing of every TCP/UDP listening socket on the box as `PROTO  ADDRESS:PORT  PROCESS`.
+   * `ss` reports the owning process straight from the kernel, so labels aren't inferred.
+   * Returns the raw text for display; no parsing is relied upon on our side.
+   */
+  static async listeningPorts(req, res, next) {
+    try {
+      const server = await getServerWithSecrets(req.params.id);
+      // -p needs root to see other processes' names; sudo -n when the SSH user isn't root.
+      const ss = (server.ssh_username || 'root') === 'root' ? 'ss' : 'sudo -n ss';
+      const cmd =
+        `${ss} -tulpnH | awk '{p=$7; sub(/^users:\\(\\("/,"",p); sub(/".*/,"",p); ` +
+        `printf "%-4s %-24s %s\\n", toupper($1), $5, p}' | sort -k1,1 -k2,2V | column -t`;
+      const r = await execOnce(server, cmd, 20000);
+      if (r.code !== 0) {
+        throw new BadRequestError(`Failed to read listening ports: ${r.stderr || r.stdout || `exit ${r.code}`}`);
+      }
+      res.json({ success: true, data: { output: (r.stdout || '').replace(/\s+$/, '') } });
+    } catch (error) {
+      if (error.code === 'NOT_FOUND') return next(new NotFoundError('Asterisk server'));
+      next(error);
+    }
+  }
 }

@@ -29,11 +29,10 @@ export class AdminAccountsController {
       ensureValid(req);
       const { accountId } = await AccountProvisioningService.createManualAccount(req.body || {});
 
-      // Wisecall Asterisk accounts provision a local tenant immediately (reusing the same
-      // service the old "Connect this account" button ran). FreePBX accounts need nothing
-      // extra. If provisioning fails (e.g. server unreachable), keep the account and surface
-      // a warning — the Asterisk Integration page lets you retry for an asterisk-typed
-      // account that has no tenant yet.
+      // Wisecall Asterisk accounts provision their tenant immediately. provisionTenant first
+      // does a quick SSH liveness probe of the target box, so an offline server fails fast.
+      // If provisioning fails, keep the account and surface a warning — the Asterisk
+      // Integration page shows the account has no tenant yet.
       let warning;
       if (req.body?.account?.pbxPlatform === 'asterisk') {
         try {
@@ -45,7 +44,7 @@ export class AdminAccountsController {
             preferredServerId: req.body?.serverId || null,
           });
         } catch (provisionError) {
-          warning = `Account created, but provisioning its Asterisk tenant failed: ${provisionError.message}. Retry from Settings → Asterisk Integration.`;
+          warning = `Account created, but provisioning its Asterisk tenant failed: ${provisionError.message}.`;
         }
       }
 

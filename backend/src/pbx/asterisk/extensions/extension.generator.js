@@ -112,10 +112,13 @@ function buildAor(tenant, exts) {
 }
 
 function buildEndpoint(tenant, exts) {
-  const context = `${tenant.contextPrefix}internal`; // contextPrefix already ends with '-'
   let out = `${HEADER}; PJSIP endpoints for tenant ${tenant.tenantIdTag}\n`;
   for (const ext of exts) {
     if (ext.status === 'disabled') continue;
+    // Each endpoint lands in its Class of Service context (<prefix>cos-<slug>), which
+    // includes the base internal context plus the outbound routes that class allows.
+    // `cosSlug` is resolved by the service (null cos_id -> the tenant's default class).
+    const context = `${tenant.contextPrefix}cos-${ext.cosSlug || 'default'}`;
     const cidName = (ext.displayName || ext.extension).replace(/"/g, '');
     for (const d of devicesOf(ext)) {
       const id = d.sipUsername;

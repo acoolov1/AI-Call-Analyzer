@@ -1,11 +1,9 @@
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
-import { provisionTenant, deprovisionTenant } from '../tenant/tenant-provisioning.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { Account } from '../../../core/models/Account.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { BadRequestError } from '../../../utils/errors.js';
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {
@@ -77,45 +75,6 @@ export class AsteriskTenantController {
         hasCapacity: s.status === 'online' && (s.tenantCount ?? 0) < (s.maxTenants ?? 0),
       }));
       res.json({ success: true, data });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  /**
-   * POST /integrations/asterisk/connect — provision a new tenant for this account on a
-   * shared Asterisk server (new client => new tenant). Optional preferredServerId.
-   */
-  static async connect(req, res, next) {
-    try {
-      ensureConfigured();
-      const accountId = await resolveTargetAccountId(req);
-      if (!accountId) throw new BadRequestError('No account context available');
-
-      const tenant = await provisionTenant({
-        accountId,
-        preferredServerId: req.body?.serverId || null,
-        limits: req.body?.limits || {},
-      });
-      logger.info({ accountId, tenantId: tenant.id, code: tenant.tenantCode }, 'Account connected to Asterisk tenant');
-      res.status(201).json({ success: true, data: await serializeTenant(tenant) });
-    } catch (error) {
-      if (error.code === 'NO_CAPACITY') return next(new BadRequestError(error.message));
-      if (error.code === 'ALREADY_TENANT') return next(new BadRequestError(error.message));
-      next(error);
-    }
-  }
-
-  /** DELETE /integrations/asterisk/connect — disconnect (deprovision) this account's tenant. */
-  static async disconnect(req, res, next) {
-    try {
-      ensureConfigured();
-      const accountId = await resolveTargetAccountId(req);
-      if (!accountId) throw new BadRequestError('No account context available');
-      const tenant = await AsteriskTenant.findByAccountId(accountId);
-      if (!tenant) throw new NotFoundError('Asterisk tenant');
-      await deprovisionTenant(tenant.id);
-      res.json({ success: true });
     } catch (error) {
       next(error);
     }

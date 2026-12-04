@@ -17,11 +17,13 @@ function sanitizeAdtranUnquoted(value) {
     .replace(/\s+/g, '');
 }
 
-function resolveSipTarget({ device, freepbxSettings, provisionSettings }) {
+function resolveSipTarget({ device, freepbxSettings, provisionSettings, sipHost: sipHostOverride }) {
   const ps = provisionSettings || {};
   const dev = device || {};
 
-  const sipHost = ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '';
+  const sipHost = (sipHostOverride != null && String(sipHostOverride).trim())
+    ? String(sipHostOverride).trim()
+    : (ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '');
   if (!sipHost) {
     throw new Error('No SIP server host configured (FreePBX SSH host or provision SIP host)');
   }
@@ -62,9 +64,9 @@ export class AdtranProvisionService {
    * Generate a TA924e running-config (.txt) suitable for paste/apply.
    * Based on production config shape provided by the user.
    */
-  static generateForDevice({ device, freepbxSettings, provisionSettings }) {
+  static generateForDevice({ device, freepbxSettings, provisionSettings, sipHost: sipHostOverride }) {
     const dev = device || {};
-    const { sipHost, sipPort, proto, tlsRequested } = resolveSipTarget({ device: dev, freepbxSettings, provisionSettings });
+    const { sipHost, sipPort, proto, tlsRequested } = resolveSipTarget({ device: dev, freepbxSettings, provisionSettings, sipHost: sipHostOverride });
 
     const hostname =
       (dev.label && String(dev.label).trim().length ? String(dev.label).trim() : '') ||
@@ -84,6 +86,8 @@ export class AdtranProvisionService {
         extNumber: String(p.ext_number).trim(),
         sipSecret: String(p.password || ''),
         name: String(p.name || '').trim(),
+        // Asterisk SIP identity "<tag>-<ext>" when the caller injects it; else bare ext.
+        authId: p.authId != null && String(p.authId).trim() ? String(p.authId).trim() : null,
       }))
       .filter((p) => p.port >= 1 && p.port <= 24 && /^\d+$/.test(p.extNumber));
 
@@ -240,9 +244,11 @@ export class AdtranProvisionService {
         L.push(`  hotline ${String(autoDial.dest).trim()}`);
       }
 
-      // Use ATA port password as SIP auth secret
+      // Use ATA port password as SIP auth secret. The registered identity + auth-name are
+      // the full Asterisk device username when provided, else the bare extension (FreePBX).
+      const authId = entry.authId || entry.extNumber;
       L.push(
-        `  sip-identity ${entry.extNumber} T01 register auth-name "${entry.extNumber}" password "${sanitizeAdtranQuoted(entry.sipSecret)}"`
+        `  sip-identity ${authId} T01 register auth-name "${authId}" password "${sanitizeAdtranQuoted(entry.sipSecret)}"`
       );
       L.push('!');
       L.push('!');

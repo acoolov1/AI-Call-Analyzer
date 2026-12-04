@@ -2,9 +2,13 @@ import { Device, normalizeMac } from '../models/Device.js';
 import { DeviceExtension } from '../models/DeviceExtension.js';
 import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 import { AccountSettings } from '../models/AccountSettings.js';
+import { GlobalSettings } from '../models/GlobalSettings.js';
+import { Account } from '../models/Account.js';
 import { Site } from '../models/Site.js';
 import { FreepbxGraphqlService } from '../../pbx/freepbx/services/freepbx-graphql.service.js';
 import { Extension } from '../models/Extension.js';
+import { AsteriskTenant } from '../../pbx/asterisk/tenant/tenant.model.js';
+import { bindPhoneAssignmentsToAsterisk, syncAtaPortsToAsterisk, buildAsteriskAtaPorts, buildAsteriskYealinkAccounts } from '../../pbx/asterisk/devices/asterisk-device-link.service.js';
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
 import { AudiocodesProvisionService } from '../services/audiocodes-provision.service.js';
 import { AdtranProvisionService } from '../services/adtran-provision.service.js';
@@ -57,6 +61,26 @@ async function resolveDeviceSiteId({ accountId, requestedSiteId, fallbackSiteId 
   }
   return primarySite.id;
 }
+
+/** PBX platform for an account ('freepbx' | 'asterisk'); defaults to 'freepbx'. */
+async function resolvePlatform(accountId) {
+  try {
+    const account = await Account.findById(accountId);
+    return account?.pbxPlatform || 'freepbx';
+  } catch {
+    return 'freepbx';
+  }
+}
+
+/** The account's active Asterisk tenant, or a clean error when it isn't connected. */
+async function resolveAsteriskTenantOrThrow(accountId) {
+  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
+  if (!tenant) {
+    throw new BadRequestError('This account is not connected to an Asterisk tenant.');
+  }
+  return tenant;
+}
+
 
 export class DevicesController {
   static async list(req, res, next) {
@@ -111,19 +135,32 @@ export class DevicesController {
       await requireDeviceTypePermission(req, deviceType, 'edit');
       const resolvedSiteId = await resolveDeviceSiteId({ accountId, requestedSiteId: siteId, fallbackSiteId });
 
+      const platform = await resolvePlatform(accountId);
+      const asteriskTenant = platform === 'asterisk' ? await resolveAsteriskTenantOrThrow(accountId) : null;
+
       if (deviceType === 'ata' && Array.isArray(ataPorts) && ataPorts.length > 0) {
-        const ataExts = extractAtaExtensionsForSync(ataPorts);
-        if (ataExts.length > 0) {
-          const freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
-          if (!freepbxSettings?.graphql_client_id || !freepbxSettings?.graphql_client_secret) {
-            return res.status(400).json({ success: false, error: 'FreePBX GraphQL credentials are required to sync ATA extensions.' });
-          }
+        if (platform === 'asterisk') {
           try {
-            const result = await syncAtaExtensionsViaGraphql(freepbxSettings, ataExts, accountId);
-            logger.info({ accountId, mac: cleanedMac, created: result.created, updated: result.updated }, 'ATA extensions synced via GraphQL before device create');
+            const result = await syncAtaPortsToAsterisk({ tenant: asteriskTenant, ataPorts });
+            logger.info({ accountId, mac: cleanedMac, created: result.created }, 'ATA extensions synced to Asterisk before device create');
           } catch (err) {
-            logger.error({ err: err?.message, accountId, mac: cleanedMac }, 'ATA extension GraphQL batch sync failed');
-            return res.status(400).json({ success: false, error: err?.message || 'Failed to sync extensions in FreePBX.' });
+            logger.error({ err: err?.message, accountId, mac: cleanedMac }, 'ATA extension Asterisk sync failed');
+            return res.status(400).json({ success: false, error: err?.message || 'Failed to sync extensions in Asterisk.' });
+          }
+        } else {
+          const ataExts = extractAtaExtensionsForSync(ataPorts);
+          if (ataExts.length > 0) {
+            const freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
+            if (!freepbxSettings?.graphql_client_id || !freepbxSettings?.graphql_client_secret) {
+              return res.status(400).json({ success: false, error: 'FreePBX GraphQL credentials are required to sync ATA extensions.' });
+            }
+            try {
+              const result = await syncAtaExtensionsViaGraphql(freepbxSettings, ataExts, accountId);
+              logger.info({ accountId, mac: cleanedMac, created: result.created, updated: result.updated }, 'ATA extensions synced via GraphQL before device create');
+            } catch (err) {
+              logger.error({ err: err?.message, accountId, mac: cleanedMac }, 'ATA extension GraphQL batch sync failed');
+              return res.status(400).json({ success: false, error: err?.message || 'Failed to sync extensions in FreePBX.' });
+            }
           }
         }
       }
@@ -131,7 +168,11 @@ export class DevicesController {
       const device = await Device.createForAccount(accountId, resolvedSiteId, { type: deviceType, make, label, mac: cleanedMac, model, login, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts }, { userId: req.user?.id || null });
 
       if (deviceType === 'phone') {
-        const normalizedAssignments = normalizeAssignments({ assignments, assignedExtensions });
+        let normalizedAssignments = normalizeAssignments({ assignments, assignedExtensions });
+        if (platform === 'asterisk' && normalizedAssignments.length) {
+          const bound = await bindPhoneAssignmentsToAsterisk({ tenant: asteriskTenant, accountId, deviceId: device.id, assignments: normalizedAssignments });
+          normalizedAssignments = bound.assignments;
+        }
         if (normalizedAssignments.length) {
           await DeviceExtension.replaceAssignmentsForDevice(accountId, device.id, normalizedAssignments);
         }
@@ -173,19 +214,32 @@ export class DevicesController {
         ? await resolveDeviceSiteId({ accountId, requestedSiteId: siteId, fallbackSiteId })
         : undefined;
 
+      const platform = await resolvePlatform(accountId);
+      const asteriskTenant = platform === 'asterisk' ? await resolveAsteriskTenantOrThrow(accountId) : null;
+
       if (nextDeviceType === 'ata' && Array.isArray(ataPorts) && ataPorts.length > 0) {
-        const ataExts = extractAtaExtensionsForSync(ataPorts);
-        if (ataExts.length > 0) {
-          const freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
-          if (!freepbxSettings?.graphql_client_id || !freepbxSettings?.graphql_client_secret) {
-            return res.status(400).json({ success: false, error: 'FreePBX GraphQL credentials are required to sync ATA extensions.' });
-          }
+        if (platform === 'asterisk') {
           try {
-            const result = await syncAtaExtensionsViaGraphql(freepbxSettings, ataExts, accountId);
-            logger.info({ accountId, deviceId, created: result.created, updated: result.updated }, 'ATA extensions synced via GraphQL before device update');
+            const result = await syncAtaPortsToAsterisk({ tenant: asteriskTenant, ataPorts });
+            logger.info({ accountId, deviceId, created: result.created }, 'ATA extensions synced to Asterisk before device update');
           } catch (err) {
-            logger.error({ err: err?.message, accountId, deviceId }, 'ATA extension GraphQL batch sync failed');
-            return res.status(400).json({ success: false, error: err?.message || 'Failed to sync extensions in FreePBX.' });
+            logger.error({ err: err?.message, accountId, deviceId }, 'ATA extension Asterisk sync failed');
+            return res.status(400).json({ success: false, error: err?.message || 'Failed to sync extensions in Asterisk.' });
+          }
+        } else {
+          const ataExts = extractAtaExtensionsForSync(ataPorts);
+          if (ataExts.length > 0) {
+            const freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
+            if (!freepbxSettings?.graphql_client_id || !freepbxSettings?.graphql_client_secret) {
+              return res.status(400).json({ success: false, error: 'FreePBX GraphQL credentials are required to sync ATA extensions.' });
+            }
+            try {
+              const result = await syncAtaExtensionsViaGraphql(freepbxSettings, ataExts, accountId);
+              logger.info({ accountId, deviceId, created: result.created, updated: result.updated }, 'ATA extensions synced via GraphQL before device update');
+            } catch (err) {
+              logger.error({ err: err?.message, accountId, deviceId }, 'ATA extension GraphQL batch sync failed');
+              return res.status(400).json({ success: false, error: err?.message || 'Failed to sync extensions in FreePBX.' });
+            }
           }
         }
       }
@@ -196,8 +250,12 @@ export class DevicesController {
       }
 
       if (device.type !== 'ata') {
-        const normalizedAssignments = normalizeAssignments({ assignments, assignedExtensions });
         if (assignments !== undefined || assignedExtensions !== undefined) {
+          let normalizedAssignments = normalizeAssignments({ assignments, assignedExtensions });
+          if (platform === 'asterisk' && normalizedAssignments.length) {
+            const bound = await bindPhoneAssignmentsToAsterisk({ tenant: asteriskTenant, accountId, deviceId, assignments: normalizedAssignments });
+            normalizedAssignments = bound.assignments;
+          }
           await DeviceExtension.replaceAssignmentsForDevice(accountId, deviceId, normalizedAssignments);
         }
       }
@@ -240,6 +298,45 @@ export class DevicesController {
         return res.status(404).json({ success: false, error: 'Device not found' });
       }
       await requireDeviceTypePermission(req, device.type, 'view');
+
+      const platform = await resolvePlatform(accountId);
+
+      // --- Asterisk path: credentials + host come from the Asterisk DB + global settings ---
+      if (platform === 'asterisk') {
+        const tenant = await resolveAsteriskTenantOrThrow(accountId);
+        const provisionSettings = await GlobalSettings.getProvisionSettings();
+        const sipHost = tenant.domain;
+        const ataBaseName = device.label && String(device.label).trim()
+          ? String(device.label).trim().replace(/[/\\?*:"<>|]/g, '_') : 'nolabel';
+
+        if (device.type === 'ata' && device.make === 'Audiocodes') {
+          const ataPorts = await buildAsteriskAtaPorts(tenant, device.ataPorts);
+          const cfg = AudiocodesProvisionService.generateForDevice({ device: { ...device, ataPorts }, provisionSettings, sipHost });
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.setHeader('Content-Disposition', `attachment; filename="${ataBaseName}.ini"`);
+          return res.send(cfg);
+        }
+        if (device.type === 'ata' && device.make === 'Adtran' && String(device.model || '').toLowerCase() === '924e') {
+          const ataPorts = await buildAsteriskAtaPorts(tenant, device.ataPorts);
+          const cfg = AdtranProvisionService.generateForDevice({ device: { ...device, ataPorts }, provisionSettings, sipHost });
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.setHeader('Content-Disposition', `attachment; filename="${ataBaseName}.txt"`);
+          return res.send(cfg);
+        }
+        if (device.type === 'ata') {
+          return res.status(400).json({ success: false, error: 'Config generation for this ATA make is not yet supported.' });
+        }
+
+        const asteriskAssignments = await DeviceExtension.listByDevice(accountId, deviceId);
+        const assignedExtensions = await buildAsteriskYealinkAccounts(tenant, asteriskAssignments);
+        const timezone = await Site.resolveTimezone(accountId, device.siteId);
+        const cfg = YealinkProvisionService.generateForDevice({ device, assignedExtensions, provisionSettings, timezone, sipHost });
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${device.mac}.cfg"`);
+        return res.send(cfg);
+      }
+
+      // --- FreePBX path (unchanged) ---
       const freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
       if (!freepbxSettings) {
         return res.status(400).json({ success: false, error: 'FreePBX settings not configured.' });

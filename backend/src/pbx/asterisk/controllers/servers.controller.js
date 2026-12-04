@@ -83,12 +83,18 @@ export class AsteriskServersController {
       ensureConfigured();
       const server = await AsteriskServer.getById(req.params.id);
       if (!server) throw new NotFoundError('Asterisk server');
-      const activeTenants = await AsteriskTenant.countActiveByServer(server.id);
-      if (activeTenants > 0) {
+      // Match the DB: tenants.server_id is ON DELETE RESTRICT, so ANY tenant row (disabled
+      // included) blocks the delete. Count them all so we fail with a clean message rather
+      // than letting a leftover disabled tenant surface as a raw FK error.
+      const tenantCount = await AsteriskTenant.countByServer(server.id);
+      if (tenantCount > 0) {
         throw new BadRequestError(
-          `Cannot delete server with ${activeTenants} active tenant(s). Move or disconnect them first.`
+          `Cannot delete server with ${tenantCount} tenant(s). Move or remove them first.`
         );
       }
+      // The servers row delete cascades the on-box-agnostic records: system trunks
+      // (trunks.server_id) and their tenant associations (tenant_trunk_access.trunk_id),
+      // plus the TLS columns that live on the row itself.
       await AsteriskServer.remove(server.id);
       res.json({ success: true });
     } catch (error) {

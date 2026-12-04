@@ -88,8 +88,8 @@ free -h   # Should show 4.0Gi under Swap total
 
 4. View logs:
    ```bash
-   pm2 logs ai-call-backend
-   pm2 logs ai-call-frontend
+   pm2 logs wisecall-backend
+   pm2 logs wisecall-frontend
    ```
 
 5. Monitor:
@@ -192,12 +192,12 @@ FRONTEND_URL=https://yourdomain.com
 4. Run migrations if needed
 5. Restart PM2 processes (**production runs under the `deployer` user**). Keep restarts as short commands:
    ```bash
-   sudo -u deployer -H pm2 restart ai-call-backend
-   sudo -u deployer -H pm2 restart ai-call-frontend
+   sudo -u deployer -H pm2 restart wisecall-backend
+   sudo -u deployer -H pm2 restart wisecall-frontend
    ```
 6. Sanity check (prevents restarting the wrong PM2 daemon):
    ```bash
-   # Must show ai-call-backend + ai-call-frontend
+   # Must show wisecall-backend + wisecall-frontend
    sudo -u deployer -H pm2 status
 
    # Root PM2 should be empty (or not running). If it shows apps, you restarted the wrong PM2.
@@ -214,7 +214,7 @@ FRONTEND_URL=https://yourdomain.com
 
 ## Troubleshooting
 
-- Check logs: `sudo -u deployer -H pm2 logs ai-call-backend` / `sudo -u deployer -H pm2 logs ai-call-frontend`
+- Check logs: `sudo -u deployer -H pm2 logs wisecall-backend` / `sudo -u deployer -H pm2 logs wisecall-frontend`
 - Check database connection: `node -e "require('./src/config/database.js').getPool().query('SELECT 1')"`
 - Check Redis: `redis-cli ping`
 - Restart services: `sudo -u deployer -H pm2 restart all`

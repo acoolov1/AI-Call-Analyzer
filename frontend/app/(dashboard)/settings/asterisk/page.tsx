@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
@@ -8,13 +7,9 @@ import DashboardLayout from '@/components/DashboardLayout'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
-import {
-  useAsteriskTenant,
-  useAsteriskAvailableServers,
-  useProvisionAsteriskTenant,
-} from '@/hooks/use-asterisk-tenant'
+import { useAsteriskTenant } from '@/hooks/use-asterisk-tenant'
 import type { AsteriskServerStatus, AsteriskTenantStatus } from '@/lib/asterisk'
-import { Server, Settings, Link2, Phone, Network, ServerCog } from 'lucide-react'
+import { Server, Settings, Link2, ServerCog } from 'lucide-react'
 
 function StatusBadge({ status }: { status: AsteriskServerStatus | AsteriskTenantStatus }) {
   const map: Record<string, { label: string; color: string; bg: string }> = {
@@ -50,18 +45,12 @@ export default function AsteriskIntegrationPage() {
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const superAdmin = isSuperAdmin(currentUser)
-  const canEdit = superAdmin || hasPermission(myPermissions, 'asterisk_integration.edit')
   const canManageServers = superAdmin || hasPermission(myPermissions, 'asterisk_servers.manage')
 
   const { data: tenantCtx, isLoading: isTenantLoading, error: tenantError } = useAsteriskTenant()
   const tenant = tenantCtx?.tenant ?? null
   const pbxPlatform = tenantCtx?.pbxPlatform ?? 'freepbx'
   const needsProvision = !tenant && pbxPlatform === 'asterisk'
-  const { data: availableServers } = useAsteriskAvailableServers({ enabled: needsProvision })
-  const provisionMutation = useProvisionAsteriskTenant()
-
-  const [selectedServerId, setSelectedServerId] = useState<string>('')
-  const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null)
 
   if (status === 'loading' || isUserLoading || isTenantLoading) {
     return <DashboardLayout><div /></DashboardLayout>
@@ -70,17 +59,6 @@ export default function AsteriskIntegrationPage() {
   if (!superAdmin && !hasPermission(myPermissions, 'asterisk_integration.view')) {
     if (!isPermsLoading) redirect('/home')
     return null
-  }
-
-  const handleProvision = async () => {
-    setMessage(null)
-    try {
-      await provisionMutation.mutateAsync({ serverId: selectedServerId || null })
-      setMessage({ text: 'Asterisk tenant provisioned for this account.', type: 'success' })
-    } catch (e: unknown) {
-      const err = e as { response?: { data?: { message?: string } } }
-      setMessage({ text: err.response?.data?.message || 'Failed to provision tenant.', type: 'error' })
-    }
   }
 
   const notConfigured =
@@ -107,8 +85,6 @@ export default function AsteriskIntegrationPage() {
         </div>
 
         <div className="settings-content">
-          {message && <div className={`settings-message ${message.type}`}>{message.text}</div>}
-
           {notConfigured && (
             <div className="settings-message info">
               The Asterisk database is not configured yet. Set <code>ASTERISK_DATABASE_URL</code> and run
@@ -155,65 +131,17 @@ export default function AsteriskIntegrationPage() {
                   <div style={{ fontFamily: 'monospace' }}>{tenant.server?.asteriskVersion || 'unknown'}</div>
                 </div>
               </div>
-
-              <div style={{ marginTop: 20, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Link href="/settings/asterisk/extensions" className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Phone size={16} /> Manage Extensions
-                </Link>
-                <Link href="/settings/asterisk/trunks" className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Network size={16} /> Manage Trunks
-                </Link>
-              </div>
             </div>
           ) : needsProvision ? (
             <div className="settings-section">
               <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Link2 size={18} /> Provision Asterisk Tenant
+                <Link2 size={18} /> Tenant Missing
               </h2>
-              <p className="page-subtitle" style={{ marginTop: 0 }}>
-                This account is set to <strong>Wisecall Asterisk</strong> but does not have a tenant yet
-                (provisioning may have failed when the account was created). Provision it now — a unique
-                tenant code and domain are generated automatically.
-              </p>
-
-              <div className="settings-grid">
-                <div>
-                  <label className="setting-label">Target Server</label>
-                  <select
-                    className="select-input"
-                    value={selectedServerId}
-                    onChange={(e) => setSelectedServerId(e.target.value)}
-                    disabled={!canEdit}
-                  >
-                    <option value="">Auto (least-loaded server)</option>
-                    {(availableServers || []).map((s) => (
-                      <option key={s.id} value={s.id} disabled={!s.hasCapacity}>
-                        {s.name} ({s.tenantCount}/{s.maxTenants}) — {s.status}
-                        {!s.hasCapacity ? ' — no capacity' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="settings-message error">
+                This account is set to <strong>Wisecall Asterisk</strong> but has no tenant. Tenants are
+                created automatically when an Asterisk account is created (and only if the target server is
+                reachable), so this is an unexpected state. Please recreate the account, or contact support.
               </div>
-
-              {canEdit ? (
-                <div style={{ marginTop: 16 }}>
-                  <button className="primary-btn" onClick={handleProvision} disabled={provisionMutation.isPending}>
-                    {provisionMutation.isPending ? 'Provisioning…' : 'Provision Tenant'}
-                  </button>
-                </div>
-              ) : (
-                <p className="page-subtitle">You do not have permission to provision this account.</p>
-              )}
-
-              {(availableServers || []).length === 0 && (
-                <div className="settings-message info" style={{ marginTop: 16 }}>
-                  No Asterisk servers are registered yet.
-                  {canManageServers && (
-                    <> Go to <Link href="/settings/asterisk/servers">Manage Servers</Link> to add one.</>
-                  )}
-                </div>
-              )}
             </div>
           ) : (
             <div className="settings-section">

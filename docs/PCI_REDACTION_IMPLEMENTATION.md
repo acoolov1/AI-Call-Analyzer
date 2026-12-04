@@ -275,9 +275,9 @@ Navigate to **Settings → FreePBX Integration** in the frontend UI and configur
 
 **Logs to check:**
 ```bash
-pm2 logs ai-call-backend | grep -i redaction
-pm2 logs ai-call-backend | grep -i ffmpeg
-pm2 logs ai-call-backend | grep -i ssh
+pm2 logs wisecall-backend | grep -i redaction
+pm2 logs wisecall-backend | grep -i ffmpeg
+pm2 logs wisecall-backend | grep -i ssh
 ```
 
 **Database query:**

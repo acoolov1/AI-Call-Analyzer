@@ -14,6 +14,25 @@ import {
   type Trunk,
 } from '@/hooks/use-trunks'
 import { Power, PowerOff } from 'lucide-react'
+import AsteriskTrunksView from './AsteriskTrunksView'
+import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
+
+/**
+ * Route entry for the Trunks page. Branches by PBX platform (scope-aware, so a super-admin
+ * viewing another account branches on the SELECTED account): native-Asterisk accounts get
+ * the Asterisk-backed Trunks view; everyone else keeps the FreePBX view below. Branching at
+ * the wrapper means only the chosen view's hooks run.
+ */
+export default function TrunksPage() {
+  const { data: platform, isLoading } = useResolvedPbxPlatform()
+  if (isLoading && !platform) {
+    return <DashboardLayout><div /></DashboardLayout>
+  }
+  if (platform === 'asterisk') {
+    return <AsteriskTrunksView />
+  }
+  return <FreepbxTrunksView />
+}
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {
   const v =
@@ -30,7 +49,7 @@ function apiErrorMessage(e: any, fallback = 'Request failed.') {
   }
 }
 
-export default function TrunksPage() {
+function FreepbxTrunksView() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()

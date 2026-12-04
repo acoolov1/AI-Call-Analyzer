@@ -45,4 +45,4 @@ Only after the local core DB has run long enough to trust.
 - [ ] Dashboard stats, interactions list, recordings, voicemail
 - [ ] A fresh FreePBX test call saves AI analysis into `ai.interactions`
 - [ ] Asterisk tenant pages (servers / extensions / devices / trunks) load + edits persist
-- [ ] No DB errors in `pm2 logs ai-call-backend` over several days of normal use
+- [ ] No DB errors in `pm2 logs wisecall-backend` over several days of normal use

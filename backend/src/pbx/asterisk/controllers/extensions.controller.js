@@ -1,9 +1,11 @@
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
+import { AsteriskCos } from '../routing/cos.model.js';
 import { applyExtensions, getExtensionStatuses } from '../extensions/extension.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials } from '../webphone/webphone.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
+import { query } from '../../../config/database.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { generateStrongPassword } from '../../../utils/crypto.js';
 import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.js';
@@ -24,12 +26,51 @@ function normalizeExtensionType(type) {
   return EXTENSION_TYPES.includes(type) ? type : 'user';
 }
 
+/**
+ * Validate an optional Class of Service id against a tenant. Returns the id if it belongs to
+ * the tenant, or null (= use the tenant's default class at generation time). Rejects a
+ * malformed or cross-tenant id so an extension can't be pinned to another tenant's class.
+ */
+async function resolveCosId(tenantId, rawCosId) {
+  const cosId = String(rawCosId || '').trim();
+  if (!cosId) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(cosId)) throw new BadRequestError('cosId must be a valid class id.');
+  const cos = await AsteriskCos.getById(cosId);
+  if (!cos || cos.tenantId !== tenantId) throw new BadRequestError('Class of Service not found for this tenant.');
+  return cos.id;
+}
+
 /** Per-type permission key, identical scheme to the FreePBX side. */
 function getExtensionTypePermission(type, action) {
   const segment =
     EXTENSION_TYPE_PERMISSION_SEGMENTS[normalizeExtensionType(type)] ||
     EXTENSION_TYPE_PERMISSION_SEGMENTS.user;
   return `extensions.${segment}.${action}`;
+}
+
+/**
+ * Stamp each SIP device with the hardware phone bound to it (if any), for the read-only
+ * link badge in the extensions modal. The link lives in the CORE DB
+ * (device_extensions.asterisk_device_username -> devices); the Asterisk model stays pure, so
+ * this cross-domain join is composed here. One lightweight query per list, scoped by account.
+ */
+async function attachLinkedHardware(accountId, extensions) {
+  if (!accountId || !extensions.length) return;
+  const links = await query(
+    `SELECT de.asterisk_device_username AS username, d.label, d.model, d.type
+       FROM device_extensions de
+       JOIN devices d ON d.id = de.device_id
+      WHERE de.account_id = $1 AND de.asterisk_device_username IS NOT NULL`,
+    [accountId]
+  );
+  const byUsername = new Map(
+    links.rows.map((r) => [r.username, { label: r.label || '', model: r.model || null, type: r.type }])
+  );
+  for (const ext of extensions) {
+    for (const d of ext.devices || []) {
+      d.linkedHardware = byUsername.get(d.sipUsername) || null;
+    }
+  }
 }
 
 /** Throw unless the caller may perform `action` on an extension of `type`. */
@@ -124,6 +165,7 @@ export class AsteriskExtensionController {
           extensions.push(ext);
         }
       }
+      await attachLinkedHardware(tenant.accountId, extensions);
       const connection = await buildConnectionInfo(tenant);
       res.json({
         success: true,
@@ -207,6 +249,9 @@ export class AsteriskExtensionController {
         ? String(b.sipSecret)
         : generateStrongPassword(28);
 
+      // Class of Service (optional): must be one of the tenant's classes; null = default.
+      const cosId = await resolveCosId(tenant.id, b.cosId);
+
       const created = await AsteriskExtension.create({
         tenantId: tenant.id,
         extension,
@@ -217,6 +262,7 @@ export class AsteriskExtensionController {
         outboundCid: b.outboundCid || null,
         voicemailEnabled,
         voicemailPin: voicemailEnabled ? voicemailPin : null,
+        cosId,
         sipUsername,
         sipSecret,
         webrtc: b.webrtc !== undefined ? Boolean(b.webrtc) : true,
@@ -286,6 +332,7 @@ export class AsteriskExtensionController {
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
       if (b.email !== undefined) patch.email = String(b.email || '') || null;
       if (b.outboundCid !== undefined) patch.outboundCid = String(b.outboundCid || '') || null;
+      if (b.cosId !== undefined) patch.cosId = await resolveCosId(tenant.id, b.cosId);
 
       if (b.voicemailEnabled !== undefined) {
         patch.voicemailEnabled = Boolean(b.voicemailEnabled);
@@ -324,7 +371,7 @@ export class AsteriskExtensionController {
 
       // Only reload Asterisk when the change affects generated config.
       const needsApply = Boolean(newSecret) ||
-        ['displayName', 'email', 'outboundCid', 'voicemailEnabled', 'voicemailPin', 'transport']
+        ['displayName', 'email', 'outboundCid', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
           .some((k) => k in patch);
       if (needsApply) {
         try {
@@ -412,7 +459,9 @@ export class AsteriskExtensionController {
         throw new BadRequestError('Transport must be one of: udp, tcp, tls (or empty for Auto).');
       }
 
-      const sipUsername = nextDeviceUsername(ext.device.sipUsername, ext.devices);
+      // Mint off the canonical base "<tag>-<ext>" (never off the picked primary device) so
+      // extra devices are always "<tag>-<ext>-1", "-2", … and can't nest ("-1-1").
+      const sipUsername = nextDeviceUsername(`${tenant.tenantIdTag}-${ext.extension}`, ext.devices);
       const sipSecret = b.sipSecret && String(b.sipSecret).length >= 10
         ? String(b.sipSecret)
         : generateStrongPassword(28);

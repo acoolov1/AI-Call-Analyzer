@@ -126,6 +126,8 @@ export interface AsteriskExtensionDevice {
   codecs: string
   transport: string | null
   extra: Record<string, unknown>
+  // Hardware phone bound to this SIP device (core DB link), surfaced read-only in the modal.
+  linkedHardware?: { label: string; model: string | null; type: string } | null
 }
 
 /** FreePBX-parity extension types (type grouping + per-type permissions). */
@@ -143,6 +145,8 @@ export interface AsteriskExtension {
   email: string | null
   outboundCid: string | null
   voicemailEnabled: boolean
+  // Class of Service id (VitalPBX-style outbound permissions); null = tenant default class.
+  cosId: string | null
   status: string
   createdAt: string
   updatedAt: string
@@ -194,6 +198,7 @@ export interface AsteriskExtensionInput {
   outboundCid?: string
   voicemailEnabled?: boolean
   voicemailPin?: string
+  cosId?: string | null
 }
 
 /** Partial edit of an existing extension (FreePBX edit form; all keys optional). */
@@ -207,6 +212,7 @@ export interface AsteriskExtensionUpdateInput {
   sipSecret?: string
   voicemailEnabled?: boolean
   voicemailPin?: string
+  cosId?: string | null
 }
 
 /** Per-user webphone launcher state (GET /integrations/asterisk/webphone/me). */
@@ -231,16 +237,21 @@ export interface AsteriskAddDeviceInput {
 }
 
 /** Live registration presence per device, keyed by SIP username (e.g. "t1003-500"). */
-export type AsteriskExtensionStatusMap = Record<string, { online: boolean; rttMs: number | null }>
+export type AsteriskExtensionStatusMap = Record<string, { online: boolean; rttMs: number | null; ip?: string | null }>
 
 // ---- Trunks (external SIP provider lines; FreePBX/VitalPBX trunk model) ----------------
 
 export type AsteriskTrunkAuthMode = 'ip' | 'userpass'
 export type AsteriskTrunkRegister = 'none' | 'send'
 
+export type AsteriskTrunkScope = 'tenant' | 'system'
+
 export interface AsteriskTrunk {
   id: string
-  tenantId: string
+  // scope/serverId are present for system (box-level) trunks; tenantId is null for those.
+  scope?: AsteriskTrunkScope
+  tenantId: string | null
+  serverId?: string | null
   name: string
   tech: string
   sipServer: string
@@ -261,12 +272,20 @@ export interface AsteriskTrunk {
   disabled: boolean
   extra: Record<string, unknown>
   hasAuthPassword: boolean
+  // Only present on the "available system trunks" list: whether this tenant is connected.
+  connected?: boolean
   createdAt: string
   updatedAt: string
 }
 
 export interface AsteriskTrunksResponse {
   tenant: { id: string; domain: string; tenantIdTag: string }
+  // Owned trunks (scope='tenant') plus connected system trunks (scope='system').
+  trunks: AsteriskTrunk[]
+}
+
+/** The box's system trunks available to the tenant, each flagged with `connected`. */
+export interface AsteriskAvailableSystemTrunksResponse {
   trunks: AsteriskTrunk[]
 }
 
@@ -305,6 +324,95 @@ export interface AsteriskTrunkSecretReveal {
  */
 export type AsteriskTrunkStatus = { online: boolean; rttMs: number | null; registration: string | null }
 export type AsteriskTrunkStatusMap = Record<string, AsteriskTrunkStatus>
+
+// ---- Outbound routes (native Asterisk dial patterns -> ordered trunks) -----------------
+
+/** One dial pattern: prepend / prefix / match (FreePBX model). No CID — CoS handles access. */
+export interface AsteriskOutboundRoutePattern {
+  id?: string
+  prepend: string
+  prefix: string
+  matchPattern: string
+  seq?: number
+}
+
+export interface AsteriskOutboundRoute {
+  id: string
+  tenantId: string
+  name: string
+  outboundCid: string
+  seq: number
+  patterns: AsteriskOutboundRoutePattern[]
+  // Ordered trunk ids (seq = failover priority).
+  trunkIds: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AsteriskOutboundRoutesResponse {
+  tenant: { id: string; domain: string; tenantIdTag: string }
+  routes: AsteriskOutboundRoute[]
+}
+
+export interface AsteriskOutboundRouteInput {
+  name?: string
+  outboundCid?: string | null
+  patterns?: Array<{ prepend?: string; prefix?: string; matchPattern: string }>
+  trunkIds?: string[]
+}
+
+// ---- Inbound routes (DID -> extension|hangup) ------------------------------------------
+
+export type AsteriskInboundDestType = 'extension' | 'hangup'
+
+export interface AsteriskInboundRoute {
+  id: string
+  tenantId: string
+  did: string
+  cid: string
+  description: string
+  destType: AsteriskInboundDestType
+  destValue: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AsteriskInboundRoutesResponse {
+  tenant: { id: string; domain: string; tenantIdTag: string }
+  routes: AsteriskInboundRoute[]
+}
+
+export interface AsteriskInboundRouteInput {
+  did?: string
+  cid?: string
+  description?: string
+  destType?: AsteriskInboundDestType
+  destValue?: string
+}
+
+// ---- Class of Service (VitalPBX-style per-extension outbound permissions) ---------------
+
+export interface AsteriskCos {
+  id: string
+  tenantId: string
+  name: string
+  slug: string
+  isDefault: boolean
+  // Ordered allowed-route ids (empty for the default class, which implicitly allows all).
+  routeIds: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AsteriskCosResponse {
+  tenant: { id: string; domain: string; tenantIdTag: string }
+  classes: AsteriskCos[]
+}
+
+export interface AsteriskCosInput {
+  name?: string
+  routeIds?: string[]
+}
 
 export interface AsteriskServerInput {
   name: string
