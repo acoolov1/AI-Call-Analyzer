@@ -188,51 +188,24 @@ export default function WebphonePage() {
     let cancelled = false
     ;(async () => {
       try {
-        // Two sources share this dialer:
-        //   - FreePBX (default): registers the CURRENT user's own webphone extension.
-        //   - Asterisk (?src=asterisk&extId=<id>): registers a specific Asterisk extension's
-        //     WebRTC device. Admin scope (userId/accountId) is forwarded so the backend
-        //     resolves the right tenant. (Launched per-extension from the Extensions page.)
+        // Registers an Asterisk extension's WebRTC device. Admin scope (userId/accountId) is
+        // forwarded so the backend resolves the right tenant.
+        //   - With ?extId=<id>: register that specific extension's webphone (admin/test launch
+        //     from the Extensions page).
+        //   - Without it: register the CURRENT user's OWN webphone (top-left sidebar launcher),
+        //     resolved by assigned_user_id.
         const params = new URLSearchParams(window.location.search)
-        const src = params.get('src')
         const extId = params.get('extId')
-
-        if (src === 'asterisk') {
-          const scopeQs = new URLSearchParams()
-          const userId = params.get('userId')
-          const accountId = params.get('accountId')
-          if (userId) scopeQs.set('userId', userId)
-          if (accountId) scopeQs.set('accountId', accountId)
-          const qs = scopeQs.toString()
-          // With extId: register that specific extension's webphone (admin/test launch from
-          // the Extensions page). Without it: register the CURRENT user's OWN webphone
-          // (top-left sidebar launcher), resolved by assigned_user_id — parity with FreePBX.
-          const base = extId
-            ? `/api/v1/integrations/asterisk/extensions/${encodeURIComponent(extId)}/webphone/credentials`
-            : '/api/v1/integrations/asterisk/webphone/my-credentials'
-          const { data } = await apiClient.get(`${base}${qs ? `?${qs}` : ''}`)
-          if (cancelled) return
-          await buildAndStart(data.data as Creds)
-          return
-        }
-
-        // Load the account directory (ext -> name) so we can show names instead of bare
-        // numbers. Best-effort: failure here must never block the dialer from registering.
-        apiClient
-          .get('/api/v1/integrations/freepbx/webphone/directory')
-          .then(({ data }) => {
-            if (cancelled) return
-            const map = new Map<string, string>()
-            for (const e of (data?.data?.entries || []) as { ext: string; name: string }[]) {
-              if (e?.ext && e?.name) map.set(String(e.ext), String(e.name))
-            }
-            directoryRef.current = map
-          })
-          .catch(() => { /* directory is optional */ })
-
-        // Per-extension model: the dialer always registers the CURRENT user's own webphone
-        // (their webphone-enabled extension's dedicated WebRTC endpoint).
-        const { data } = await apiClient.get('/api/v1/integrations/freepbx/webphone/my-credentials')
+        const scopeQs = new URLSearchParams()
+        const userId = params.get('userId')
+        const accountId = params.get('accountId')
+        if (userId) scopeQs.set('userId', userId)
+        if (accountId) scopeQs.set('accountId', accountId)
+        const qs = scopeQs.toString()
+        const base = extId
+          ? `/api/v1/integrations/asterisk/extensions/${encodeURIComponent(extId)}/webphone/credentials`
+          : '/api/v1/integrations/asterisk/webphone/my-credentials'
+        const { data } = await apiClient.get(`${base}${qs ? `?${qs}` : ''}`)
         if (cancelled) return
         await buildAndStart(data.data as Creds)
       } catch (e: any) {
