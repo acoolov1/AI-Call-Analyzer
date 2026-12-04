@@ -41,7 +41,6 @@ export default function AdminAccountsOverviewPage() {
     postalCode: '',
     country: '',
     subscriptionTier: 'free',
-    pbxPlatform: 'freepbx' as 'freepbx' | 'asterisk',
     serverId: '',
     siteName: '',
     timezone: 'UTC',
@@ -49,9 +48,9 @@ export default function AdminAccountsOverviewPage() {
 
   const { data: accounts = [], isLoading } = useAdminAccounts(searchQuery, { enabled: isSuperAdmin(currentUser) })
   const createAccountMutation = useCreateAdminAccount()
-  // Only fetch Asterisk servers when the admin is actually creating a Wisecall Asterisk account.
+  // Fetch available Asterisk servers while the admin is creating an account.
   const { data: availableServers = [] } = useAsteriskAvailableServers({
-    enabled: modalOpen && form.pbxPlatform === 'asterisk',
+    enabled: modalOpen,
   })
   const timezones = getCommonTimezones()
 
@@ -105,7 +104,6 @@ export default function AdminAccountsOverviewPage() {
       postalCode: '',
       country: '',
       subscriptionTier: 'free',
-      pbxPlatform: 'freepbx',
       serverId: '',
       siteName: '',
       timezone: 'UTC',
@@ -126,7 +124,7 @@ export default function AdminAccountsOverviewPage() {
           postalCode: form.postalCode.trim() || undefined,
           country: form.country.trim() || undefined,
           subscriptionTier: form.subscriptionTier,
-          pbxPlatform: form.pbxPlatform,
+          pbxPlatform: 'asterisk',
         },
         site: {
           name: form.siteName.trim() || `${form.accountName.trim()} Main Site`,
@@ -138,7 +136,7 @@ export default function AdminAccountsOverviewPage() {
           postalCode: form.postalCode.trim() || undefined,
           country: form.country.trim() || undefined,
         },
-        serverId: form.pbxPlatform === 'asterisk' ? (form.serverId || null) : undefined,
+        serverId: form.serverId || null,
       })
       // A provisioning warning (e.g. Asterisk tenant failed) is non-fatal: the account exists.
       setNotice(
@@ -283,13 +281,7 @@ export default function AdminAccountsOverviewPage() {
                     </span>
                   </td>
                   <td>
-                    {account.pbxPlatform === 'asterisk' ? (
-                      <span className="status-badge status-live">Wisecall Asterisk</span>
-                    ) : (
-                      <span className={`status-badge ${account.pbxEnabled ? 'status-live' : 'status-muted'}`}>
-                        {account.pbxEnabled ? (account.pbxHost || 'FreePBX') : 'FreePBX (not configured)'}
-                      </span>
-                    )}
+                    <span className="status-badge status-live">Wisecall</span>
                   </td>
                   <td>{account.subscriptionTier}</td>
                   <td>
@@ -348,28 +340,16 @@ export default function AdminAccountsOverviewPage() {
                   </select>
                 </label>
                 <label className="modal-field">
-                  <span>PBX Platform</span>
-                  <select
-                    value={form.pbxPlatform}
-                    onChange={(event) => setForm((prev) => ({ ...prev, pbxPlatform: event.target.value as 'freepbx' | 'asterisk', serverId: '' }))}
-                  >
-                    <option value="freepbx">FreePBX (per-account instance)</option>
-                    <option value="asterisk">Wisecall Asterisk (multi-tenant)</option>
+                  <span>Asterisk server</span>
+                  <select value={form.serverId} onChange={(event) => setForm((prev) => ({ ...prev, serverId: event.target.value }))}>
+                    <option value="">Auto-pick (server with capacity)</option>
+                    {availableServers.map((server) => (
+                      <option key={server.id} value={server.id} disabled={!server.hasCapacity}>
+                        {server.name}{server.hasCapacity ? '' : ' (no capacity)'}
+                      </option>
+                    ))}
                   </select>
                 </label>
-                {form.pbxPlatform === 'asterisk' && (
-                  <label className="modal-field">
-                    <span>Asterisk server</span>
-                    <select value={form.serverId} onChange={(event) => setForm((prev) => ({ ...prev, serverId: event.target.value }))}>
-                      <option value="">Auto-pick (server with capacity)</option>
-                      {availableServers.map((server) => (
-                        <option key={server.id} value={server.id} disabled={!server.hasCapacity}>
-                          {server.name}{server.hasCapacity ? '' : ' (no capacity)'}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
                 <label className="modal-field full">
                   <span>Address line 1</span>
                   <input value={form.addressLine1} onChange={(event) => setForm((prev) => ({ ...prev, addressLine1: event.target.value }))} />

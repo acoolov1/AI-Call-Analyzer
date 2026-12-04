@@ -198,7 +198,7 @@ export default function WebphoneSettingsPage() {
           </div>
           <p className="card-hint card-desc">
             These control how the webphone reaches this account&apos;s PBX. Defaults are derived from
-            the FreePBX integration SSH host.
+            the account&apos;s Asterisk tenant.
           </p>
           <div className="field-grid field-grid-3">
             <div>
