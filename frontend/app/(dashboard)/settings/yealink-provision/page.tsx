@@ -9,9 +9,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import apiClient from '@/lib/api-client'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { useAccountSettings, useSaveAccountSettings } from '@/hooks/use-account-settings'
 import { useGlobalProvisionSettings, useSaveGlobalProvisionSettings } from '@/hooks/use-global-provision-settings'
-import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -79,15 +77,10 @@ export default function YealinkProvisionSettingsPage() {
   const { data: currentUser, isLoading: isCurrentUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const canEdit = hasPermission(myPermissions, 'yealink_provision.edit')
-  const effectiveAccountId = selectedAccountId || currentUser?.accountId || null
-  const { data: platform } = useResolvedPbxPlatform()
-  const isAsterisk = platform === 'asterisk'
-  const { data: accountSettings, isLoading: isLoadingAccountSettings, error: accountSettingsError } = useAccountSettings(effectiveAccountId)
-  const saveAccountSettings = useSaveAccountSettings(effectiveAccountId)
-  // Asterisk accounts use GLOBAL provision settings (no account/server scope).
-  const { data: globalSettings } = useGlobalProvisionSettings({ enabled: isAsterisk })
+  // Global auto-provisioning defaults applied to all provisioned phones.
+  const { data: globalSettings, isLoading: isLoadingGlobal } = useGlobalProvisionSettings()
   const saveGlobalSettings = useSaveGlobalProvisionSettings()
-  const effectiveProvision = isAsterisk ? globalSettings?.provisionSettings : accountSettings?.provisionSettings
+  const effectiveProvision = globalSettings?.provisionSettings
   const queryClient = useQueryClient()
 
   const [form, setForm] = useState({
@@ -135,7 +128,7 @@ export default function YealinkProvisionSettingsPage() {
     || (status === 'authenticated' && !currentUser)
     || (!!currentUser && !isSuperAdmin(currentUser) && isPermsLoading)
 
-  if (isResolvingPageAccess || isLoadingAccountSettings) {
+  if (isResolvingPageAccess || isLoadingGlobal) {
     return <DashboardLayout><div /></DashboardLayout>
   }
 
@@ -146,17 +139,6 @@ export default function YealinkProvisionSettingsPage() {
   if (!isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'yealink_provision.view')) {
     if (!isPermsLoading) redirect('/home')
     return null
-  }
-
-  if (accountSettingsError) {
-    return (
-      <DashboardLayout>
-        <div className="page-header">
-          <h1 className="page-title">Yealink Provision Server</h1>
-          <p className="page-subtitle">Unable to load settings. Please refresh and try again.</p>
-        </div>
-      </DashboardLayout>
-    )
   }
 
   const handleSave = async (event: React.FormEvent) => {
@@ -181,11 +163,7 @@ export default function YealinkProvisionSettingsPage() {
       payload.provisionSettings.authUsername = form.authUsername
       payload.provisionSettings.authPassword = form.authPassword
 
-      if (isAsterisk) {
-        await saveGlobalSettings.mutateAsync(payload)
-      } else {
-        await saveAccountSettings.mutateAsync(payload)
-      }
+      await saveGlobalSettings.mutateAsync(payload)
 
       setMessage('Provision server settings saved successfully.')
       setMessageType('success')
@@ -212,9 +190,7 @@ export default function YealinkProvisionSettingsPage() {
           <div>
             <h1 className="page-title">Yealink Provision Server</h1>
             <p className="page-subtitle">
-              {isAsterisk
-                ? 'Global auto-provisioning defaults applied to all phones on the Asterisk platform.'
-                : 'Configure auto-provisioning defaults and server controls for Yealink phones.'}
+              Global auto-provisioning defaults applied to all provisioned Yealink phones.
             </p>
           </div>
         </div>
@@ -282,12 +258,12 @@ export default function YealinkProvisionSettingsPage() {
                   <input
                     type="text"
                     className="text-input"
-                    placeholder={accountSettings?.freepbxSettings?.ssh_host || 'Uses FreePBX SSH host'}
+                    placeholder="Defaults to the tenant SIP domain"
                     value={form.sipHost}
                     onChange={(e) => setForm((p) => ({ ...p, sipHost: e.target.value }))}
                   />
                   <div className="setting-hint">
-                    Leave blank to use the FreePBX SSH host.
+                    Leave blank to use the tenant SIP domain.
                   </div>
                 </div>
                 <div>

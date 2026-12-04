@@ -44,9 +44,7 @@ import { useAllUsers } from '@/hooks/use-admin'
 import { useAdminAccounts } from '@/hooks/use-admin-accounts'
 import { canUseApp, isAdmin, isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
-import { useMyWebphone } from '@/hooks/use-my-webphone'
 import { useMyAsteriskWebphone } from '@/hooks/use-asterisk-extensions'
-import { useResolvedPbxPlatform } from '@/hooks/use-pbx-platform'
 import apiClient from '@/lib/api-client'
 
 export default function Sidebar() {
@@ -58,14 +56,9 @@ export default function Sidebar() {
   const { data: allUsers = [] } = useAllUsers({ enabled: isSuperAdmin(currentUser) })
   const { data: allAccounts = [] } = useAdminAccounts('', { enabled: isSuperAdmin(currentUser) })
   const { data: myPermissions } = useMyPermissions({ enabled: !!currentUser })
-  // The top-left webphone launcher is platform-aware: FreePBX accounts resolve the user's
-  // own extension via the FreePBX /me endpoint; native-Asterisk accounts resolve it via the
-  // Asterisk /me endpoint (assigned_user_id). Only one query runs per account platform.
-  const { data: resolvedPlatform } = useResolvedPbxPlatform()
-  const isAsteriskAccount = resolvedPlatform === 'asterisk'
-  const { data: freepbxWebphone } = useMyWebphone({ enabled: canUseApp(currentUser) && !isAsteriskAccount })
-  const { data: asteriskWebphone } = useMyAsteriskWebphone({ enabled: canUseApp(currentUser) && isAsteriskAccount })
-  const myWebphone = isAsteriskAccount ? asteriskWebphone : freepbxWebphone
+  // The webphone launcher resolves the user's own extension via the Asterisk /me endpoint
+  // (assigned_user_id).
+  const { data: myWebphone } = useMyAsteriskWebphone({ enabled: canUseApp(currentUser) })
 
   const openWebphone = () => {
     // Reuse the webphone window by NAME so a reopen never spawns a duplicate and — crucially —
@@ -74,15 +67,12 @@ export default function Sidebar() {
     // making it untargetable by name after the app itself reloads. Passing an empty URL reuses
     // the named window without navigating it; a window we just created reads as `about:blank`,
     // which is the only case where we actually load the dialer.
-    // Asterisk accounts load the shared dialer in "me" mode (src=asterisk, owner-resolved);
-    // admin impersonation scope is forwarded so it resolves the right tenant.
-    let target = '/webphone'
-    if (isAsteriskAccount) {
-      const p = new URLSearchParams({ src: 'asterisk' })
-      if (selectedUserId) p.set('userId', selectedUserId)
-      if (selectedAccountId) p.set('accountId', selectedAccountId)
-      target = `/webphone?${p.toString()}`
-    }
+    // Loads the shared dialer in "me" mode (src=asterisk, owner-resolved); admin
+    // impersonation scope is forwarded so it resolves the right tenant.
+    const p = new URLSearchParams({ src: 'asterisk' })
+    if (selectedUserId) p.set('userId', selectedUserId)
+    if (selectedAccountId) p.set('accountId', selectedAccountId)
+    const target = `/webphone?${p.toString()}`
     const win = window.open('', 'wisecall-webphone', 'width=380,height=600')
     if (!win) return // popup blocked
     try {
@@ -185,15 +175,6 @@ export default function Sidebar() {
     if (path === '/wakeup-calls') {
       return pathname === '/wakeup-calls'
     }
-    if (path === '/pbx-system') {
-      return pathname === '/pbx-system'
-    }
-    if (path === '/pbx-firewall') {
-      return pathname === '/pbx-firewall'
-    }
-    if (path === '/bulk-freepbx') {
-      return pathname === '/bulk-freepbx'
-    }
     if (path === '/voicemail') {
       return pathname === '/voicemail'
     }
@@ -228,16 +209,13 @@ export default function Sidebar() {
         ...(can('trunks.view') ? [{ href: '/trunks', label: 'Trunks', icon: Network }] : []),
         ...(can('inbound_routes.view') ? [{ href: '/inbound-routes', label: 'Inbound Routes', icon: PhoneIncoming }] : []),
         ...(can('outbound_routes.view') ? [{ href: '/outbound-routes', label: 'Outbound Routes', icon: PhoneOutgoing }] : []),
-        ...(isAsteriskAccount && can('class_of_service.view') ? [{ href: '/class-of-service', label: 'Class of Service', icon: Layers }] : []),
+        ...(can('class_of_service.view') ? [{ href: '/class-of-service', label: 'Class of Service', icon: Layers }] : []),
         ...(can('system_recordings.view') ? [{ href: '/recordings', label: 'System Recordings', icon: Mic }] : []),
         ...(can('announcements.view') ? [{ href: '/announcements', label: 'Announcements', icon: Megaphone }] : []),
         ...(can('music_on_hold.view') ? [{ href: '/music-on-hold', label: 'Music on Hold', icon: Music }] : []),
         ...(can('ring_groups.view') ? [{ href: '/ring-groups', label: 'Ring Groups', icon: Users }] : []),
         ...(can('ivr.view') ? [{ href: '/ivr', label: 'IVR', icon: GitBranch }] : []),
         ...(can('wakeup_calls.view') ? [{ href: '/wakeup-calls', label: 'Wakeup Calls', icon: AlarmClock }] : []),
-        ...(can('pbx_system.view') ? [{ href: '/pbx-system', label: 'PBX System', icon: Server }] : []),
-        ...(can('pbx_firewall.view') ? [{ href: '/pbx-firewall', label: 'PBX Firewall', icon: Shield }] : []),
-        ...(can('bulk_freepbx.view') ? [{ href: '/bulk-freepbx', label: 'Bulk FreePBX', icon: ServerCog }] : []),
       ]
     : []
 
@@ -250,8 +228,6 @@ export default function Sidebar() {
     { href: '/settings/account', label: 'Account Settings', icon: User, visible: () => can('account_settings.view') },
     { href: '/billing', label: 'Billing', icon: CreditCard, visible: () => can('billing.view') },
     { href: '/settings/preferences', label: 'Preferences', icon: Sliders, visible: () => can('preferences.view') },
-    { href: '/settings/twilio', label: 'Twilio Call Settings', icon: PhoneCall, visible: () => can('twilio_settings.view') },
-    { href: '/settings/freepbx', label: 'FreePBX Integration', icon: ServerCog, visible: () => can('freepbx_integration.view') },
     { href: '/settings/asterisk', label: 'Asterisk Integration', icon: Server, visible: () => can('asterisk_integration.view') },
     { href: '/settings/openai', label: 'OpenAI Integration', icon: Brain, visible: () => can('openai_integration.view') },
     { href: '/settings/email', label: 'Email Integration', icon: Mail, visible: () => isAdmin(currentUser) || can('email_integration.view') || can('email_integration.edit') },
