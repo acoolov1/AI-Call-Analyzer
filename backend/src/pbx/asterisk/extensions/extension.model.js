@@ -4,7 +4,7 @@ import { encryptSecret, decryptSecret, generateStrongPassword } from '../../../u
 /**
  * Extension (user) + Device (PJSIP endpoint) model for the Asterisk integration.
  *
- * Mirrors FreePBX's user/device split and VitalPBX's multi-device model: rows live in
+ * Uses a user/device split with VitalPBX's multi-device model: rows live in
  * the separate wisecall_asterisk DB, scoped by tenant_id, with extension numbers unique
  * PER TENANT. sip_secret is stored encrypted (aes-256-gcm).
  *
@@ -18,7 +18,7 @@ import { encryptSecret, decryptSecret, generateStrongPassword } from '../../../u
 // Suffix for the dedicated WebRTC "webphone" device of an extension.
 const WEBPHONE_SUFFIX = '-wp';
 
-// Allowed per-device transport choices (FreePBX model). Empty => Auto (null in DB).
+// Allowed per-device transport choices. Empty => Auto (null in DB).
 const TRANSPORT_TOKENS = new Set(['udp', 'tcp', 'tls', 'wss']);
 
 /**
@@ -30,9 +30,9 @@ function normalizeTransport(value) {
   return TRANSPORT_TOKENS.has(t) ? t : null;
 }
 
-// FreePBX default extension codec list (G711 + GSM/G726 + G722 wideband). Matches the
-// live FreePBX 17 / Connex boxes, where per-extension allow is empty and endpoints inherit
-// exactly these. All five are BUILT-IN Asterisk codecs (no codec_opus / external module
+// Default extension codec list (G711 + GSM/G726 + G722 wideband). Per-extension allow is
+// empty and endpoints inherit exactly these. All five are BUILT-IN Asterisk codecs
+// (no codec_opus / external module
 // needed), so any extension<->extension call bridges or transcodes cleanly. Browsers
 // (WebRTC webphone) offer opus + G711/G722, so they simply negotiate G722 (HD) or ulaw.
 const DEFAULT_CODECS = 'ulaw,alaw,gsm,g726,g722';
@@ -367,10 +367,10 @@ export class AsteriskExtension {
 
   /**
    * Update an extension's editable fields. Only keys present on `input` are changed
-   * (partial update), mirroring the FreePBX edit form: type, assigned_user_id, display_name,
+   * (partial update): type, assigned_user_id, display_name,
    * email, outbound_cid, voicemail_enabled, voicemail_pin, status. The optional
    * `input.transport` updates the PRIMARY (first, non-webphone) device's transport so the
-   * single-device edit form stays in parity with FreePBX. Returns the public shape.
+   * single-device edit form stays consistent. Returns the public shape.
    */
   static async update(id, input = {}) {
     const sets = [];
@@ -424,7 +424,7 @@ export class AsteriskExtension {
 
   /**
    * Find the webphone-enabled extension ASSIGNED to a given app user in a tenant, for the
-   * per-user top-left launcher (parity with FreePBX Extension.findWebphoneEnabledByUser).
+   * per-user top-left launcher.
    * Returns the extension (public shape, with devices[]) or null. Only 'user'-type
    * extensions carry an assigned user, and we only return it when a "<base>-wp" device exists.
    */
@@ -541,7 +541,7 @@ export class AsteriskExtension {
       sipSecret: generateStrongPassword(28),
       webrtc: true,
       transport: 'transport-wss',
-      // FreePBX codec model (no opus): the browser offers opus + G711/G722 and negotiates
+      // Default codec model (no opus): the browser offers opus + G711/G722 and negotiates
       // G722 (HD) or ulaw against our DEFAULT_CODECS. All are built-in codecs, so no
       // codec_opus is required and mixed webphone<->desk calls transcode cleanly. Inherits
       // the base device's codecs when set.

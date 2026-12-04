@@ -16,7 +16,7 @@ export class YealinkProvisionService {
    * Generate a Yealink .cfg provisioning file content.
    *
    * @param {object} opts
-   * @param {object} opts.extension      Extension data from FreePBX
+   * @param {object} opts.extension      Extension data
    * @param {object} opts.provision      Provision record from our DB
    * @param {object} opts.freepbxSettings User's freepbx_settings
    * @param {string} [opts.timezone]     IANA timezone of the device's site
@@ -66,8 +66,8 @@ export class YealinkProvisionService {
         type: a?.type ?? 'user',
         outboundCid: a?.outboundCid ?? '',
         sipSecret: a?.sipSecret ?? '',
-        // Asterisk registers as "<tag>-<ext>"; FreePBX uses the bare extension. When the
-        // caller omits authId we fall back to the bare extension (FreePBX output unchanged).
+        // Asterisk registers as "<tag>-<ext>"; the bare extension is used otherwise. When the
+        // caller omits authId we fall back to the bare extension (output unchanged).
         authId: a?.authId != null && String(a.authId).trim() ? String(a.authId).trim() : null,
       }))
       .filter((a) => a.extNumber && /^\d+$/.test(a.extNumber))
@@ -77,7 +77,7 @@ export class YealinkProvisionService {
       ? String(sipHostOverride).trim()
       : (ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '');
     if (!sipHost) {
-      throw new Error('No SIP server host configured (FreePBX SSH host or provision SIP host)');
+      throw new Error('No SIP server host configured (SSH host or provision SIP host)');
     }
 
     const sipPort = dev.sipPort ?? dev.sip_port ?? ps.default_sip_port ?? 5060;
@@ -112,7 +112,7 @@ export class YealinkProvisionService {
       const outboundCid = sanitizeYealinkText(acct.outboundCid || '');
       const secret = String(acct.sipSecret || '');
       // SIP registration/auth identity: the full Asterisk device username when provided,
-      // otherwise the bare extension (FreePBX). The on-screen label stays the extension.
+      // otherwise the bare extension. The on-screen label stays the extension.
       const authId = acct.authId || acct.extNumber;
 
       lines.push(`## Account ${n}`);

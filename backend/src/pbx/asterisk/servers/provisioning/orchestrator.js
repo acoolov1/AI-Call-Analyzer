@@ -122,7 +122,7 @@ export async function provisionServer(serverId, { onProgress } = {}) {
       BASE_DOMAIN: server.base_domain,
       RTP_START: 10000,
       RTP_END: 20000,
-      // FreePBX-default SIP transport ports (UDP and plain TCP share 5060; TLS 5061;
+      // Standard SIP transport ports (UDP and plain TCP share 5060; TLS 5061;
       // WSS 8089). Sourced per-server if custom ports are ever configured on the record.
       SIP_UDP_PORT: server.sip_udp_port || 5060,
       SIP_TCP_PORT: server.sip_tcp_port || 5060,

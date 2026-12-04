@@ -19,8 +19,7 @@ function sanitizeProvisionForFrontend(raw) {
 }
 
 /**
- * Global (instance-wide) provisioning settings for the Asterisk side. The FreePBX side keeps
- * using per-account AccountSettingsController. Gated by the same yealink_provision perms
+ * Global (instance-wide) provisioning settings. Gated by the same yealink_provision perms
  * (super admins always pass); secrets are encrypted at rest by the GlobalSettings model.
  */
 export class GlobalSettingsController {

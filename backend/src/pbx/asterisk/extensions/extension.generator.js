@@ -1,7 +1,7 @@
 /**
  * PJSIP + dialplan config generator for a tenant's extensions.
  *
- * Emits FreePBX-style object-type files inside the tenant's folder:
+ * Emits object-type files (auth/aor/endpoint split) inside the tenant's folder:
  *   <tenantRoot>/<tag>/pjsip.auth.conf
  *   <tenantRoot>/<tag>/pjsip.aor.conf
  *   <tenantRoot>/<tag>/pjsip.endpoint.conf
@@ -49,7 +49,7 @@ const TRANSPORT_NAMES = {
 };
 
 /**
- * Resolve the PJSIP `transport=` for a device (FreePBX model):
+ * Resolve the PJSIP `transport=` for a device:
  *   - WebRTC devices ALWAYS use the wss transport (media is DTLS-SRTP over WebSocket).
  *   - Otherwise honor the device's chosen transport (udp|tcp|tls); accepts either the
  *     short token ("tcp") or the full object name ("transport-tcp").
@@ -67,8 +67,8 @@ function resolveTransport(d) {
 
 const HEADER = '; Managed by wisecall. Do not edit by hand (regenerated on apply).\n';
 
-// FreePBX default extension codec list (no opus). All built-in Asterisk codecs, so every
-// pairing bridges/transcodes without codec_opus. Mirrors live FreePBX 17 / Connex boxes.
+// Default extension codec list (no opus). All built-in Asterisk codecs, so every
+// pairing bridges/transcodes without codec_opus.
 const DEFAULT_CODECS = 'ulaw,alaw,gsm,g726,g722';
 
 function buildAuth(tenant, exts) {
@@ -95,7 +95,7 @@ function buildAor(tenant, exts) {
       const id = d.sipUsername;
       out += `\n[${id}]\n`;
       out += `type=aor\n`;
-      // FreePBX default is 1. One device = one AOR here (multi-device rings via the Dial
+      // Default is 1. One device = one AOR here (multi-device rings via the Dial
       // fan-out across endpoints, NOT via multiple contacts), so a single contact is right.
       // With max_contacts=1 + remove_existing, a client that also uses a push proxy (e.g.
       // Bria/Counterpath) can't pile up push contacts that evict the live direct contact:
@@ -133,7 +133,7 @@ function buildEndpoint(tenant, exts) {
       out += `disallow=all\n`;
       out += `allow=${codecs}\n`;
       out += `callerid="${cidName}" <${ext.extension}>\n`;
-      // NAT traversal + media handling (FreePBX-aligned). Asterisk's raw defaults
+      // NAT traversal + media handling. Asterisk's raw defaults
       // (rewrite_contact=no, rtp_symmetric=no, direct_media=yes) break phones behind NAT:
       // Asterisk would try to reach the phone's private LAN IP (from the Contact header),
       // causing failed call-backs and one-way audio. These make NAT'd desk phones work.

@@ -25,12 +25,12 @@ router.get('/available-servers', requirePerm('asterisk_integration.view'), Aster
 
 // --- Per-account extensions (promoted top-level Extensions page) ---
 // Permission enforcement lives in the controller (base extensions.view|edit|delete PLUS
-// per-type extensions.users|departments|common_area|rooms.<action>), mirroring the FreePBX
-// extension controller exactly. The router is already behind authenticate + requireAppAccess.
+// per-type extensions.users|departments|common_area|rooms.<action>). The router is
+// already behind authenticate + requireAppAccess.
 router.get('/extensions', AsteriskExtensionController.list);
 router.get('/extensions/status', AsteriskExtensionController.status);
-// Per-user webphone launcher (auth-only, resolved by assigned_user_id — parity with FreePBX
-// /webphone/me). MUST precede the ':id' routes so "webphone" isn't captured as an id.
+// Per-user webphone launcher (auth-only, resolved by assigned_user_id).
+// MUST precede the ':id' routes so "webphone" isn't captured as an id.
 router.get('/webphone/config', requirePerm('webphone_settings.view'), AsteriskExtensionController.webphoneConfig);
 router.get('/webphone/me', AsteriskExtensionController.webphoneMe);
 router.get('/webphone/my-credentials', AsteriskExtensionController.webphoneMyCredentials);
@@ -50,7 +50,7 @@ router.delete('/extensions/:id', AsteriskExtensionController.remove);
 
 // --- Per-account trunks (external SIP provider lines, promoted Trunks page) ---
 // Specific /trunks/system* paths are declared before the ':id' routes so they aren't
-// captured as an id. Gated by trunks.view|edit (parity with the Trunks nav + FreePBX page).
+// captured as an id. Gated by trunks.view|edit (parity with the Trunks nav).
 router.get('/trunks', requirePerm('trunks.view'), AsteriskTrunkController.list);
 router.get('/trunks/status', requirePerm('trunks.view'), AsteriskTrunkController.status);
 router.get('/trunks/system-available', requirePerm('trunks.view'), AsteriskTrunkController.availableSystem);

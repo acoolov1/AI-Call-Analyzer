@@ -6,7 +6,7 @@
  *   <tenantDir>/extensions.routing.conf  — per-route contexts + per-class include contexts
  *   <tenantDir>/extensions.inbound.conf  — DID entries merged into the trunk landing contexts
  *
- * OUTBOUND (native Asterisk, no FreePBX per-pattern CallerID trick):
+ * OUTBOUND (native Asterisk, no per-pattern CallerID trick):
  *   [<prefix>route-<id>]
  *     exten => _<prefix><match>,1,...        ; prefix dialed, then stripped via ${EXTEN:n}
  *      same => n,Dial(PJSIP/<prepend>${EXTEN:n}@<trunk>,60)   ; ordered trunks = failover
@@ -20,7 +20,7 @@
  *
  * The <prefix>no-route catch-all (one per tenant) plays "your call cannot be completed as
  * dialed" + congestion when a number matches no internal ext and no allowed route, instead
- * of the line silently going dead (mirrors FreePBX [bad-number] / VitalPBX cos-*-post tail).
+ * of the line silently going dead (mirrors the VitalPBX cos-*-post tail).
  *
  * INBOUND: specific DIDs merge into the trunk landing contexts (tenant + shared system),
  * beating the trunk generator's `_X.` catch-all because specific patterns win:
@@ -52,8 +52,8 @@ function noRouteContext(tenant) {
 
 /**
  * Catch-all played when a dialed number matched no internal extension and none of the
- * routes allowed by the caller's Class of Service. Mirrors how FreePBX ([bad-number]) and
- * VitalPBX (tail of cos-<name>-post) terminate an unmatched outbound dial: speak a reason,
+ * routes allowed by the caller's Class of Service. Mirrors how VitalPBX
+ * (tail of cos-<name>-post) terminates an unmatched outbound dial: speak a reason,
  * then congestion tone + hangup — instead of the line silently going dead. Included LAST in
  * every CoS context, and uses `_X.` (2+ digits, never leading `*`) so it can never shadow a
  * real route pattern, an internal extension, or a feature code — Asterisk always prefers the

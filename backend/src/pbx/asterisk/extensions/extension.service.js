@@ -56,7 +56,7 @@ export async function applyExtensions(tenantId) {
 
 /**
  * Live registration status for a tenant's extensions, read over AMI via
- * PJSIPShowContacts (the same signal FreePBX/VitalPBX use). Returns a map keyed by the
+ * PJSIPShowContacts (the standard live-status signal). Returns a map keyed by the
  * device SIP username (= PJSIP endpoint name, e.g. "t1003-500"):
  *   { "t1003-500": { online: true, rttMs: 32 }, ... }
  *
@@ -67,9 +67,9 @@ export async function getExtensionStatuses(tenant) {
   const server = await AsteriskServer.getByIdWithSecrets(tenant.serverId);
   if (!server) return {};
 
-  // FreePBX-style baseline: enumerate every KNOWN device and default it to offline, then
-  // flip to online only where a reachable contact exists. (FreePBX reads the full endpoint
-  // set from `pjsip show endpoints`; we're the source of truth, so we seed from the DB.)
+  // Baseline: enumerate every KNOWN device and default it to offline, then
+  // flip to online only where a reachable contact exists. (We're the source of truth,
+  // so we seed the full device set from the DB rather than from `pjsip show endpoints`.)
   const exts = await AsteriskExtension.listByTenant(tenant.id);
   const statuses = {};
   for (const e of exts) {

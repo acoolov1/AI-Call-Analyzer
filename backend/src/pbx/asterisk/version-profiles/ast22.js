@@ -4,7 +4,7 @@
  * There is no reliable Sangoma/Debian apt package for Asterisk 22 on bookworm, so the
  * source build is the dependable path. Captures version-specific knobs so config
  * generation and provisioning can branch on the profile rather than hard-coding
- * assumptions. Values here reflect FreePBX 17 / Asterisk 22 conventions.
+ * assumptions. Values here reflect Asterisk 22 conventions.
  */
 export const ast22 = {
   version: '22',

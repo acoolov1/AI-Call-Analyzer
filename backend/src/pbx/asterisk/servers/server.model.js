@@ -125,8 +125,7 @@ export class AsteriskServer {
 
   /**
    * Partial update. Secret fields are only overwritten when a non-empty value is
-   * provided (blank/undefined preserves the stored secret), mirroring the FreePBX
-   * settings pattern.
+   * provided (blank/undefined preserves the stored secret).
    */
   static async update(id, patch) {
     const current = await asteriskQuery(`SELECT ${COLUMNS} FROM servers WHERE id = $1`, [id]);

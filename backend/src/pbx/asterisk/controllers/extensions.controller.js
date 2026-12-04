@@ -12,7 +12,7 @@ import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/e
 import { hasPermission, requirePermission } from '../../../utils/require-permission.js';
 import { logger } from '../../../utils/logger.js';
 
-// FreePBX-parity extension types. These drive both the type grouping on the Extensions
+// Extension types. These drive both the type grouping on the Extensions
 // page and the per-type permission keys (extensions.users|departments|common_area|rooms).
 const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room'];
 const EXTENSION_TYPE_PERMISSION_SEGMENTS = {
@@ -40,7 +40,7 @@ async function resolveCosId(tenantId, rawCosId) {
   return cos.id;
 }
 
-/** Per-type permission key, identical scheme to the FreePBX side. */
+/** Per-type permission key. */
 function getExtensionTypePermission(type, action) {
   const segment =
     EXTENSION_TYPE_PERMISSION_SEGMENTS[normalizeExtensionType(type)] ||
@@ -89,7 +89,7 @@ async function buildConnectionInfo(tenant) {
     sipDomain: tenant.domain,
     host,
     wssUrl: `wss://${host}:8089/ws`,
-    // FreePBX default ports. UDP and plain TCP share 5060; TLS uses 5061; WSS (WebRTC)
+    // Standard SIP ports. UDP and plain TCP share 5060; TLS uses 5061; WSS (WebRTC)
     // is served by the HTTP TLS listener on 8089. A box provisioned with custom ports
     // would surface them here (sourced from the server record) in the future.
     transports: { udp: 5060, tcp: 5060, tls: 5061, wss: 8089 },
@@ -133,7 +133,7 @@ async function resolveTenant(req) {
 
 /**
  * Load an extension scoped to the tenant AND enforce the per-type permission for `action`
- * (matching the FreePBX getScopedExtensionOrThrow pattern). Throws NotFound when the
+ * (scoped-extension-or-throw pattern). Throws NotFound when the
  * extension doesn't belong to the tenant and Forbidden when the caller lacks the per-type
  * permission. `requireDevice` ensures a primary device exists (for secret/device flows).
  */
@@ -158,7 +158,7 @@ export class AsteriskExtensionController {
       await requirePermission(req, 'extensions.view');
       const tenant = await resolveTenant(req);
       const all = await AsteriskExtension.listByTenant(tenant.id);
-      // Per-type visibility: only return extension types the caller can view (FreePBX parity).
+      // Per-type visibility: only return extension types the caller can view.
       const extensions = [];
       for (const ext of all) {
         if (await hasPermission(req, getExtensionTypePermission(ext.type, 'view'))) {
@@ -200,7 +200,7 @@ export class AsteriskExtensionController {
       const tenant = await resolveTenant(req);
       const b = req.body || {};
 
-      // Extension type (FreePBX parity) gates both grouping and the per-type permission.
+      // Extension type gates both grouping and the per-type permission.
       const type = normalizeExtensionType(String(b.type || 'user'));
       if (b.type && !EXTENSION_TYPES.includes(String(b.type))) {
         throw new BadRequestError(`Type must be one of: ${EXTENSION_TYPES.join(', ')}.`);
@@ -235,7 +235,7 @@ export class AsteriskExtensionController {
         throw new BadRequestError('Voicemail PIN must be 3 to 10 digits when voicemail is enabled.');
       }
 
-      // Transport (FreePBX model): per-extension choice of udp/tcp/tls, or '' = Auto
+      // Transport: per-extension choice of udp/tcp/tls, or '' = Auto
       // (Asterisk honors whatever the device registered with). WebRTC endpoints always
       // use wss regardless, so transport is irrelevant for a browser-only extension.
       const transport = String(b.transport || '').trim().toLowerCase();
@@ -292,7 +292,7 @@ export class AsteriskExtensionController {
   }
 
   /**
-   * PATCH /integrations/asterisk/extensions/:id — edit an extension (FreePBX edit form).
+   * PATCH /integrations/asterisk/extensions/:id — edit an extension.
    * Editable: type, assignedUserId, displayName, email, outboundCid, voicemail(+pin),
    * transport + password (primary device). Changing `type` requires per-type edit on BOTH
    * the old and new type. Re-applies to Asterisk only when a field that affects generated
@@ -363,7 +363,7 @@ export class AsteriskExtensionController {
         patch.transport = transport || null;
       }
 
-      // Optional: set a specific SIP password on the PRIMARY device (FreePBX password field).
+      // Optional: set a specific SIP password on the PRIMARY device.
       const newSecret = b.sipSecret && String(b.sipSecret).length >= 10 ? String(b.sipSecret) : null;
 
       const updated = await AsteriskExtension.update(ext.id, patch);
@@ -632,8 +632,8 @@ export class AsteriskExtensionController {
   }
 
   /**
-   * GET /integrations/asterisk/webphone/me — per-user launcher state (parity with the
-   * FreePBX /webphone/me). Auth-only: resolves the logged-in user's OWN webphone-enabled
+   * GET /integrations/asterisk/webphone/me — per-user launcher state.
+   * Auth-only: resolves the logged-in user's OWN webphone-enabled
    * extension in the current account's tenant. Returns { enabled:false } (never errors)
    * when the account has no tenant, the user owns no extension, or the webphone isn't on,
    * so the sidebar simply hides the launcher.
@@ -674,7 +674,7 @@ export class AsteriskExtensionController {
 
   /**
    * GET /integrations/asterisk/webphone/my-credentials — dialer creds for the logged-in
-   * user's OWN webphone (parity with FreePBX). Auth-only; resolves the owner's extension
+   * user's OWN webphone. Auth-only; resolves the owner's extension
    * then builds credentials. 404 when the user owns no webphone-enabled extension.
    */
   static async webphoneMyCredentials(req, res, next) {

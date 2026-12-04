@@ -134,8 +134,8 @@ export async function disconnectSystemTrunk(tenant, trunkId) {
  * shows "unknown"). Keyed by trunk id:
  *   { "<uuid>": { online: true, rttMs: 30, registration: "Registered" } }
  *
- * This mirrors how FreePBX 17's Reports → Asterisk Info page judges a trunk (see its
- * asteriskinfo module): the "Registries" panel reads `pjsip show registrations`
+ * This follows the standard way to judge a trunk: the "Registries" view reads
+ * `pjsip show registrations`
  * (AMI PJSIPShowRegistrationsOutbound) for trunks that register, and reachability/qualify
  * (`pjsip show contacts`) is only meaningful for trunks that don't register. So:
  *   - register trunks  -> judged by their outbound-registration Status ("Registered").
@@ -194,8 +194,8 @@ async function readTrunkStatusesMulti(server, groups, logId) {
 
   let anySignal = false;
 
-  // (1) Outbound registration status — the primary signal for register trunks, exactly like
-  //     FreePBX's "Registries" panel. We only read OutboundRegistrationDetail events; the
+  // (1) Outbound registration status — the primary signal for register trunks.
+  //     We only read OutboundRegistrationDetail events; the
   //     AuthDetail events in the same response carry the password and are ignored.
   try {
     const regs = await amiListAction(server, 'PJSIPShowRegistrationsOutbound', 10000);

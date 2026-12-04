@@ -1,21 +1,21 @@
 # Frontend - WiseCall
 
-Next.js frontend for WiseCall, the dashboard UI for managing FreePBX-backed phone systems and accessing AI-powered `Interactions`.
+Next.js frontend for WiseCall, the dashboard UI for managing Asterisk-backed phone systems and accessing AI-powered `Interactions`.
 
 This frontend serves both:
 
 - internal platform admins operating customer PBX environments
 - client account users logging into their own phone system workspace
 
-## FreePBX Integration Flow
+## Asterisk Integration Flow
 
-The current `Settings > FreePBX` experience is designed around this sequence:
+The current `Settings > Asterisk` experience is designed around this sequence:
 
-1. Save a root-capable SSH connection to the FreePBX server.
-2. Use WiseCall tooling on that page to create or connect the FreePBX API application used for GraphQL and REST access.
-3. Use the same page to create or connect the MySQL CDR user used for call history and `Interactions`.
+1. Register an Asterisk server (SSH + AMI/ARI) in the server fleet.
+2. Provision a per-account tenant on a server with capacity.
+3. Manage extensions, trunks, and routes; WiseCall generates the PJSIP/dialplan config and reloads Asterisk.
 
-This means the UI does not assume FreePBX is already fully prepared by hand. WiseCall performs the bootstrap steps needed to connect each account to its PBX.
+This means the UI drives Asterisk directly. WiseCall performs the bootstrap and config-apply steps needed to connect each account to its tenant.
 
 ## Run Locally
 
@@ -48,10 +48,8 @@ The current dashboard includes routes for:
 - `Ring Groups`
 - `IVR`
 - `Wakeup Calls`
-- `PBX System`
-- `PBX Firewall`
 - `Billing`
-- settings pages for account, preferences, FreePBX, OpenAI, Twilio, provisioning, and system monitoring
+- settings pages for account, preferences, Asterisk, OpenAI, email, provisioning, webphone, and system monitoring
 
 Visibility depends on the signed-in user's role and access flags.
 

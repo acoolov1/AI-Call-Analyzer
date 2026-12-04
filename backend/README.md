@@ -1,23 +1,23 @@
 # Backend API
 
-Express backend for WiseCall, the multi-tenant control plane for FreePBX-based VoIP systems.
+Express backend for WiseCall, the multi-tenant control plane for its Asterisk-based VoIP platform.
 
 This backend does more than power AI call analysis. It is the main integration and authorization layer for:
 
 - account and site-aware tenancy
 - user roles and app access checks
-- FreePBX management and monitoring
+- Asterisk management and monitoring
 - voicemail, recordings, and PBX call history
 - provisioning and device workflows
 - `Interactions` AI analysis for recorded calls
 
-## FreePBX Connection Model
+## Asterisk Connection Model
 
-The main FreePBX integration flow is account-scoped and starts with SSH.
+The main Asterisk integration flow is account-scoped and starts with SSH.
 
-- WiseCall first stores a root-capable SSH connection for the target PBX.
-- Using that SSH access, WiseCall can create or connect the PBX API application used for GraphQL and REST access.
-- Using that SSH access, WiseCall can also create or connect the MySQL CDR user used for call detail records and `Interactions` sync.
+- WiseCall first stores a root-capable SSH connection for the target Asterisk server.
+- Using that SSH access, WiseCall generates and pushes the per-tenant PJSIP/dialplan config and reloads Asterisk over AMI/SSH.
+- The same connection powers live endpoint/registration status and call detail records for `Interactions` sync.
 
 That bootstrap flow is what powers the broader PBX management features in the dashboard.
 
@@ -45,7 +45,7 @@ src/
 ├── middleware/      # Auth, access control, rate limits, errors
 ├── models/          # Accounts, users, sites, interactions, devices, etc.
 ├── routes/          # API, admin, and webhook routes
-├── services/        # FreePBX, OpenAI, Twilio, provisioning, summaries
+├── services/        # Asterisk, OpenAI, provisioning, summaries
 ├── utils/           # Shared helpers
 └── server.js        # Express entry point
 ```
@@ -67,7 +67,7 @@ Authenticated:
 - `/api/v1/account/settings`
 - `/api/v1/devices`
 - `/api/v1/yealink`
-- `/api/v1/integrations/freepbx/...`
+- `/api/v1/integrations/asterisk/...`
 - `/api/v1/integrations/openai/...`
 - `/api/v1/billing/...`
 - `/api/v1/admin/...`
@@ -84,5 +84,5 @@ See `env.example.txt`.
 
 Important note:
 
-- The current environment validation requires database, Twilio, and OpenAI credentials at startup.
+- The current environment validation requires database and OpenAI credentials at startup.
 

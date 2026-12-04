@@ -25,7 +25,7 @@ function resolveSipTarget({ device, freepbxSettings, provisionSettings, sipHost:
     ? String(sipHostOverride).trim()
     : (ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '');
   if (!sipHost) {
-    throw new Error('No SIP server host configured (FreePBX SSH host or provision SIP host)');
+    throw new Error('No SIP server host configured (SSH host or provision SIP host)');
   }
 
   const sipPort = dev.sipPort ?? dev.sip_port ?? ps.default_sip_port ?? 5060;
@@ -245,7 +245,7 @@ export class AdtranProvisionService {
       }
 
       // Use ATA port password as SIP auth secret. The registered identity + auth-name are
-      // the full Asterisk device username when provided, else the bare extension (FreePBX).
+      // the full Asterisk device username when provided, else the bare extension.
       const authId = entry.authId || entry.extNumber;
       L.push(
         `  sip-identity ${authId} T01 register auth-name "${authId}" password "${sanitizeAdtranQuoted(entry.sipSecret)}"`

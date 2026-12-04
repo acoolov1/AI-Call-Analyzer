@@ -3,12 +3,12 @@ import { encryptSecret, decryptSecret } from '../../../utils/crypto.js';
 
 /**
  * Trunk model for the Asterisk integration — the provider (SIP) connection used for
- * external calling. Mirrors the FreePBX 17 / VitalPBX trunk object model, stored as clean
+ * external calling. Uses the VitalPBX trunk object model, stored as clean
  * typed rows in the separate wisecall_asterisk DB, scoped by tenant_id (trunk names are
  * unique PER TENANT). auth_password is stored encrypted (aes-256-gcm).
  *
  * One row -> the PJSIP objects the generator emits (endpoint + aor [+ auth] [+ identify]
- * [+ registration]) exactly like FreePBX writes them on disk.
+ * [+ registration]) as standard PJSIP objects on disk.
  */
 
 const TRANSPORT_TOKENS = new Set(['udp', 'tcp', 'tls']);

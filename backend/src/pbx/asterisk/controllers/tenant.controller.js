@@ -33,7 +33,6 @@ async function serializeTenant(tenant) {
 
 /**
  * Per-account Asterisk tenant connection. Gated by `asterisk_integration.view/edit`.
- * This is the page that sits alongside (and is independent of) FreePBX Integration.
  */
 export class AsteriskTenantController {
   /**

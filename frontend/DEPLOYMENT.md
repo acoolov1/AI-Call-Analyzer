@@ -115,6 +115,6 @@ sudo pm2 status
 
 ```bash
 # Shows the chunk filename served for the Extensions page.
-curl -sS http://localhost:3001/settings/freepbx/extensions | grep -o \"page-[a-f0-9]\\{16\\}\\.js\" | head -n 1
+curl -sS http://localhost:3001/extensions | grep -o \"page-[a-f0-9]\\{16\\}\\.js\" | head -n 1
 ```
 

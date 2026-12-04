@@ -8,12 +8,12 @@
  * plus the matching extensions.trunks.conf landing context.
  *
  * MULTI-TENANCY: PJSIP object names share one global namespace, so every trunk object is
- * prefixed by its owner tag ("<tag>-<name>", e.g. t1003-sip.us or sys-twilio). This lets two
+ * prefixed by its owner tag ("<tag>-<name>", e.g. t1003-sip.us or sys-primary). This lets two
  * tenants (or a tenant and the box) each own a trunk called "sip.us" without colliding.
  *
- * DEFAULTS: FreePBX writes ~40 lines per trunk, but most equal Asterisk's own PJSIP
- * defaults. We only emit the ones that MATTER (verified against Asterisk 22 + the live
- * FreePBX 17 sip.us trunk): context, codecs, aor contact, identify match, direct_media=no,
+ * DEFAULTS: a full trunk template runs ~40 lines per trunk, but most equal Asterisk's own
+ * PJSIP defaults. We only emit the ones that MATTER (verified against Asterisk 22 and a
+ * live sip.us trunk): context, codecs, aor contact, identify match, direct_media=no,
  * rtp_symmetric=yes, force_rport, rewrite_contact, dtmf_mode, send_connected_line=no.
  * Everything Asterisk already defaults correctly (t38_*, fax_detect, user_eq_phone,
  * trust_id_inbound, rtp_keepalive, language) is intentionally omitted — no bloat.
@@ -23,7 +23,7 @@ const HEADER = '; Managed by wisecall. Do not edit by hand (regenerated on apply
 
 const DEFAULT_CODECS = 'ulaw,alaw,gsm,g726,g722';
 
-/** PJSIP section names only allow a limited set; keep dots like FreePBX, slug the rest. */
+/** PJSIP section names only allow a limited set; keep dots, slug the rest. */
 function sanitize(name) {
   return String(name || '').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
 }
@@ -62,7 +62,7 @@ export function trunkObjectName(owner, trunk) {
   return `${owner.tag}-${sanitize(trunk.name)}`;
 }
 
-/** Transport object name on the box. Trunks default to UDP (FreePBX behavior). */
+/** Transport object name on the box. Trunks default to UDP. */
 function trunkTransport(trunk) {
   const t = String(trunk.transport || '').trim().toLowerCase();
   if (t === 'tcp') return 'transport-tcp';

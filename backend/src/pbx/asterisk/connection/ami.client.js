@@ -121,7 +121,7 @@ export function amiLogin(server, timeoutMs = 8000) {
  * collect the resulting event rows until the list completes. Resolves an array of
  * parsed event objects. Rejects on error.
  *
- * This is how FreePBX/VitalPBX read live endpoint/registration status.
+ * This is the standard way to read live endpoint/registration status.
  */
 export function amiListAction(server, action, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {

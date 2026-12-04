@@ -2,8 +2,8 @@ import { execOnce, putFile } from './connection/ssh.client.js';
 import { getVersionProfile } from './version-profiles/index.js';
 
 /**
- * "Apply config" layer — the Asterisk analogue of FreePBX `fwconsole reload` /
- * VitalPBX apply. DB is the source of truth; we generate files, push them via SFTP
+ * "Apply config" layer — the Asterisk config-apply/reload step (akin to a VitalPBX
+ * apply). DB is the source of truth; we generate files, push them via SFTP
  * into the VitalPBX-style /etc/asterisk/wisecall/<tenant>/ tree, make sure the stock
  * config includes our tree, then ask Asterisk to reload.
  *
@@ -66,7 +66,7 @@ export async function ensureIncludeChain(server, profile) {
   // provisioning). Regenerating this file without that line silently drops every
   // PJSIP transport (no SIP/WSS), so keep it in lockstep with bootstrap.sh.
   //
-  // FreePBX-style object-type split: auth, then aor, then endpoint (endpoints reference
+  // Object-type split: auth, then aor, then endpoint (endpoints reference
   // the auth/aor by name; PJSIP resolves across files regardless of order, but we keep
   // the conventional order for readability). The legacy single-file "pjsip.conf" glob is
   // also kept so pre-generator tenant skeletons (comment-only placeholders) stay valid.

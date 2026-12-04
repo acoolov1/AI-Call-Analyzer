@@ -5,7 +5,7 @@ import { asteriskQuery, getAsteriskPool } from '../db.js';
  * patterns (prepend / prefix / match) plus an ordered trunk list (seq = failover priority),
  * scoped per tenant (names unique per tenant). The generator turns each route into a native
  * dialplan context `[<prefix>route-<id>]`; Class of Service decides which extensions may use
- * it via `include =>` (no FreePBX per-pattern CallerID trick).
+ * it via `include =>` (no per-pattern CallerID trick).
  *
  * DB is the source of truth — stored as clean typed rows in the separate wisecall_asterisk DB.
  */
