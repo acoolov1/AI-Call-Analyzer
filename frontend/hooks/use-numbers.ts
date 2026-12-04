@@ -5,6 +5,11 @@ import apiClient from '@/lib/api-client'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { buildApiUrl } from '@/lib/api-helpers'
 
+const BASE = '/api/v1/integrations/asterisk/numbers'
+
+/** Inbound destination a number can point at. 'none' leaves the number unassigned. */
+export type NumberDestType = 'none' | 'extension' | 'hangup'
+
 export interface PhoneNumberRecord {
   id: string
   accountId: string
@@ -15,8 +20,9 @@ export interface PhoneNumberRecord {
   type: 'primary' | 'additional'
   isAssigned: boolean
   routeId: string | null
+  destType: NumberDestType
+  destValue: string
   description: string | null
-  rawDestination: string | null
   destinationLabel: string | null
   createdAt: string | null
   updatedAt: string | null
@@ -31,9 +37,9 @@ export interface SaveNumberParams {
   number: string
   type: 'primary' | 'additional'
   siteId?: string | null
-  routeId?: string | null
   description?: string | null
-  destination?: string | null
+  destType: NumberDestType
+  destValue?: string | null
 }
 
 export function useNumbersList() {
@@ -43,8 +49,7 @@ export function useNumbersList() {
   return useQuery<NumbersListResponse>({
     queryKey: ['numbers-list', selectedUserId || null, selectedAccountId || null],
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/integrations/freepbx/numbers', scope)
-      const { data } = await apiClient.get(url)
+      const { data } = await apiClient.get(buildApiUrl(BASE, scope))
       return data.data
     },
     retry: 1,
@@ -59,13 +64,12 @@ export function useCreateNumber() {
 
   return useMutation({
     mutationFn: async (params: SaveNumberParams) => {
-      const url = buildApiUrl('/api/v1/integrations/freepbx/numbers', scope)
-      const { data } = await apiClient.post(url, params)
+      const { data } = await apiClient.post(buildApiUrl(BASE, scope), params)
       return data.data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
-      queryClient.invalidateQueries({ queryKey: ['inbound-routes-list'] })
+      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
     },
   })
 }
@@ -77,13 +81,12 @@ export function useUpdateNumber() {
 
   return useMutation({
     mutationFn: async ({ id, params }: { id: string; params: SaveNumberParams }) => {
-      const url = buildApiUrl(`/api/v1/integrations/freepbx/numbers/${id}`, scope)
-      const { data } = await apiClient.put(url, params)
+      const { data } = await apiClient.put(buildApiUrl(`${BASE}/${id}`, scope), params)
       return data.data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
-      queryClient.invalidateQueries({ queryKey: ['inbound-routes-list'] })
+      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
     },
   })
 }
@@ -95,13 +98,12 @@ export function useDeleteNumber() {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      const url = buildApiUrl(`/api/v1/integrations/freepbx/numbers/${id}`, scope)
-      const { data } = await apiClient.delete(url)
+      const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${id}`, scope))
       return data.data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
-      queryClient.invalidateQueries({ queryKey: ['inbound-routes-list'] })
+      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
     },
   })
 }

@@ -11,6 +11,7 @@ import { AsteriskExtensionController } from './controllers/extensions.controller
 import { AsteriskTrunkController } from './controllers/trunks.controller.js';
 import { AsteriskOutboundRouteController } from './controllers/outbound-routes.controller.js';
 import { AsteriskInboundRouteController } from './controllers/inbound-routes.controller.js';
+import { AsteriskNumbersController } from './controllers/numbers.controller.js';
 import { AsteriskCosController } from './controllers/cos.controller.js';
 import { requirePerm } from '../../utils/require-permission.js';
 
@@ -70,6 +71,12 @@ router.get('/inbound-routes', requirePerm('inbound_routes.view'), AsteriskInboun
 router.post('/inbound-routes', requirePerm('inbound_routes.edit'), AsteriskInboundRouteController.create);
 router.patch('/inbound-routes/:id', requirePerm('inbound_routes.edit'), AsteriskInboundRouteController.update);
 router.delete('/inbound-routes/:id', requirePerm('inbound_routes.delete'), AsteriskInboundRouteController.remove);
+
+// --- Per-account numbers (WiseCall DID records; a destination creates a blank-CID inbound route) ---
+router.get('/numbers', requirePerm('numbers.view'), AsteriskNumbersController.list);
+router.post('/numbers', requirePerm('numbers.edit'), AsteriskNumbersController.create);
+router.put('/numbers/:id', requirePerm('numbers.edit'), AsteriskNumbersController.update);
+router.delete('/numbers/:id', requirePerm('numbers.delete'), AsteriskNumbersController.remove);
 
 // --- Per-account classes of service (VitalPBX-style per-extension outbound permissions) ---
 router.get('/class-of-service', requirePerm('class_of_service.view'), AsteriskCosController.list);

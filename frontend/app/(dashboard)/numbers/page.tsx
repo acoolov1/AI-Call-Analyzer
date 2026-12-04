@@ -5,7 +5,6 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { PenSquare, Trash } from 'lucide-react'
 import DashboardLayout from '@/components/DashboardLayout'
-import FreepbxDestinationField from '@/components/FreepbxDestinationField'
 import { useUser } from '@/hooks/use-user'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { isSuperAdmin } from '@/lib/permissions'
@@ -17,17 +16,9 @@ import {
   useUpdateNumber,
   useDeleteNumber,
   type PhoneNumberRecord,
+  type NumberDestType,
 } from '@/hooks/use-numbers'
-import { useExtensionsList } from '@/hooks/use-extensions'
-import { useRingGroupsList } from '@/hooks/use-ring-groups'
-import { useAnnouncementsList } from '@/hooks/use-announcements'
-import { useIvrList } from '@/hooks/use-ivr'
-import {
-  buildDestinationString,
-  parseDestinationValue,
-  resolveDestinationLabel,
-  type DestType,
-} from '@/lib/freepbx-destination'
+import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {
   const v = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? null
@@ -50,7 +41,7 @@ interface NumberForm {
   type: 'primary' | 'additional'
   siteId: string
   description: string
-  destType: DestType
+  destType: NumberDestType
   destValue: string
 }
 
@@ -59,9 +50,15 @@ const emptyForm: NumberForm = {
   type: 'additional',
   siteId: '',
   description: '',
-  destType: '',
+  destType: 'none',
   destValue: '',
 }
+
+const DEST_TYPES: { value: NumberDestType; label: string }[] = [
+  { value: 'none', label: 'Unassigned' },
+  { value: 'extension', label: 'Extension' },
+  { value: 'hangup', label: 'Hangup' },
+]
 
 export default function NumbersPage() {
   const { status } = useSession()
@@ -76,10 +73,7 @@ export default function NumbersPage() {
 
   const { data: numbersData, isLoading, error: listError } = useNumbersList()
   const { data: sites = [] } = useAdminSites(effectiveAccountId, { enabled: !!effectiveAccountId && isAllowed })
-  const { data: extData } = useExtensionsList()
-  const { data: rgData } = useRingGroupsList()
-  const { data: annData } = useAnnouncementsList()
-  const { data: ivrData } = useIvrList()
+  const { data: extData } = useAsteriskExtensions({ enabled: isAllowed })
   const createMutation = useCreateNumber()
   const updateMutation = useUpdateNumber()
   const deleteMutation = useDeleteNumber()
@@ -87,57 +81,30 @@ export default function NumbersPage() {
   const extensionOptions = useMemo(() => {
     if (!extData?.extensions) return []
     return [...extData.extensions]
-      .sort((a, b) => a.extensionId.localeCompare(b.extensionId, undefined, { numeric: true }))
+      .sort((a, b) => a.extension.localeCompare(b.extension, undefined, { numeric: true }))
       .map((extension) => ({
-        value: extension.extensionId,
-        label: `${extension.extensionId}${extension.name ? ' — ' + extension.name : ''}`,
+        value: extension.extension,
+        label: `${extension.extension}${extension.displayName ? ' — ' + extension.displayName : ''}`,
       }))
   }, [extData])
 
-  const ringGroupOptions = useMemo(() => {
-    if (!rgData?.ringGroups) return []
-    return [...rgData.ringGroups]
-      .sort((a, b) => Number(a.groupNumber) - Number(b.groupNumber))
-      .map((group) => ({
-        value: String(group.groupNumber),
-        label: `${group.groupNumber}${group.description ? ' — ' + group.description : ''}`,
-      }))
-  }, [rgData])
-
-  const announcementOptions = useMemo(() => {
-    if (!annData?.announcements) return []
-    return [...annData.announcements]
-      .sort((a, b) => Number(a.announcementId) - Number(b.announcementId))
-      .map((announcement) => ({
-        value: String(announcement.announcementId),
-        label: `${announcement.announcementId}${announcement.description ? ' — ' + announcement.description : ''}`,
-      }))
-  }, [annData])
-
-  const ivrOptions = useMemo(() => {
-    if (!ivrData?.ivrs) return []
-    return [...ivrData.ivrs]
-      .sort((a, b) => Number(a.id) - Number(b.id))
-      .map((ivr) => ({
-        value: ivr.id,
-        label: `${ivr.id}${ivr.name ? ' — ' + ivr.name : ''}`,
-      }))
-  }, [ivrData])
+  const labelForDestination = useCallback((destType: NumberDestType, destValue: string) => {
+    if (destType === 'extension') {
+      return extensionOptions.find((option) => option.value === destValue)?.label || `Extension ${destValue}`
+    }
+    if (destType === 'hangup') return 'Hangup'
+    return null
+  }, [extensionOptions])
 
   const numbers = useMemo(() => {
     if (!numbersData?.numbers) return []
     return [...numbersData.numbers]
       .map((number) => ({
         ...number,
-        destinationLabel: resolveDestinationLabel(number.rawDestination || number.destinationLabel || '', {
-          extensionOptions,
-          ringGroupOptions,
-          announcementOptions,
-          ivrOptions,
-        }) || null,
+        destinationLabel: labelForDestination(number.destType, number.destValue),
       }))
       .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
-  }, [numbersData, extensionOptions, ringGroupOptions, announcementOptions, ivrOptions])
+  }, [numbersData, labelForDestination])
 
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [isCreating, setIsCreating] = useState(false)
@@ -169,14 +136,13 @@ export default function NumbersPage() {
   }, [])
 
   const handleOpenEdit = useCallback((number: PhoneNumberRecord) => {
-    const parsed = parseDestinationValue(number.rawDestination || '')
     setForm({
       number: number.number,
       type: number.type,
       siteId: number.siteId || '',
       description: number.description || '',
-      destType: parsed.destType,
-      destValue: parsed.destValue,
+      destType: number.destType || 'none',
+      destValue: number.destValue || '',
     })
     setModalError(null)
     setEditTarget(number)
@@ -194,31 +160,37 @@ export default function NumbersPage() {
       return
     }
 
+    if (form.destType === 'extension' && !form.destValue) {
+      setModalError('Select a destination extension.')
+      return
+    }
+
     setIsSaving(true)
     try {
+      const assigned = form.destType !== 'none'
       const payload = {
         number: form.number.trim(),
         type: form.type,
         siteId: form.siteId || null,
-        routeId: editTarget?.routeId || null,
-        description: buildDestinationString(form.destType, form.destValue) ? (form.description.trim() || null) : null,
-        destination: buildDestinationString(form.destType, form.destValue) || null,
+        description: assigned ? (form.description.trim() || null) : null,
+        destType: form.destType,
+        destValue: form.destType === 'extension' ? form.destValue : '',
       }
 
       if (isCreating) {
         await createMutation.mutateAsync(payload)
         setNotification({
           type: 'success',
-          message: payload.destination
-            ? `Number ${payload.number} saved and synchronized to FreePBX.`
+          message: assigned
+            ? `Number ${payload.number} saved and routed.`
             : `Number ${payload.number} saved as unassigned.`,
         })
       } else if (editTarget) {
         await updateMutation.mutateAsync({ id: editTarget.id, params: payload })
         setNotification({
           type: 'success',
-          message: payload.destination
-            ? `Number ${payload.number} updated and synchronized to FreePBX.`
+          message: assigned
+            ? `Number ${payload.number} updated and routed.`
             : `Number ${payload.number} updated and left unassigned.`,
         })
       }
@@ -272,7 +244,7 @@ export default function NumbersPage() {
         ) : numbers.length === 0 && !errorMsg ? (
           <div className="empty-state">
             <p>No numbers found.</p>
-            <p className="empty-hint">Create your first number. Leave destination blank to keep it unassigned, or choose a destination to create its inbound route in FreePBX.</p>
+            <p className="empty-hint">Create your first number. Leave it unassigned, or choose a destination to create its inbound route on the Asterisk tenant.</p>
           </div>
         ) : (
           <div className="table-wrap">
@@ -384,19 +356,35 @@ export default function NumbersPage() {
               />
             </div>
 
-            <FreepbxDestinationField
-              label="Destination"
-              valueLabel="Destination Target"
-              destType={form.destType}
-              destValue={form.destValue}
-              extensionOptions={extensionOptions}
-              ringGroupOptions={ringGroupOptions}
-              announcementOptions={announcementOptions}
-              ivrOptions={ivrOptions}
-              onDestTypeChange={(value) => setForm((prev) => ({ ...prev, destType: value, destValue: '' }))}
-              onDestValueChange={(value) => setForm((prev) => ({ ...prev, destValue: value }))}
-            />
-            <span className="field-hint">Leave destination blank to keep this number only in the database. Setting a destination creates or updates its blank-caller inbound route in FreePBX.</span>
+            <div className="modal-field">
+              <label>Destination</label>
+              <select
+                className="text-input"
+                value={form.destType}
+                onChange={(e) => setForm((prev) => ({ ...prev, destType: e.target.value as NumberDestType, destValue: '' }))}
+              >
+                {DEST_TYPES.map((dest) => (
+                  <option key={dest.value} value={dest.value}>{dest.label}</option>
+                ))}
+              </select>
+            </div>
+
+            {form.destType === 'extension' && (
+              <div className="modal-field">
+                <label>Destination Extension</label>
+                <select
+                  className="text-input"
+                  value={form.destValue}
+                  onChange={(e) => setForm((prev) => ({ ...prev, destValue: e.target.value }))}
+                >
+                  <option value="">Select an extension…</option>
+                  {extensionOptions.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <span className="field-hint">Leave the destination unassigned to keep this number in the database only. Choosing a destination creates or updates its inbound route on the Asterisk tenant.</span>
 
             <div className="modal-actions">
               <button className="ghost-btn" onClick={handleCloseModal}>Cancel</button>
@@ -415,7 +403,7 @@ export default function NumbersPage() {
           <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
             <h2 className="modal-title">Delete Number</h2>
             <p className="modal-body">
-              Are you sure you want to delete number <strong>{deleteTarget.number}</strong>? If it currently has a blank-caller inbound route in FreePBX, that route will be removed too.
+              Are you sure you want to delete number <strong>{deleteTarget.number}</strong>? If it currently has an inbound route on the Asterisk tenant, that route will be removed too.
             </p>
             <div className="modal-actions">
               <button className="ghost-btn" onClick={() => setDeleteTarget(null)}>Cancel</button>
