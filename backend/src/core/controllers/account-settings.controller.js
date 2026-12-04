@@ -213,13 +213,11 @@ export class AccountSettingsController {
         throw new NotFoundError('Account');
       }
 
-      const canViewTwilio = await hasPermission(req, 'twilio_settings.view');
-      const canViewFreepbx = await hasPermission(req, 'freepbx_integration.view');
       const canViewOpenai = await hasPermission(req, 'openai_integration.view');
       const canViewBilling = await hasPermission(req, 'billing.view');
       const canViewProvision = await hasPermission(req, 'yealink_provision.view');
 
-      if (!canViewTwilio && !canViewFreepbx && !canViewOpenai && !canViewBilling && !canViewProvision) {
+      if (!canViewOpenai && !canViewBilling && !canViewProvision) {
         throw new ForbiddenError('You do not have permission to view account settings');
       }
 
@@ -228,10 +226,8 @@ export class AccountSettingsController {
         data: {
           accountId: acctSettings.accountId,
           accountName: acctSettings.accountName || '',
-          freepbxSettings: canViewFreepbx ? sanitizeFreepbxForFrontend(acctSettings.freepbxSettings) : {},
           openaiSettings: canViewOpenai ? sanitizeOpenaiForFrontend(acctSettings.openaiSettings) : {},
           billingSettings: canViewBilling ? sanitizeBillingForFrontend(acctSettings.billingSettings) : {},
-          twilioSettings: canViewTwilio ? sanitizeTwilioForFrontend(acctSettings.twilioSettings) : {},
           provisionSettings: canViewProvision ? sanitizeProvisionForFrontend(acctSettings.provisionSettings) : {},
         },
       });
@@ -279,11 +275,8 @@ export class AccountSettingsController {
       // transcribing them (toggle off) or picks them up again (toggle on).
       let transcriptionTransition = null; // 'enabled' | 'disabled' | null
 
-      if (twilioSettings !== undefined) {
-        await requirePermission(req, 'twilio_settings.edit');
-      }
-      if (freepbxSettings !== undefined) {
-        await requirePermission(req, 'freepbx_integration.edit');
+      if (twilioSettings !== undefined || freepbxSettings !== undefined) {
+        throw new BadRequestError('Twilio and FreePBX account settings are no longer supported.');
       }
       if (openaiSettings !== undefined) {
         await requirePermission(req, 'openai_integration.edit');

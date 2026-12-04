@@ -247,28 +247,5 @@ router.get('/firewall', requireSuperAdmin, AdminFirewallController.getStatus);
 router.post('/firewall/whitelist', requireSuperAdmin, AdminFirewallController.whitelist);
 router.post('/firewall/port', requireSuperAdmin, AdminFirewallController.port);
 
-// Health snapshots (bulk FreePBX overview)
-router.get('/health-snapshots', requirePerm('bulk_freepbx.view'), async (req, res, next) => {
-  try {
-    const { getPool } = await import('../config/database.js');
-    const pool = getPool();
-    const result = await pool.query(
-      `SELECT s.account_id, s.data, s.status, s.error_message, s.checked_at,
-              a.name AS account_name,
-              u.id AS owner_user_id,
-              u.email AS owner_email,
-              COALESCE((a.freepbx_settings->>'enabled')::boolean, false) AS freepbx_enabled
-       FROM system_health_snapshots s
-       JOIN accounts a ON a.id = s.account_id
-       LEFT JOIN users u ON u.account_id = a.id AND u.role IN ('account_owner','super_admin')
-       WHERE s.check_type = 'combined'
-       ORDER BY a.name`
-    );
-    res.json({ ok: true, snapshots: result.rows });
-  } catch (err) {
-    next(err);
-  }
-});
-
 export default router;
 
