@@ -4,8 +4,6 @@ dotenv.config();
 
 const requiredEnvVars = [
   'DATABASE_URL',
-  'TWILIO_ACCOUNT_SID',
-  'TWILIO_AUTH_TOKEN',
   'OPENAI_API_KEY',
 ];
 
@@ -15,18 +13,12 @@ const optionalEnvVars = {
   REDIS_URL: 'redis://localhost:6379',
   FRONTEND_URL: 'http://localhost:3001',
   GOOGLE_OAUTH_REDIRECT_URI: '',
-  FREEPBX_CRED_SECRET: null,
   INTEGRATIONS_ENCRYPTION_KEY: '',
   // Asterisk integration (separate, self-hosted datastore + fleet defaults).
   ASTERISK_DATABASE_URL: '',
   ASTERISK_DEFAULT_BASE_DOMAIN: 'pbx.wisecall.co',
   ASTERISK_DEFAULT_VERSION: '22',
   WISECALL_PUBLIC_IP: '',
-  FREEPBX_ENABLED: 'false',
-  FREEPBX_PORT: '8089',
-  FREEPBX_TLS: 'true',
-  FREEPBX_TLS_REJECT_UNAUTHORIZED: 'false',
-  FREEPBX_SYNC_INTERVAL_MINUTES: '5',
   // Webphone (WebRTC softphone) — central signaling proxy + default media config.
   WEBPHONE_WS_PATH: '/webphone-ws',
   WEBPHONE_SIGNALING_WSS_URL: '',
@@ -77,7 +69,7 @@ export const config = {
     supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
   },
   // Asterisk project data lives in its OWN local Postgres (fully separate from the
-  // Supabase-backed core/FreePBX database). The Asterisk module imports only this pool.
+  // core application database). The Asterisk module imports only this pool.
   asteriskDatabase: {
     url: process.env.ASTERISK_DATABASE_URL || '',
   },
@@ -89,12 +81,6 @@ export const config = {
     // Contact email used when registering Let's Encrypt certs on provisioned boxes
     // (expiry notices + ACME ToS). Not tied to validation.
     letsencryptEmail: process.env.ASTERISK_LETSENCRYPT_EMAIL || 'admin@wisecall.co',
-  },
-  twilio: {
-    accountSid: process.env.TWILIO_ACCOUNT_SID,
-    authToken: process.env.TWILIO_AUTH_TOKEN,
-    webhookSecret: process.env.TWILIO_WEBHOOK_SECRET,
-    businessPhoneNumber: process.env.BUSINESS_PHONE_NUMBER,
   },
   openai: {
     apiKey: process.env.OPENAI_API_KEY,
@@ -122,20 +108,8 @@ export const config = {
     secretKey: process.env.STRIPE_SECRET_KEY,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   },
-  freepbx: {
-    enabled: process.env.FREEPBX_ENABLED === 'true',
-    host: process.env.FREEPBX_HOST,
-    port: parseInt(process.env.FREEPBX_PORT || '8089', 10),
-    username: process.env.FREEPBX_USERNAME,
-    password: process.env.FREEPBX_PASSWORD,
-    credSecret: process.env.FREEPBX_CRED_SECRET,
-    tls: process.env.FREEPBX_TLS !== 'false',
-    rejectUnauthorized: process.env.FREEPBX_TLS_REJECT_UNAUTHORIZED !== 'false',
-    syncIntervalMinutes: parseInt(process.env.FREEPBX_SYNC_INTERVAL_MINUTES || '5', 10) || 5,
-    defaultUserId: process.env.FREEPBX_DEFAULT_USER_ID,
-  },
   // Webphone (WebRTC softphone). Signaling flows through the central WiseCall proxy
-  // (one app cert); media (DTLS-SRTP) goes directly browser -> FreePBX via ICE.
+  // (one app cert); media (DTLS-SRTP) goes directly browser -> PBX via ICE.
   webphone: {
     // Path on the app host that the reverse proxy forwards (with WebSocket upgrade) to
     // this backend. The browser connects to wss://<app-host><wsPath>?token=...

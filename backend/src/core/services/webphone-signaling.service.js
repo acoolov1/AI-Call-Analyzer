@@ -3,7 +3,6 @@ import { URL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { config } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
-import { AccountSettings } from '../models/AccountSettings.js';
 
 // --------------------------------------------------------------------------------------
 // Central WiseCall webphone signaling proxy.
@@ -28,23 +27,16 @@ function hmac(payloadB64) {
 }
 
 /**
- * Sign a short-lived proxy token binding a websocket connection to one PBX endpoint.
- *
- * Two targets are supported:
- *   - freepbx (default): { accountId, extension } -> resolves the account's dedicated PBX.
- *   - asterisk: { tenantId, serverId, sipUsername } -> resolves the tenant's Asterisk box.
+ * Sign a short-lived proxy token binding a websocket connection to one tenant's PBX box.
+ * The token carries { tenantId, serverId, sipUsername } which resolves the tenant's server.
  */
 export function signWebphoneToken({
-  target = 'freepbx',
-  accountId = null,
-  extension = null,
+  target = 'asterisk',
   tenantId = null,
   serverId = null,
   sipUsername = null,
 }) {
   const payload = { target, exp: Date.now() + TOKEN_TTL_MS };
-  if (accountId != null) payload.accountId = String(accountId);
-  if (extension != null) payload.ext = String(extension);
   if (tenantId != null) payload.tenantId = String(tenantId);
   if (serverId != null) payload.serverId = String(serverId);
   if (sipUsername != null) payload.sipUsername = String(sipUsername);
@@ -75,11 +67,9 @@ export function verifyWebphoneToken(token) {
 }
 
 /**
- * Resolve the upstream Asterisk /ws URL for an "asterisk" target token by looking up the
- * tenant's server in the native Asterisk DB. Dynamically imported so the FreePBX signaling
- * path never pulls in the Asterisk DB pool.
+ * Resolve the upstream /ws URL for a token by looking up the tenant's server.
  */
-async function resolveAsteriskUpstream(payload) {
+async function resolveUpstream(payload) {
   const { AsteriskTenant } = await import('../../pbx/asterisk/tenant/tenant.model.js');
   const { AsteriskServer } = await import('../../pbx/asterisk/servers/server.model.js');
   const tenant = payload.tenantId ? await AsteriskTenant.getById(payload.tenantId) : null;
@@ -90,18 +80,6 @@ async function resolveAsteriskUpstream(payload) {
   const host = server.tlsFqdn || server.sshHost || server.baseDomain;
   if (!host) return null;
   return `wss://${host}:8089/ws`;
-}
-
-/**
- * Build the upstream Asterisk WebSocket URL for an account's PBX from its webphone settings.
- */
-export function buildPbxWsUrl(settings) {
-  const host = settings.webphone_ws_host || settings.ssh_host || settings.graphql_host || settings.host || '';
-  if (!host) return null;
-  const tls = settings.webphone_ws_tls !== false; // default to wss
-  const port = Number(settings.webphone_ws_port) || 8089;
-  const scheme = tls ? 'wss' : 'ws';
-  return `${scheme}://${host}:${port}/ws`;
 }
 
 function close(ws, code, reason) {
@@ -184,25 +162,11 @@ async function handleClient(clientWs, req) {
     return close(clientWs, 4401, 'unauthorized');
   }
 
-  let upstreamUrl = null;
-  let logCtx = {};
-  if (payload.target === 'asterisk') {
-    upstreamUrl = await resolveAsteriskUpstream(payload);
-    if (!upstreamUrl) {
-      return close(clientWs, 4404, 'no asterisk server');
-    }
-    logCtx = { target: 'asterisk', tenantId: payload.tenantId };
-  } else {
-    const settings = await AccountSettings.getFreepbxSettings(payload.accountId);
-    if (!settings || !settings.webphone_enabled) {
-      return close(clientWs, 4403, 'webphone not enabled for account');
-    }
-    upstreamUrl = buildPbxWsUrl(settings);
-    if (!upstreamUrl) {
-      return close(clientWs, 4404, 'no pbx configured');
-    }
-    logCtx = { target: 'freepbx', accountId: payload.accountId };
+  const upstreamUrl = await resolveUpstream(payload);
+  if (!upstreamUrl) {
+    return close(clientWs, 4404, 'no server');
   }
+  const logCtx = { tenantId: payload.tenantId };
 
   // Connect upstream to the PBX. Self-signed/expired certs on the PBX are accepted (the same
   // trust model as the GraphQL integration); the browser never sees this leg's cert, and

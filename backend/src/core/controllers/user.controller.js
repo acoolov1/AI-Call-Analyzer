@@ -68,64 +68,6 @@ export class UserController {
     }
   }
 
-  static async getFreepbxSshPassword(req, res, next) {
-    try {
-      await requirePermission(req, 'freepbx_integration.view');
-
-      const accountId = await resolveTargetAccountId(req);
-      const rawFreePbxSettings = await AccountSettings.getFreepbxSettings(accountId);
-      const stored = rawFreePbxSettings?.ssh_password || null;
-
-      let sshPassword = stored;
-      if (typeof stored === 'string') {
-        const parts = stored.split(':');
-        if (parts.length === 3 && parts.every((p) => p && /^[A-Za-z0-9+/=_-]+$/.test(p))) {
-          try {
-            const decrypted = decryptSecret(stored);
-            sshPassword = typeof decrypted === 'string' ? decrypted : stored;
-          } catch (e) {
-            sshPassword = stored;
-          }
-        }
-      }
-
-      res.json({ success: true, data: { ssh_password: sshPassword } });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async getFreepbxMysqlPassword(req, res, next) {
-    try {
-      await requirePermission(req, 'freepbx_integration.view');
-
-      const accountId = await resolveTargetAccountId(req);
-      const rawFreePbxSettings = await AccountSettings.getFreepbxSettings(accountId);
-      const stored = rawFreePbxSettings?.mysql_password || null;
-
-      let mysqlPassword = stored;
-      if (typeof stored === 'string') {
-        const parts = stored.split(':');
-        if (parts.length === 3 && parts.every((p) => p && /^[A-Za-z0-9+/=_-]+$/.test(p))) {
-          try {
-            const decrypted = decryptSecret(stored);
-            mysqlPassword = typeof decrypted === 'string' ? decrypted : stored;
-          } catch (e) {
-            mysqlPassword = stored;
-          }
-        }
-      }
-
-      res.json({
-        success: true,
-        data: { mysql_password: mysqlPassword },
-      });
-    } catch (error) {
-      logger.error({ error: error.message, userId: req.user?.id }, 'Error revealing FreePBX MySQL password');
-      next(error);
-    }
-  }
-
   static async switchAccount(req, res, next) {
     try {
       const accountId = String(req.body?.accountId || '').trim();

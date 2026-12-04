@@ -2,15 +2,11 @@ import { Device, normalizeMac } from '../models/Device.js';
 import { DeviceExtension } from '../models/DeviceExtension.js';
 import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
-import { FreepbxGraphqlService } from '../../pbx/freepbx/services/freepbx-graphql.service.js';
 import { User } from '../models/User.js';
 import { Site } from '../models/Site.js';
-import { AccountSettings } from '../models/AccountSettings.js';
 import { GlobalSettings } from '../models/GlobalSettings.js';
-import { Account } from '../models/Account.js';
 import { AsteriskTenant } from '../../pbx/asterisk/tenant/tenant.model.js';
 import { buildAsteriskYealinkAccounts } from '../../pbx/asterisk/devices/asterisk-device-link.service.js';
-import { ExtensionDisplayNameService } from '../services/extension-display-name.service.js';
 import { logger } from '../../utils/logger.js';
 import { ForbiddenError } from '../../utils/errors.js';
 import { requirePermission } from '../../utils/require-permission.js';
@@ -125,16 +121,7 @@ export class YealinkProvisionController {
         return res.status(500).send('');
       }
 
-      let platform = 'freepbx';
-      try {
-        const account = await Account.findById(accountId);
-        platform = account?.pbxPlatform || 'freepbx';
-      } catch { /* default freepbx */ }
-
-      // Asterisk uses GLOBAL provision settings; FreePBX uses per-account settings.
-      const provisionSettings = platform === 'asterisk'
-        ? await GlobalSettings.getProvisionSettings()
-        : await AccountSettings.getProvisionSettings(accountId);
+      const provisionSettings = await GlobalSettings.getProvisionSettings();
 
       if (provisionSettings.enabled === false) {
         logger.warn({ mac: rawMac }, 'Provision server disabled for this user');
@@ -201,92 +188,26 @@ export class YealinkProvisionController {
         }
       } catch {}
 
-      // --- Asterisk path: creds from the Asterisk DB, host from the tenant domain ---
-      if (platform === 'asterisk') {
-        const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-        if (!tenant) {
-          logger.error({ mac: rawMac, accountId }, 'Provision request for Asterisk account with no active tenant');
-          DeviceProvisionLog.create({
-            userId: device.userId, accountId, siteId: device.siteId || null,
-            deviceId: device.id, mac: rawMac, remoteIp, status: 'error', extensions: [],
-          }).catch(() => {});
-          return res.status(500).send('');
-        }
-
-        const asteriskAssignments = await DeviceExtension.listByDevice(accountId, device.id);
-        const assignedExtensions = await buildAsteriskYealinkAccounts(tenant, asteriskAssignments);
-        const timezone = await Site.resolveTimezone(accountId, device.siteId);
-        const cfg = YealinkProvisionService.generateForDevice({
-          device, assignedExtensions, provisionSettings, timezone, sipHost: tenant.domain,
-        });
-
+      const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
+      if (!tenant) {
+        logger.error({ mac: rawMac, accountId }, 'Provision request for account with no active tenant');
         DeviceProvisionLog.create({
           userId: device.userId, accountId, siteId: device.siteId || null,
-          deviceId: device.id, mac: rawMac, remoteIp, status: 'success',
-          extensions: asteriskAssignments.map((a) => a.extNumber),
-        }).catch(() => {});
-
-        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-        return res.send(cfg);
-      }
-
-      // --- FreePBX path (unchanged) ---
-      const freepbxSettings = await AccountSettings.getFreepbxSettings(accountId);
-      if (!freepbxSettings) {
-        logger.error({ mac: rawMac, userId: device.userId }, 'No FreePBX settings for provision user');
-        DeviceProvisionLog.create({
-          userId: device.userId,
-          accountId,
-          siteId: device.siteId || null,
-          deviceId: device.id,
-          mac: rawMac,
-          remoteIp,
-          status: 'error',
-          extensions: [],
+          deviceId: device.id, mac: rawMac, remoteIp, status: 'error', extensions: [],
         }).catch(() => {});
         return res.status(500).send('');
       }
 
       const assignments = await DeviceExtension.listByDevice(accountId, device.id);
-      const extensionMetaByNumber = await ExtensionDisplayNameService.listByAccount(accountId);
-      const pbxList = await FreepbxGraphqlService.fetchAllExtensions(freepbxSettings);
-      const pbxMap = new Map((pbxList?.extensions || []).map((e) => [String(e.extensionId), e]));
-
-      const assignedExtensions = assignments
-        .map((a) => {
-          const e = pbxMap.get(String(a.extNumber));
-          if (!e) return null;
-          const meta = extensionMetaByNumber.get(String(a.extNumber));
-          return {
-            extNumber: String(a.extNumber),
-            accountIndex: a.accountIndex,
-            name: meta?.displayName || e.name,
-            assignedUserName: meta?.assignedUserName || '',
-            type: meta?.type || 'user',
-            outboundCid: e.outboundCid || '',
-            sipSecret: e.extPassword || '',
-          };
-        })
-        .filter(Boolean);
-
+      const assignedExtensions = await buildAsteriskYealinkAccounts(tenant, assignments);
       const timezone = await Site.resolveTimezone(accountId, device.siteId);
-
       const cfg = YealinkProvisionService.generateForDevice({
-        device,
-        assignedExtensions,
-        freepbxSettings,
-        provisionSettings,
-        timezone,
+        device, assignedExtensions, provisionSettings, timezone, sipHost: tenant.domain,
       });
 
       DeviceProvisionLog.create({
-        userId: device.userId,
-        accountId,
-        siteId: device.siteId || null,
-        deviceId: device.id,
-        mac: rawMac,
-        remoteIp,
-        status: 'success',
+        userId: device.userId, accountId, siteId: device.siteId || null,
+        deviceId: device.id, mac: rawMac, remoteIp, status: 'success',
         extensions: assignments.map((a) => a.extNumber),
       }).catch(() => {});
 

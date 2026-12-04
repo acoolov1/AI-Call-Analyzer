@@ -1,19 +1,25 @@
 import path from 'path';
-import { TwilioService } from './twilio.service.js';
-import { FreePbxService } from '../../pbx/freepbx/services/freepbx.service.js';
 import { OpenAIService } from './openai.service.js';
 import { Interaction } from '../models/Interaction.js';
 import { query } from '../../config/database.js';
-import { CALL_SOURCE, CALL_STATUS, REDACTION_STATUS } from '../../utils/constants.js';
+import { CALL_STATUS, REDACTION_STATUS } from '../../utils/constants.js';
 import { logger } from '../../utils/logger.js';
 import { PciRedactionService } from './pci-redaction.service.js';
-import { FreePbxSshService } from '../../pbx/freepbx/services/freepbx-ssh.service.js';
 import { parseWavDurationSeconds, wavDurationSecondsToBillingSeconds } from '../../utils/wav-duration.js';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
 
 const execFileAsync = promisify(execFile);
+
+/** Download a call recording from its URL (served by the tenant's media store). */
+async function downloadRecording(url) {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Failed to download recording (${res.status})`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
 
 export class CallProcessingService {
   /**
@@ -32,10 +38,9 @@ export class CallProcessingService {
 
     try {
       const call = options.call || await Interaction.findById(callId);
-      const source = options.source || call.source || CALL_SOURCE.TWILIO;
+      const source = options.source || call.source || '';
       const recordingUrl = options.recordingUrl || call.recordingUrl;
       const recordingPath = options.recordingPath || call.recordingPath;
-      const freepbxSettings = options.freepbxSettings;
       let openaiSettings = options.openaiSettings;
 
       // If OpenAI settings not provided, get settings with user's custom prompt
@@ -52,25 +57,10 @@ export class CallProcessingService {
       // Download recording
       logger.debug('⬇️  Downloading recording...');
       logger.info({ callId, source, recordingUrl, recordingPath }, 'Downloading recording');
-      let audioBuffer;
-      if (source === CALL_SOURCE.FREEPBX || source === CALL_SOURCE.FREEPBX_CDR) {
-        if (!recordingPath && !recordingUrl) {
-          throw new Error('FreePBX recording reference missing');
-        }
-        
-        // Use CDR-specific download logic for CDR calls
-        if (source === CALL_SOURCE.FREEPBX_CDR) {
-          const { FreePbxCdrService } = await import('../../pbx/freepbx/services/freepbx-cdr.service.js');
-          audioBuffer = await FreePbxCdrService.downloadRecording(recordingPath || recordingUrl, freepbxSettings);
-        } else {
-          audioBuffer = await FreePbxService.downloadRecording(recordingPath || recordingUrl, freepbxSettings);
-        }
-      } else {
-        if (!recordingUrl) {
-          throw new Error('Recording URL missing for call');
-        }
-        audioBuffer = await TwilioService.downloadRecording(recordingUrl);
+      if (!recordingUrl) {
+        throw new Error('Recording URL missing for call');
       }
+      const audioBuffer = await downloadRecording(recordingUrl);
       logger.debug(`✅ Downloaded ${audioBuffer.length} bytes`);
 
       // Compute and store actual WAV duration (used for OpenAI usage minutes).
@@ -168,26 +158,6 @@ export class CallProcessingService {
         redactionInfo.redacted = redactionResult.muted;
         redactionInfo.status = REDACTION_STATUS.COMPLETED;
         redactionInfo.redactedAt = new Date().toISOString();
-
-        // Upload redacted audio back to FreePBX if possible
-        if (source === CALL_SOURCE.FREEPBX || source === CALL_SOURCE.FREEPBX_CDR) {
-          try {
-            if (freepbxSettings) {
-              const uploadResult = await FreePbxSshService.uploadAndReplace(
-                workingAudioBuffer,
-                recordingPath || recordingUrl,
-                freepbxSettings
-              );
-              redactionInfo.uploadTarget = uploadResult.targetPath;
-            } else {
-              redactionInfo.status = REDACTION_STATUS.FAILED;
-              logger.warn({ callId }, 'FreePBX settings missing - unable to upload redacted audio');
-            }
-          } catch (uploadError) {
-            redactionInfo.status = REDACTION_STATUS.FAILED;
-            logger.error({ callId, error: uploadError.message }, 'Failed to upload redacted audio to FreePBX');
-          }
-        }
       } else if (textWasSanitized) {
         // No audio spans, but text was sanitized (e.g., DOB with no detectable audio timeline)
         redactionInfo.status = REDACTION_STATUS.COMPLETED;

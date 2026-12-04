@@ -312,7 +312,7 @@ async function provisionAccountShell(client, payload) {
       updated_at
     ) VALUES (
       $1, $2, COALESCE($3, 'active'), $4, $5, $6, $7, $8, $9, $10, $11,
-      COALESCE($12, 'free'), COALESCE($13, 'freepbx'), COALESCE($14::jsonb, '{}'::jsonb), $15, $16, $17, $18, NOW(), NOW()
+      COALESCE($12, 'free'), COALESCE($13, 'asterisk'), COALESCE($14::jsonb, '{}'::jsonb), $15, $16, $17, $18, NOW(), NOW()
     )
     RETURNING id`,
     [
@@ -328,7 +328,7 @@ async function provisionAccountShell(client, payload) {
       payload.account?.postalCode || null,
       payload.account?.country || null,
       payload.account?.subscriptionTier || 'free',
-      payload.account?.pbxPlatform === 'asterisk' ? 'asterisk' : 'freepbx',
+      'asterisk', // single-platform: every account is a tenant
       JSON.stringify(payload.account?.billingSettings || {}),
       payload.account?.tosAcceptedAt || null,
       payload.account?.privacyAcceptedAt || null,

@@ -29,23 +29,21 @@ export class AdminAccountsController {
       ensureValid(req);
       const { accountId } = await AccountProvisioningService.createManualAccount(req.body || {});
 
-      // Wisecall Asterisk accounts provision their tenant immediately. provisionTenant first
-      // does a quick SSH liveness probe of the target box, so an offline server fails fast.
-      // If provisioning fails, keep the account and surface a warning — the Asterisk
-      // Integration page shows the account has no tenant yet.
+      // New accounts provision their tenant immediately. provisionTenant first does a quick
+      // SSH liveness probe of the target box, so an offline server fails fast. If provisioning
+      // fails, keep the account and surface a warning — the Integration page shows the account
+      // has no tenant yet.
       let warning;
-      if (req.body?.account?.pbxPlatform === 'asterisk') {
-        try {
-          const { provisionTenant } = await import(
-            '../../pbx/asterisk/tenant/tenant-provisioning.service.js'
-          );
-          await provisionTenant({
-            accountId,
-            preferredServerId: req.body?.serverId || null,
-          });
-        } catch (provisionError) {
-          warning = `Account created, but provisioning its Asterisk tenant failed: ${provisionError.message}.`;
-        }
+      try {
+        const { provisionTenant } = await import(
+          '../../pbx/asterisk/tenant/tenant-provisioning.service.js'
+        );
+        await provisionTenant({
+          accountId,
+          preferredServerId: req.body?.serverId || null,
+        });
+      } catch (provisionError) {
+        warning = `Account created, but provisioning its tenant failed: ${provisionError.message}.`;
       }
 
       const account = await Account.findAdminById(accountId);

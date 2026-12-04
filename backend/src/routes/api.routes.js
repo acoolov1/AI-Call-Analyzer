@@ -2,7 +2,6 @@ import express from 'express';
 import { InteractionsController } from '../core/controllers/interactions.controller.js';
 import { StatsController } from '../core/controllers/stats.controller.js';
 import { UserController } from '../core/controllers/user.controller.js';
-import freepbxRoutes from '../pbx/freepbx/routes.js';
 import { YealinkProvisionController } from '../core/controllers/yealink-provision.controller.js';
 import { GlobalSettingsController } from '../core/controllers/global-settings.controller.js';
 import { DevicesController } from '../core/controllers/devices.controller.js';
@@ -26,13 +25,11 @@ import { parseWavDurationSeconds } from '../utils/wav-duration.js';
 
 const router = express.Router();
 
-// Skip authentication for webhook routes (they use Twilio signature verification)
+// Webhook routes (if any) carry their own verification and skip token auth.
 router.use((req, res, next) => {
-  // If this is a webhook route, skip authentication
   if (req.path.startsWith('/webhooks/')) {
     return next();
   }
-  // Otherwise, require authentication
   authenticate(req, res, next);
 });
 
@@ -66,8 +63,6 @@ router.get('/user/permissions', async (req, res, next) => {
     next(err);
   }
 });
-router.get('/user/freepbx/ssh-password', UserController.getFreepbxSshPassword);
-router.get('/user/freepbx/mysql-password', UserController.getFreepbxMysqlPassword);
 router.patch('/user/preferences', requireAppAccess, UserController.updatePreferences);
 router.patch('/user/profile', requireAppAccess, UserController.updateProfile);
 
@@ -92,11 +87,8 @@ router.post('/account/users', AccountUsersController.createUser);
 router.patch('/account/users/:userId', AccountUsersController.updateUser);
 router.delete('/account/users/:userId', AccountUsersController.deleteUser);
 
-// Asterisk routes (multi-tenant Asterisk integration — independent of FreePBX)
+// Asterisk routes (multi-tenant Asterisk integration)
 router.use('/integrations/asterisk', asteriskRoutes);
-
-// FreePBX routes (extracted to pbx/freepbx/routes.js)
-router.use(freepbxRoutes);
 
 // Devices (DB-only inventory + provisioning)
 router.get('/devices', DevicesController.list);
@@ -136,7 +128,6 @@ router.get('/audio/:id/meta', async (req, res, next) => {
   try {
     const { id } = req.params;
     const { Interaction } = await import('../core/models/Interaction.js');
-    const { CALL_SOURCE } = await import('../utils/constants.js');
     const fs = await import('fs');
     const path = await import('path');
 
@@ -190,7 +181,7 @@ router.get('/audio/:id/meta', async (req, res, next) => {
         });
       });
 
-    // Local redacted file path (Twilio redaction)
+    // Local redacted file path
     if (call.recordingPath) {
       const redactedDir = path.join(process.cwd(), 'redacted-audio');
       const resolved = path.resolve(call.recordingPath);
@@ -205,37 +196,6 @@ router.get('/audio/:id/meta', async (req, res, next) => {
       }
     }
 
-    // FreePBX WAV: range-read first bytes over SFTP.
-    if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
-      const { AccountSettings } = await import('../core/models/AccountSettings.js');
-      const { FreePbxSshService } = await import('../pbx/freepbx/services/freepbx-ssh.service.js');
-      const { default: SftpClient } = await import('ssh2-sftp-client');
-
-      const freepbxSettings = await AccountSettings.getFreepbxSettings(call.accountId);
-      const recordingRef = call.recordingPath || call.recordingUrl;
-      const remotePath = FreePbxSshService.resolveRemotePath(recordingRef, freepbxSettings);
-      const sshConfig = FreePbxSshService.getSshConfig(freepbxSettings);
-
-      const sftp = new SftpClient(`audio-meta-${id}`);
-      await sftp.connect({
-        ...sshConfig,
-        privateKey: sshConfig.privateKey,
-      });
-
-      try {
-        const header = await readHeaderBytes({
-          maxBytes: 16 * 1024,
-          readStreamFactory: () => sftp.createReadStream(remotePath, { start: 0, end: 16 * 1024 - 1 }),
-        });
-        const durationSeconds = parseWavDurationSeconds(header);
-        await sftp.end().catch(() => {});
-        return res.json({ durationSeconds });
-      } catch (err) {
-        await sftp.end().catch(() => {});
-        throw err;
-      }
-    }
-
     return res.json({ durationSeconds: null });
   } catch (error) {
     next(error);
@@ -246,8 +206,6 @@ router.get('/audio/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
     const { Interaction } = await import('../core/models/Interaction.js');
-    const { TwilioService } = await import('../core/services/twilio.service.js');
-    const { CALL_SOURCE } = await import('../utils/constants.js');
     const fs = await import('fs');
     const path = await import('path');
 
@@ -342,7 +300,7 @@ router.get('/audio/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'Recording not found' });
     }
 
-    // If we have a local redacted audio file path (used for Twilio redaction), serve it first.
+    // If we have a local redacted audio file path, serve it first.
     // Safety: only serve files from the backend's redacted-audio directory.
     if (call.recordingPath) {
       const redactedDir = path.join(process.cwd(), 'redacted-audio');
@@ -359,55 +317,12 @@ router.get('/audio/:id', async (req, res, next) => {
       }
     }
 
-    // FreePBX recordings: stream over SFTP with HTTP Range support.
-    if (call.source === CALL_SOURCE.FREEPBX || call.source === CALL_SOURCE.FREEPBX_CDR) {
-      const { AccountSettings } = await import('../core/models/AccountSettings.js');
-      const { FreePbxSshService } = await import('../pbx/freepbx/services/freepbx-ssh.service.js');
-      const { default: SftpClient } = await import('ssh2-sftp-client');
-
-      const freepbxSettings = await AccountSettings.getFreepbxSettings(call.accountId);
-      const recordingRef = call.recordingPath || call.recordingUrl;
-      const remotePath = FreePbxSshService.resolveRemotePath(recordingRef, freepbxSettings);
-      const sshConfig = FreePbxSshService.getSshConfig(freepbxSettings);
-
-      const sftp = new SftpClient(`audio-${id}`);
-      await sftp.connect({
-        ...sshConfig,
-        privateKey: sshConfig.privateKey,
-      });
-
-      try {
-        const stat = await sftp.stat(remotePath);
-        const totalSize = Number(stat?.size || 0);
-        if (!totalSize) {
-          await sftp.end().catch(() => {});
-          return res.status(404).json({ error: 'Recording not found' });
-        }
-
-        return sendStream({
-          totalSize,
-          filename: `recording-${id}.wav`,
-          streamFactory: ({ start, end, hasRange }) => {
-            const stream = sftp.createReadStream(remotePath, hasRange ? { start, end } : undefined);
-            const cleanup = async () => {
-              try {
-                await sftp.end();
-              } catch {}
-            };
-            stream.on('close', cleanup);
-            stream.on('end', cleanup);
-            stream.on('error', cleanup);
-            return stream;
-          },
-        });
-      } catch (err) {
-        await sftp.end().catch(() => {});
-        throw err;
-      }
+    // Fallback: fetch the recording from its URL (served by the tenant's media store), buffered.
+    const audioRes = await fetch(call.recordingUrl);
+    if (!audioRes.ok) {
+      return res.status(404).json({ error: 'Recording not found' });
     }
-
-    // Fallback: Twilio (buffered)
-    const audioBuffer = await TwilioService.downloadRecording(call.recordingUrl);
+    const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
     res.setHeader('Content-Type', 'audio/wav');
     res.setHeader('Content-Disposition', `inline; filename="recording-${id}.wav"`);
     return res.send(audioBuffer);

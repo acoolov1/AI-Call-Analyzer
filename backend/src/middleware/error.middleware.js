@@ -22,23 +22,6 @@ export function errorHandler(err, req, res, next) {
     ip: req.ip,
   }, 'Request error');
 
-  // Check if this is a Twilio webhook request
-  const isTwilioWebhook = req.path.includes('/webhooks/twilio') || 
-                          req.path === '/voice' ||
-                          req.headers['x-twilio-signature'] ||
-                          req.body?.CallSid;
-
-  // For Twilio webhooks, always return TwiML XML, not JSON
-  if (isTwilioWebhook) {
-    const errorTwiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Say>An error occurred processing your call. Please try again later.</Say>
-  <Hangup/>
-</Response>`;
-    res.type('text/xml');
-    return res.status(200).send(errorTwiml);
-  }
-
   // Operational errors: send message to client
   if (err instanceof AppError && err.isOperational) {
     return res.status(err.statusCode).json({
@@ -63,23 +46,6 @@ export function errorHandler(err, req, res, next) {
 
 // 404 handler
 export function notFoundHandler(req, res, next) {
-  // If it's a Twilio webhook request, return TwiML instead of JSON
-  const isTwilioWebhook = req.path === '/voice' ||
-                          req.path.includes('/webhooks/twilio') ||
-                          req.headers['x-twilio-signature'] ||
-                          req.body?.CallSid;
-  
-  if (isTwilioWebhook) {
-    logger.warn({ path: req.path, method: req.method }, 'Twilio webhook route not found, returning error TwiML');
-    const errorTwiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Say>Webhook route not found. Please check your webhook URL configuration.</Say>
-  <Hangup/>
-</Response>`;
-    res.type('text/xml');
-    return res.status(200).send(errorTwiml);
-  }
-  
   res.status(404).json({
     success: false,
     error: {

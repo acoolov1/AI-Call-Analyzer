@@ -90,7 +90,6 @@ export async function initializeWorkers() {
       const openaiSettings = await OpenAIService.getPlatformSettings();
       
       // Download and transcribe
-      const { TwilioService } = await import('../core/services/twilio.service.js');
       const path = await import('path');
       const fs = await import('fs');
       
@@ -100,7 +99,9 @@ export async function initializeWorkers() {
       const { REDACTION_STATUS } = await import('../utils/constants.js');
       
       const tempFilePath = path.join(process.cwd(), `temp-recording-${callId}.wav`);
-      const audioBuffer = await TwilioService.downloadRecording(recordingUrl);
+      const audioRes = await fetch(recordingUrl);
+      if (!audioRes.ok) throw new Error(`Failed to download recording (${audioRes.status})`);
+      const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
       const transcription = await OpenAIServiceForTranscribe.transcribeAudio(audioBuffer, tempFilePath, openaiSettings);
       const transcriptText = transcription?.text || '';
 
