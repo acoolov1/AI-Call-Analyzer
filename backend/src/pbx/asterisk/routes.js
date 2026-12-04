@@ -31,6 +31,7 @@ router.get('/extensions', AsteriskExtensionController.list);
 router.get('/extensions/status', AsteriskExtensionController.status);
 // Per-user webphone launcher (auth-only, resolved by assigned_user_id — parity with FreePBX
 // /webphone/me). MUST precede the ':id' routes so "webphone" isn't captured as an id.
+router.get('/webphone/config', requirePerm('webphone_settings.view'), AsteriskExtensionController.webphoneConfig);
 router.get('/webphone/me', AsteriskExtensionController.webphoneMe);
 router.get('/webphone/my-credentials', AsteriskExtensionController.webphoneMyCredentials);
 router.post('/extensions', AsteriskExtensionController.create);

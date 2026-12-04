@@ -3,7 +3,7 @@ import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
 import { applyExtensions, getExtensionStatuses } from '../extensions/extension.service.js';
-import { enableWebphone, disableWebphone, buildWebphoneCredentials } from '../webphone/webphone.service.js';
+import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { query } from '../../../config/database.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
@@ -638,6 +638,15 @@ export class AsteriskExtensionController {
    * when the account has no tenant, the user owns no extension, or the webphone isn't on,
    * so the sidebar simply hides the launcher.
    */
+  /** GET /integrations/asterisk/webphone/config — global (platform) webphone infra, read-only. */
+  static async webphoneConfig(req, res, next) {
+    try {
+      res.json({ success: true, data: getGlobalWebphoneConfig() });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async webphoneMe(req, res, next) {
     try {
       if (!isAsteriskDbConfigured()) return res.json({ success: true, data: { enabled: false } });

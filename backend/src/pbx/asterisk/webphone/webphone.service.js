@@ -14,6 +14,25 @@ import { logger } from '../../../utils/logger.js';
 // "asterisk" token to the tenant's Asterisk box /ws (8089). Media is DTLS-SRTP direct.
 // --------------------------------------------------------------------------------------
 
+/**
+ * Read-only snapshot of the GLOBAL (platform-wide) webphone infrastructure for the Webphone
+ * settings page. Secrets (TURN credentials, proxy HMAC key) are never returned — only whether
+ * they are configured. All values come from backend env; there is no per-account config.
+ */
+export function getGlobalWebphoneConfig() {
+  const iceServers = buildIceServers();
+  return {
+    wsPath: config.webphone.wsPath,
+    signalingWssUrl: config.webphone.signalingWssUrl || '',
+    stunUrls: iceServers.filter((s) => /^stuns?:/i.test(String(s.urls))).map((s) => s.urls),
+    turnConfigured: Boolean(config.webphone.turnUrl),
+    turnUrl: config.webphone.turnUrl || '',
+    rtpStart: config.webphone.rtpStart,
+    rtpEnd: config.webphone.rtpEnd,
+    proxyPublicIp: config.webphone.proxyPublicIp || '',
+  };
+}
+
 /** Build a safe RTCIceServer[] from config (STUN always present; optional TURN). */
 function buildIceServers() {
   const isValidIceUrl = (u) => typeof u === 'string' && /^(stuns?|turns?):\S+$/i.test(u.trim());

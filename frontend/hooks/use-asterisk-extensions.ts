@@ -26,6 +26,32 @@ export function useMyAsteriskWebphone(options?: { enabled?: boolean }) {
   })
 }
 
+export interface AsteriskWebphoneGlobalConfig {
+  wsPath: string
+  signalingWssUrl: string
+  stunUrls: string[]
+  turnConfigured: boolean
+  turnUrl: string
+  rtpStart: number
+  rtpEnd: number
+  proxyPublicIp: string
+}
+
+/** Global (platform) webphone infrastructure, read-only. Secrets are never returned. */
+export function useWebphoneGlobalConfig(options?: { enabled?: boolean }) {
+  return useQuery<AsteriskWebphoneGlobalConfig>({
+    queryKey: ['asterisk-webphone-config'],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/api/v1/integrations/asterisk/webphone/config')
+      return data.data
+    },
+    enabled: options?.enabled ?? true,
+    staleTime: 60_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+}
+
 /** Poll live registration status (online/offline) for the tenant's extensions. */
 export function useAsteriskExtensionStatuses(options?: { enabled?: boolean }) {
   const scope = useAdminScope()
