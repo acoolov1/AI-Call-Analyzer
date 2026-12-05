@@ -766,13 +766,6 @@ export default function AccountSettingsPage() {
               </span>
             </div>
 
-            <div className="status-row">
-              <span className="field-label">PBX Status</span>
-              <span className={`status-badge ${account?.pbxEnabled ? 'status-live' : 'status-muted'}`}>
-                {account?.pbxEnabled ? `Connected to ${account.pbxHost || 'PBX'}` : 'Not configured'}
-              </span>
-            </div>
-
             <div className="meta-grid meta-grid-single">
               <div className="meta-item">
                 <span className="field-label">Account Created</span>

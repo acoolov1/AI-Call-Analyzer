@@ -597,13 +597,6 @@ export default function AdminAccountDetailPage() {
               {account?.status === 'inactive' ? 'Inactive' : 'Active'}
             </span>
           </div>
-
-          <div className="pbx-status-row">
-            <span className="field-label">PBX Status</span>
-            <span className={`status-badge ${account?.pbxEnabled ? 'status-live' : 'status-muted'}`}>
-              {account?.pbxEnabled ? `Connected to ${account.pbxHost || 'PBX'}` : 'Not configured'}
-            </span>
-          </div>
         </div>
 
         <div className="section-card">

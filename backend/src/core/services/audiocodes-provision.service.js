@@ -8,20 +8,19 @@ export class AudiocodesProvisionService {
    *
    * @param {object} opts
    * @param {object} opts.device           Device record from our DB (with ataPorts)
-   * @param {object} opts.freepbxSettings  User's freepbx_settings
    * @param {object} opts.provisionSettings User's provision_settings
    * @returns {string} .ini file content
    */
-  static generateForDevice({ device, freepbxSettings, provisionSettings, sipHost: sipHostOverride }) {
+  static generateForDevice({ device, provisionSettings, sipHost: sipHostOverride }) {
     const ps = provisionSettings || {};
     const dev = device || {};
     const ports = Array.isArray(dev.ataPorts) ? dev.ataPorts : [];
 
     const sipHost = (sipHostOverride != null && String(sipHostOverride).trim())
       ? String(sipHostOverride).trim()
-      : (ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '');
+      : (ps.sip_host || '');
     if (!sipHost) {
-      throw new Error('No SIP server host configured (SSH host or provision SIP host)');
+      throw new Error('No SIP server host configured (provision SIP host)');
     }
 
     const sipPort = dev.sipPort ?? dev.sip_port ?? ps.default_sip_port ?? 5060;

@@ -18,11 +18,10 @@ export class YealinkProvisionService {
    * @param {object} opts
    * @param {object} opts.extension      Extension data
    * @param {object} opts.provision      Provision record from our DB
-   * @param {object} opts.freepbxSettings User's freepbx_settings
    * @param {string} [opts.timezone]     IANA timezone of the device's site
    * @returns {string} .cfg file content
    */
-  static generate({ extension, provision, freepbxSettings, provisionSettings, timezone }) {
+  static generate({ extension, provision, provisionSettings, timezone }) {
     const device = {
       mac: provision?.macAddress || provision?.mac || '',
       model: provision?.model || provision?.deviceModel || null,
@@ -40,7 +39,7 @@ export class YealinkProvisionService {
         sipSecret: extension?.extPassword ?? '',
       },
     ];
-    return YealinkProvisionService.generateForDevice({ device, assignedExtensions, freepbxSettings, provisionSettings, timezone });
+    return YealinkProvisionService.generateForDevice({ device, assignedExtensions, provisionSettings, timezone });
   }
 
   /**
@@ -49,11 +48,10 @@ export class YealinkProvisionService {
    * @param {object} opts
    * @param {object} opts.device
    * @param {Array<{extNumber: string, accountIndex: number, name?: string|null, assignedUserName?: string|null, outboundCid?: string, sipSecret?: string}>} opts.assignedExtensions
-   * @param {object} opts.freepbxSettings
    * @param {object} opts.provisionSettings
    * @param {string} [opts.timezone] IANA timezone of the device's site (e.g. "America/New_York"); defaults to UTC.
    */
-  static generateForDevice({ device, assignedExtensions, freepbxSettings, provisionSettings, timezone, sipHost: sipHostOverride }) {
+  static generateForDevice({ device, assignedExtensions, provisionSettings, timezone, sipHost: sipHostOverride }) {
     const ps = provisionSettings || {};
     const dev = device || {};
     const accounts = Array.isArray(assignedExtensions) ? assignedExtensions : [];
@@ -75,9 +73,9 @@ export class YealinkProvisionService {
 
     const sipHost = (sipHostOverride != null && String(sipHostOverride).trim())
       ? String(sipHostOverride).trim()
-      : (ps.sip_host || freepbxSettings?.ssh_host || freepbxSettings?.host || '');
+      : (ps.sip_host || '');
     if (!sipHost) {
-      throw new Error('No SIP server host configured (SSH host or provision SIP host)');
+      throw new Error('No SIP server host configured (provision SIP host)');
     }
 
     const sipPort = dev.sipPort ?? dev.sip_port ?? ps.default_sip_port ?? 5060;

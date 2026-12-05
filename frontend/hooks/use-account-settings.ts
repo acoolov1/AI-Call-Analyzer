@@ -1,17 +1,15 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import { FreePbxSettings, TwilioSettings, OpenAISettings, ProvisionSettings } from '@/types/interaction';
+import { OpenAISettings, ProvisionSettings } from '@/types/interaction';
 
 export interface AccountSettings {
   accountId: string;
   accountName: string;
-  freepbxSettings: FreePbxSettings;
   openaiSettings: OpenAISettings;
   billingSettings: {
     basePlanMonthlyChargeUsd?: number | null;
     basePlanIncludedAudioHours?: number | null;
   };
-  twilioSettings: TwilioSettings;
   provisionSettings: ProvisionSettings;
 }
 

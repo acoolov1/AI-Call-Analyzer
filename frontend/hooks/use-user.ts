@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import { FreePbxSettings, TwilioSettings, OpenAISettings, ProvisionSettings } from '@/types/interaction';
-export type { TwilioSettings } from '@/types/interaction';
+import { OpenAISettings, ProvisionSettings } from '@/types/interaction';
 
 // User type matching backend response
 export interface User {
@@ -35,8 +34,6 @@ export interface User {
   privacyAcceptedAt?: string | null;
   tosVersion?: string;
   privacyVersion?: string;
-  twilioSettings?: TwilioSettings;
-  freepbxSettings?: FreePbxSettings;
   openaiSettings?: OpenAISettings;
   billingSettings?: {
     basePlanMonthlyChargeUsd?: number | null;

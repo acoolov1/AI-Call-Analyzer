@@ -1,29 +1,14 @@
 import { query } from '../../config/database.js';
 import { NotFoundError } from '../../utils/errors.js';
-import { encryptSecret, decryptSecret } from '../../utils/crypto.js';
 import { isValidUuid } from '../../utils/uuid.js';
 import { Account } from './Account.js';
 import { AccountSettings } from './AccountSettings.js';
 import { UserAccountMembership } from './UserAccountMembership.js';
 import { UserPortalInvitation } from './UserPortalInvitation.js';
 
-const ENCRYPTED_FREEPBX_FIELDS = [
-  'ssh_password',
-  'ssh_private_key',
-  'ssh_passphrase',
-  'mysql_password',
-  'graphql_client_secret',
-  'password',
-];
-
 export const USER_ROLE_VALUES = ['super_admin', 'admin', 'account_owner', 'account_admin', 'user'];
 const PLATFORM_ADMIN_ROLES = new Set(['super_admin', 'admin']);
 const ACCOUNT_MANAGER_ROLES = new Set(['account_owner', 'account_admin']);
-function looksEncrypted(value) {
-  if (typeof value !== 'string' || !value) return false;
-  const parts = value.split(':');
-  return parts.length === 3 && parts.every((p) => p && /^[A-Za-z0-9+/=_-]+$/.test(p));
-}
 
 function isAccountActive(accountStatus) {
   return !accountStatus || accountStatus === 'active';
@@ -31,42 +16,6 @@ function isAccountActive(accountStatus) {
 
 function effectiveCanUseApp(row) {
   return row.can_use_app !== false && isAccountActive(row.account_status);
-}
-
-function decryptFreepbxSecrets(settings) {
-  if (!settings || typeof settings !== 'object') return settings;
-  for (const field of ENCRYPTED_FREEPBX_FIELDS) {
-    if (settings[field] && looksEncrypted(settings[field])) {
-      try {
-        settings[field] = decryptSecret(settings[field]);
-      } catch {
-        // If decryption fails, leave value as-is (could be legacy plaintext that
-        // happened to match the format heuristic, though extremely unlikely).
-      }
-    }
-  }
-  return settings;
-}
-
-function encryptFreepbxSecrets(settings) {
-  if (!settings || typeof settings !== 'object') return settings;
-  for (const field of ENCRYPTED_FREEPBX_FIELDS) {
-    if (settings[field] && typeof settings[field] === 'string' && !looksEncrypted(settings[field])) {
-      settings[field] = encryptSecret(settings[field]);
-    }
-  }
-  return settings;
-}
-
-function mergeFreepbxSettings(siteSettings, userSettings) {
-  return {
-    ...(siteSettings && typeof siteSettings === 'object' ? siteSettings : {}),
-    ...(userSettings && typeof userSettings === 'object' ? userSettings : {}),
-  };
-}
-
-function shallowEqualJson(a, b) {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
 function buildRelationshipSummary({
@@ -180,8 +129,6 @@ export class User {
         a.privacy_version AS account_privacy_version,
         s.name AS site_name,
         s.timezone AS site_timezone,
-        a.freepbx_settings AS acct_freepbx_settings,
-        a.twilio_settings AS acct_twilio_settings,
         a.openai_settings AS acct_openai_settings,
         a.provision_settings AS acct_provision_settings
        FROM users u
@@ -234,8 +181,6 @@ export class User {
         a.privacy_version AS account_privacy_version,
         s.name AS site_name,
         s.timezone AS site_timezone,
-        a.freepbx_settings AS acct_freepbx_settings,
-        a.twilio_settings AS acct_twilio_settings,
         a.openai_settings AS acct_openai_settings,
         a.provision_settings AS acct_provision_settings
        FROM users u
@@ -288,73 +233,6 @@ export class User {
       `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`,
       [userId, passwordHash]
     );
-  }
-
-  static async getFreePbxSettingsRaw(id) {
-    const result = await query(
-      `SELECT
-        u.freepbx_settings,
-        u.account_id,
-        a.freepbx_settings AS acct_freepbx_settings
-       FROM users u
-       LEFT JOIN accounts a ON a.id = u.account_id
-       WHERE u.id = $1`,
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      throw new NotFoundError('User');
-    }
-
-    const row = result.rows[0];
-    const userRaw = row.freepbx_settings || null;
-    const acctRaw = row.acct_freepbx_settings || null;
-    const userSettings = userRaw ? decryptFreepbxSecrets({ ...userRaw }) : null;
-    const acctSettings = acctRaw ? decryptFreepbxSecrets({ ...acctRaw }) : null;
-    if (!row.account_id) {
-      return userSettings;
-    }
-
-    const merged = mergeFreepbxSettings(userSettings || {}, acctSettings || {});
-    if (!acctSettings || !shallowEqualJson(merged, acctSettings)) {
-      await AccountSettings.upsert(row.account_id, { freepbxSettings: merged });
-    }
-    return merged;
-  }
-
-  /**
-   * Merge a partial object into freepbx_settings without rewriting the whole JSONB.
-   * This is useful for backfilling newly introduced keys.
-   */
-  static async mergeFreePbxSettings(id, partial) {
-    const safe = partial && typeof partial === 'object' ? { ...partial } : {};
-    const current = (await this.getFreePbxSettingsRaw(id)) || {};
-    const merged = { ...current, ...safe };
-    const result = await query(
-      `SELECT account_id
-       FROM users
-       WHERE id = $1
-       LIMIT 1`,
-      [id]
-    );
-    if (result.rows.length === 0) {
-      throw new NotFoundError('User');
-    }
-
-    const accountId = result.rows[0].account_id || null;
-    if (accountId) {
-      await AccountSettings.upsert(accountId, { freepbxSettings: merged });
-      return merged;
-    }
-
-    await query(
-      `UPDATE users
-       SET freepbx_settings = $1::jsonb,
-           updated_at = NOW()
-       WHERE id = $2`,
-      [JSON.stringify(encryptFreepbxSecrets({ ...merged })), id]
-    );
-    return merged;
   }
 
   static async getAccountIdForUser(id) {
@@ -412,12 +290,6 @@ export class User {
     return result.rows[0]?.id || null;
   }
 
-  static async getFreePbxSettingsByAccountId(accountId) {
-    if (!accountId) return null;
-    const settings = await AccountSettings.getFreepbxSettings(accountId);
-    return settings || {};
-  }
-
   static async getOpenAISettingsByAccountId(accountId) {
     if (!accountId) return null;
     const settings = await AccountSettings.getByAccountId(accountId);
@@ -434,22 +306,6 @@ export class User {
       [accountId]
     );
     return result.rows[0]?.billing_settings || null;
-  }
-
-  static async getTwilioSettingsRaw(id) {
-    const result = await query(
-      `SELECT a.twilio_settings AS acct_twilio_settings
-       FROM users u
-       LEFT JOIN accounts a ON a.id = u.account_id
-       WHERE u.id = $1`,
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      throw new NotFoundError('User');
-    }
-
-    return result.rows[0].acct_twilio_settings || null;
   }
 
   static async getOpenAISettingsRaw(id) {
@@ -894,7 +750,6 @@ export class User {
     const camelToDb = {
       firstName: 'first_name',
       lastName: 'last_name',
-      freepbxSettings: 'freepbx_settings',
       canUseApp: 'can_use_app',
     };
 
@@ -957,12 +812,6 @@ export class User {
       }
 
       const acctSettingsPatch = {};
-      if (updates.freepbxSettings !== undefined || updates.freepbx_settings !== undefined) {
-        acctSettingsPatch.freepbxSettings = updates.freepbxSettings ?? updates.freepbx_settings;
-      }
-      if (updates.twilioSettings !== undefined || updates.twilio_settings !== undefined) {
-        acctSettingsPatch.twilioSettings = updates.twilioSettings ?? updates.twilio_settings;
-      }
       if (updates.openaiSettings !== undefined || updates.openai_settings !== undefined) {
         acctSettingsPatch.openaiSettings = updates.openaiSettings ?? updates.openai_settings;
       }
@@ -973,12 +822,6 @@ export class User {
         await AccountSettings.upsert(nextAccountId, acctSettingsPatch);
         wroteExternalState = true;
       }
-    } else if (updates.freepbxSettings !== undefined || updates.freepbx_settings !== undefined) {
-      fields.push(`freepbx_settings = $${paramIndex}::jsonb`);
-      values.push(JSON.stringify(encryptFreepbxSecrets({
-        ...(updates.freepbxSettings ?? updates.freepbx_settings ?? {}),
-      })));
-      paramIndex++;
     }
 
     if (fields.length === 0) {
@@ -1008,112 +851,6 @@ export class User {
   }
 
   static mapRowToUser(row) {
-    // Default Twilio settings
-    const defaultTwilioSettings = {
-      forwardingEnabled: true,
-      forwardPhoneNumber: '',
-      recordingEnabled: true,
-      callTimeout: 30,
-      customGreeting: '',
-      playRecordingBeep: true,
-      maxRecordingLength: 3600,
-      finishOnKey: '#',
-      afterHoursMessage: '',
-      recordingMode: 'record-from-answer',
-    };
-
-    const rawFreePbx = row.acct_freepbx_settings
-      ? decryptFreepbxSecrets({ ...row.acct_freepbx_settings })
-      : (row.freepbx_settings ? decryptFreepbxSecrets({ ...row.freepbx_settings }) : {});
-    const defaultFreePbxSettings = {
-      enabled: false,
-      host: '',
-      port: 8089,
-      username: '',
-      tls: true,
-      syncIntervalMinutes: 10,
-      hasPassword: false,
-      call_history_include_inbound: true,
-      call_history_include_outbound: true,
-      call_history_include_internal: true,
-      ssh_host: '',
-      ssh_port: 22,
-      ssh_username: '',
-      ssh_base_path: '/var/spool/asterisk/monitor',
-      hasSshPassword: false,
-      hasSshPrivateKey: false,
-      // Recording retention (days-only, once/day)
-      retention_enabled: false,
-      retention_days: 30,
-      retention_run_time: '02:00',
-      retention_next_run_at: null,
-      retention_last_run_at: null,
-      retention_last_result: null,
-      // Voicemail (FreePBX/Asterisk)
-      voicemail_enabled: false,
-      voicemail_base_path: '/var/spool/asterisk/voicemail',
-      voicemail_context: 'default',
-      voicemail_folders: ['INBOX', 'Old'],
-      voicemail_sync_interval_minutes: 5,
-      voicemail_last_sync_at: null,
-      voicemail_next_sync_at: null,
-      voicemail_last_result: null,
-      voicemail_sync_in_progress: false,
-      voicemail_sync_started_at: null,
-    };
-
-    const sanitizedFreePbx = {
-      enabled: Boolean(rawFreePbx.enabled),
-      calls_sync_enabled: Boolean(rawFreePbx.calls_sync_enabled),
-      integration_date: rawFreePbx.integration_date || null,
-      host: rawFreePbx.host || '',
-      port: rawFreePbx.port || 8089,
-      username: rawFreePbx.username || '',
-      tls: rawFreePbx.tls !== false,
-      syncIntervalMinutes: rawFreePbx.syncIntervalMinutes || 10,
-      hasPassword: Boolean(rawFreePbx.password),
-      call_history_include_inbound: rawFreePbx.call_history_include_inbound !== false,
-      call_history_include_outbound: rawFreePbx.call_history_include_outbound !== false,
-      call_history_include_internal: rawFreePbx.call_history_include_internal !== false,
-      mysql_host: rawFreePbx.mysql_host || rawFreePbx.host || '',
-      mysql_port: rawFreePbx.mysql_port || 3306,
-      mysql_username: rawFreePbx.mysql_username || '',
-      mysql_database: rawFreePbx.mysql_database || 'asteriskcdrdb',
-      hasMysqlPassword: Boolean(rawFreePbx.mysql_password),
-      serverTimezone: rawFreePbx.serverTimezone || '',
-      ssh_host: rawFreePbx.ssh_host || rawFreePbx.host || '',
-      ssh_port: rawFreePbx.ssh_port || 22,
-      ssh_username: rawFreePbx.ssh_username || '',
-      ssh_base_path: rawFreePbx.ssh_base_path || '/var/spool/asterisk/monitor',
-      hasSshPassword: Boolean(rawFreePbx.ssh_password),
-      hasSshPrivateKey: Boolean(rawFreePbx.ssh_private_key),
-      retention_enabled: Boolean(rawFreePbx.retention_enabled),
-      retention_days: Number.parseInt(String(rawFreePbx.retention_days ?? 30), 10) || 30,
-      retention_run_time: String(rawFreePbx.retention_run_time || '02:00'),
-      retention_next_run_at: rawFreePbx.retention_next_run_at || null,
-      retention_last_run_at: rawFreePbx.retention_last_run_at || null,
-      retention_last_result: rawFreePbx.retention_last_result || null,
-      voicemail_enabled: Boolean(rawFreePbx.voicemail_enabled),
-      voicemail_base_path: String(rawFreePbx.voicemail_base_path || '/var/spool/asterisk/voicemail'),
-      voicemail_context: String(rawFreePbx.voicemail_context || 'default'),
-      voicemail_folders: Array.isArray(rawFreePbx.voicemail_folders)
-        ? rawFreePbx.voicemail_folders.map((x) => String(x || '').trim()).filter(Boolean)
-        : ['INBOX', 'Old'],
-      voicemail_sync_interval_minutes:
-        Number.parseInt(String(rawFreePbx.voicemail_sync_interval_minutes ?? 5), 10) || 5,
-      voicemail_last_sync_at: rawFreePbx.voicemail_last_sync_at || null,
-      voicemail_next_sync_at: rawFreePbx.voicemail_next_sync_at || null,
-      voicemail_last_result: rawFreePbx.voicemail_last_result || null,
-      voicemail_sync_in_progress: Boolean(rawFreePbx.voicemail_sync_in_progress),
-      voicemail_sync_started_at: rawFreePbx.voicemail_sync_started_at || null,
-      // GraphQL API credentials
-      graphql_client_id: rawFreePbx.graphql_client_id || '',
-      hasGraphqlClientSecret: Boolean(rawFreePbx.graphql_client_secret),
-      graphql_tls: Boolean(rawFreePbx.graphql_tls),
-      graphql_host: rawFreePbx.graphql_host || '',
-      graphql_port: rawFreePbx.graphql_port || '',
-    };
-
     const rawOpenAI = row.acct_openai_settings || {};
     const defaultOpenAISettings = {
       enabled: false,
@@ -1236,14 +973,6 @@ export class User {
         : null,
       tosVersion: row.account_tos_version || '',
       privacyVersion: row.account_privacy_version || '',
-      twilioSettings: {
-        ...defaultTwilioSettings,
-        ...(row.acct_twilio_settings || {}),
-      },
-      freepbxSettings: {
-        ...defaultFreePbxSettings,
-        ...sanitizedFreePbx,
-      },
       openaiSettings: {
         ...defaultOpenAISettings,
         ...sanitizedOpenAI,

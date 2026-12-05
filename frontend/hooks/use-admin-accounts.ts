@@ -20,8 +20,6 @@ export interface AdminAccount {
   memberCount: number
   siteCount: number
   callCount: number
-  pbxEnabled: boolean
-  pbxHost: string
   owner: {
     id: string
     email: string

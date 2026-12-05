@@ -48,8 +48,6 @@ function mapRow(row) {
     memberCount: Number.parseInt(String(row.member_count ?? 0), 10) || 0,
     siteCount: Number.parseInt(String(row.site_count ?? 0), 10) || 0,
     callCount: Number.parseInt(String(row.call_count ?? 0), 10) || 0,
-    pbxEnabled: row.pbx_enabled === true,
-    pbxHost: row.pbx_host || '',
   };
 }
 
@@ -113,9 +111,7 @@ export class Account {
         primary_site.timezone AS primary_site_timezone,
         counts.member_count,
         counts.site_count,
-        counts.call_count,
-        COALESCE((a.freepbx_settings ->> 'enabled')::boolean, false) AS pbx_enabled,
-        COALESCE(a.freepbx_settings ->> 'host', '') AS pbx_host
+        counts.call_count
        FROM accounts a
        LEFT JOIN LATERAL (
          WITH explicit_memberships AS (
@@ -201,9 +197,7 @@ export class Account {
         primary_site.timezone AS primary_site_timezone,
         counts.member_count,
         counts.site_count,
-        counts.call_count,
-        COALESCE((a.freepbx_settings ->> 'enabled')::boolean, false) AS pbx_enabled,
-        COALESCE(a.freepbx_settings ->> 'host', '') AS pbx_host
+        counts.call_count
        FROM accounts a
        LEFT JOIN LATERAL (
          WITH explicit_memberships AS (
