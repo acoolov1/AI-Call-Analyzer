@@ -6,9 +6,7 @@ export const CALL_STATUS = {
 };
 
 export const CALL_SOURCE = {
-  TWILIO: 'twilio',
-  FREEPBX: 'freepbx',
-  FREEPBX_CDR: 'freepbx-cdr',
+  ASTERISK_CDR: 'asterisk-cdr',
 };
 
 export const REDACTION_STATUS = {

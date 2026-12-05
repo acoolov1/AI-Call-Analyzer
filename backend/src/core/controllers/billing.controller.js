@@ -84,7 +84,7 @@ async function computeMonthlyAudioSeconds({ accountId, monthStart, nextMonthStar
       AND COALESCE(c.external_created_at, c.created_at) >= $3
       AND COALESCE(c.external_created_at, c.created_at) < $4
   `;
-  const result = await query(sql, [CALL_SOURCE.FREEPBX_CDR, accountId, monthStart, nextMonthStart]);
+  const result = await query(sql, [CALL_SOURCE.ASTERISK_CDR, accountId, monthStart, nextMonthStart]);
   return Number(result.rows?.[0]?.audio_seconds ?? 0);
 }
 
@@ -295,7 +295,7 @@ export class BillingController {
           ORDER BY 1 ASC
         `;
         const dailyResult = await query(dailySql, [
-          CALL_SOURCE.FREEPBX_CDR,
+          CALL_SOURCE.ASTERISK_CDR,
           targetAccountId,
           monthStart,
           nextMonthStart,

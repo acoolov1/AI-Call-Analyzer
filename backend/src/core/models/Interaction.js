@@ -24,7 +24,7 @@ export class Interaction {
       FROM interactions c
       LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.${scopeColumn} = $1 AND c.source = $2
     `;
-    const params = [scopeValue, CALL_SOURCE.FREEPBX_CDR];
+    const params = [scopeValue, CALL_SOURCE.ASTERISK_CDR];
     let paramIndex = 3;
 
     if (startDate) {
@@ -124,7 +124,7 @@ export class Interaction {
       FROM interactions c
       LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.${scopeColumn} = $1 AND c.source = $2
     `;
-    const params = [scopeValue, CALL_SOURCE.FREEPBX_CDR];
+    const params = [scopeValue, CALL_SOURCE.ASTERISK_CDR];
     let paramIndex = 3;
 
     if (startDate) {
@@ -212,7 +212,7 @@ export class Interaction {
       recordingUrl,
       recordingPath = null,
       status = CALL_STATUS.PENDING,
-      source = CALL_SOURCE.TWILIO,
+      source = CALL_SOURCE.ASTERISK_CDR,
       externalId = null,
       externalCreatedAt = null,
       sourceMetadata = null,
@@ -364,7 +364,7 @@ export class Interaction {
   }
 
   /**
-   * List FreePBX CDR interactions for a user with server-side filters.
+   * List CDR interactions for a user with server-side filters.
    * Filters are ANDed together.
    */
   static async findCdrCallsByUserIdWithFilters(userId, options = {}) {
@@ -388,7 +388,7 @@ export class Interaction {
       FROM interactions c
       LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.user_id = $1 AND c.source = $2
     `;
-    const params = [userId, CALL_SOURCE.FREEPBX_CDR];
+    const params = [userId, CALL_SOURCE.ASTERISK_CDR];
     let paramIndex = 3;
 
     if (startDate) {
@@ -489,7 +489,7 @@ export class Interaction {
       FROM interactions c
       LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.user_id = $1 AND c.source = $2
     `;
-    const params = [userId, CALL_SOURCE.FREEPBX_CDR];
+    const params = [userId, CALL_SOURCE.ASTERISK_CDR];
     let paramIndex = 3;
 
     if (startDate) {
@@ -594,7 +594,7 @@ export class Interaction {
       FROM interactions c
       LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.user_id = $1 AND c.source = $2
     `;
-    const params = [userId, CALL_SOURCE.FREEPBX_CDR];
+    const params = [userId, CALL_SOURCE.ASTERISK_CDR];
     let paramIndex = 3;
 
     if (startDate) {
@@ -883,7 +883,7 @@ export class Interaction {
         AND c.source = $2
         AND COALESCE(c.external_created_at, c.created_at) >= $3
         AND COALESCE(c.external_created_at, c.created_at) <= $4`,
-      [scopeValue, CALL_SOURCE.FREEPBX_CDR, startDate, endDate]
+      [scopeValue, CALL_SOURCE.ASTERISK_CDR, startDate, endDate]
     );
 
     const row = result.rows[0] || {};
@@ -971,7 +971,7 @@ export class Interaction {
       recordingDeletedReason: row.recording_deleted_reason || null,
       status: row.status,
       duration: row.duration,
-      source: row.source || CALL_SOURCE.TWILIO,
+      source: row.source || CALL_SOURCE.ASTERISK_CDR,
       gptModel: row.gpt_model || null,
       gptInputTokens: row.gpt_input_tokens ?? null,
       gptOutputTokens: row.gpt_output_tokens ?? null,

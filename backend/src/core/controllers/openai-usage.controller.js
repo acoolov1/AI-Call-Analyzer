@@ -36,7 +36,7 @@ export class OpenAIUsageController {
       const targetAccountId = isAllUsers ? null : await resolveTargetAccountId(req);
 
       const where = [`c.source = $1`];
-      const params = [CALL_SOURCE.FREEPBX_CDR];
+      const params = [CALL_SOURCE.ASTERISK_CDR];
       let paramIndex = 2;
 
       // Date filters (match UI date picker)
@@ -98,7 +98,7 @@ export class OpenAIUsageController {
 
       // Whisper model requests: sum of Whisper transcription attempts (can be > calls processed due to retries/reprocessing).
       const whisperWhere = [`c.source = $1`, `c.whisper_requested_at IS NOT NULL`];
-      const whisperParams = [CALL_SOURCE.FREEPBX_CDR];
+      const whisperParams = [CALL_SOURCE.ASTERISK_CDR];
       let whisperParamIndex = 2;
 
       // Date filters for Whisper requests are based on the request timestamp (matches OpenAI dashboard).
@@ -246,7 +246,7 @@ export class OpenAIUsageController {
 
       // Processed calls (call-time buckets to match Usage summary cards)
       const processedWhere = [`c.source = $1`, `c.processed_at IS NOT NULL`];
-      const processedParams = [CALL_SOURCE.FREEPBX_CDR];
+      const processedParams = [CALL_SOURCE.ASTERISK_CDR];
       let processedParamIndex = 2;
 
       if (range.start) {
@@ -278,7 +278,7 @@ export class OpenAIUsageController {
 
       // Whisper requests (request-time buckets to match OpenAI dashboard + usage card)
       const whisperWhere = [`c.source = $1`, `c.whisper_requested_at IS NOT NULL`];
-      const whisperParams = [CALL_SOURCE.FREEPBX_CDR];
+      const whisperParams = [CALL_SOURCE.ASTERISK_CDR];
       let whisperParamIndex = 2;
 
       if (range.start) {
