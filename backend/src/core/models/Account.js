@@ -25,7 +25,6 @@ function mapRow(row) {
     postalCode: row.postal_code || '',
     country: row.country || '',
     subscriptionTier: row.subscription_tier || 'free',
-    pbxPlatform: row.pbx_platform || 'freepbx',
     stripeCustomerId: row.stripe_customer_id || null,
     stripeSubscriptionId: row.stripe_subscription_id || null,
     billingSettings: row.billing_settings || {},
@@ -286,14 +285,14 @@ export class Account {
       `INSERT INTO accounts (
         name, slug, status, billing_email, phone,
         address_line1, address_line2, city, state, postal_code, country,
-        subscription_tier, pbx_platform, stripe_customer_id, stripe_subscription_id, billing_settings,
+        subscription_tier, stripe_customer_id, stripe_subscription_id, billing_settings,
         tos_accepted_at, privacy_accepted_at, tos_version, privacy_version,
         created_at, updated_at
       ) VALUES (
         $1, $2, COALESCE($3, 'active'), $4, $5,
         $6, $7, $8, $9, $10, $11,
-        COALESCE($12, 'free'), COALESCE($13, 'freepbx'), $14, $15, COALESCE($16::jsonb, '{}'::jsonb),
-        $17, $18, $19, $20,
+        COALESCE($12, 'free'), $13, $14, COALESCE($15::jsonb, '{}'::jsonb),
+        $16, $17, $18, $19,
         NOW(), NOW()
       )
       RETURNING *`,
@@ -310,7 +309,6 @@ export class Account {
         data.postalCode || null,
         data.country || null,
         data.subscriptionTier || 'free',
-        data.pbxPlatform === 'asterisk' ? 'asterisk' : 'freepbx',
         data.stripeCustomerId || null,
         data.stripeSubscriptionId || null,
         JSON.stringify(data.billingSettings || {}),
@@ -351,9 +349,8 @@ export class Account {
            privacy_accepted_at = $17,
            tos_version = $18,
            privacy_version = $19,
-           pbx_platform = COALESCE($20, pbx_platform),
            updated_at = NOW()
-       WHERE id = $21
+       WHERE id = $20
        RETURNING *`,
       [
         nextName,
@@ -375,7 +372,6 @@ export class Account {
         patch.privacyAcceptedAt !== undefined ? patch.privacyAcceptedAt : current.privacyAcceptedAt,
         patch.tosVersion !== undefined ? patch.tosVersion : current.tosVersion || null,
         patch.privacyVersion !== undefined ? patch.privacyVersion : current.privacyVersion || null,
-        patch.pbxPlatform === 'freepbx' || patch.pbxPlatform === 'asterisk' ? patch.pbxPlatform : null,
         id,
       ]
     );

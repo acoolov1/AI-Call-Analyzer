@@ -124,7 +124,6 @@ export default function AdminAccountsOverviewPage() {
           postalCode: form.postalCode.trim() || undefined,
           country: form.country.trim() || undefined,
           subscriptionTier: form.subscriptionTier,
-          pbxPlatform: 'asterisk',
         },
         site: {
           name: form.siteName.trim() || `${form.accountName.trim()} Main Site`,

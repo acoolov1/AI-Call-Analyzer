@@ -17,7 +17,6 @@ export interface AdminAccount {
   postalCode: string
   country: string
   subscriptionTier: string
-  pbxPlatform: 'freepbx' | 'asterisk'
   memberCount: number
   siteCount: number
   callCount: number
@@ -51,7 +50,6 @@ export interface CreateAdminAccountPayload {
     postalCode?: string
     country?: string
     subscriptionTier?: string
-    pbxPlatform?: 'freepbx' | 'asterisk'
   }
   site: {
     name: string
@@ -63,8 +61,8 @@ export interface CreateAdminAccountPayload {
     postalCode?: string
     country?: string
   }
-  // When account.pbxPlatform is 'asterisk', optionally pin the Asterisk server to provision
-  // the tenant on. Omit to let the backend auto-pick a server with capacity.
+  // Optionally pin the Asterisk server to provision the tenant on.
+  // Omit to let the backend auto-pick a server with capacity.
   serverId?: string | null
 }
 

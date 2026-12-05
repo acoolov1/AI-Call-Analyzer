@@ -1,7 +1,6 @@
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { Account } from '../../../core/models/Account.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.js';
 import { BadRequestError } from '../../../utils/errors.js';
 
@@ -36,9 +35,8 @@ async function serializeTenant(tenant) {
  */
 export class AsteriskTenantController {
   /**
-   * GET /integrations/asterisk/tenant — current account's PBX platform + Asterisk tenant.
-   * Returns { pbxPlatform, tenant }. tenant is null for FreePBX accounts (and for Asterisk
-   * accounts whose provisioning failed — the UI uses pbxPlatform to tell those apart).
+   * GET /integrations/asterisk/tenant — current account's Asterisk tenant.
+   * Returns { tenant }. tenant is null when the account has no provisioned tenant yet.
    */
   static async getTenant(req, res, next) {
     try {
@@ -46,14 +44,7 @@ export class AsteriskTenantController {
       const accountId = await resolveTargetAccountId(req);
       if (!accountId) throw new BadRequestError('No account context available');
       const tenant = await AsteriskTenant.findByAccountId(accountId);
-      let pbxPlatform = 'freepbx';
-      try {
-        const account = await Account.findById(accountId);
-        pbxPlatform = account?.pbxPlatform || 'freepbx';
-      } catch {
-        // Account lookup is best-effort; default to freepbx.
-      }
-      res.json({ success: true, data: { pbxPlatform, tenant: await serializeTenant(tenant) } });
+      res.json({ success: true, data: { tenant: await serializeTenant(tenant) } });
     } catch (error) {
       next(error);
     }

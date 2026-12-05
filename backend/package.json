@@ -59,7 +59,6 @@
     "pino": "^8.17.2",
     "pino-pretty": "^10.3.1",
     "ssh2-sftp-client": "^9.1.0",
-    "twilio": "^4.20.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {

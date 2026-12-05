@@ -23,8 +23,6 @@ export interface User {
   accountId?: string | null;
   siteId?: string | null;
   accountName?: string;
-  // Active account's PBX platform; drives the Extensions page FreePBX/Asterisk branch.
-  pbxPlatform?: 'freepbx' | 'asterisk';
   siteName?: string;
   phone?: string;
   addressLine1?: string;

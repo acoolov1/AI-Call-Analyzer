@@ -3,9 +3,8 @@ import { logger } from '../../utils/logger.js';
 import { ForbiddenError } from '../../utils/errors.js';
 import { decryptSecret } from '../../utils/crypto.js';
 import { AccountSettings } from '../models/AccountSettings.js';
-import { Account } from '../models/Account.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
-import { resolveTargetAccountId, resolveTargetUserId } from '../../utils/account-scope.js';
+import { resolveTargetUserId } from '../../utils/account-scope.js';
 import { requirePermission } from '../../utils/require-permission.js';
 
 export class UserController {
@@ -45,18 +44,6 @@ export class UserController {
       }
 
       const user = await User.findById(userId);
-
-      // Attach the active account's PBX platform (freepbx|asterisk) so the UI can branch
-      // (e.g. the Extensions page) without an admin-gated call. Best-effort; default freepbx.
-      try {
-        const accountId = await resolveTargetAccountId(req);
-        if (accountId && user) {
-          const account = await Account.findById(accountId);
-          user.pbxPlatform = account?.pbxPlatform || 'freepbx';
-        }
-      } catch {
-        if (user && !user.pbxPlatform) user.pbxPlatform = 'freepbx';
-      }
 
       res.json({
         success: true,

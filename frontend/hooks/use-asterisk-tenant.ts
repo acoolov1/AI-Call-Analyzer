@@ -6,9 +6,8 @@ import type { AsteriskTenant, AsteriskAvailableServer } from '@/lib/asterisk'
 
 const BASE = '/api/v1/integrations/asterisk'
 
-/** Current account's PBX platform + Asterisk tenant (tenant is null when none exists). */
+/** Current account's Asterisk tenant (null when none exists). */
 export interface AsteriskTenantContext {
-  pbxPlatform: 'freepbx' | 'asterisk'
   tenant: AsteriskTenant | null
 }
 

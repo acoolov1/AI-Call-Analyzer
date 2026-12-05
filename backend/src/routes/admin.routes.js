@@ -61,7 +61,6 @@ router.post(
   requirePerm('accounts.edit'),
   [
     body('account.name').isString().trim().notEmpty().withMessage('Account name is required'),
-    body('account.pbxPlatform').optional().isIn(['freepbx', 'asterisk']).withMessage('Invalid PBX platform'),
     body('site.name').optional().isString().trim().notEmpty().withMessage('Primary site name cannot be empty'),
     body('serverId').optional({ nullable: true }).isUUID().withMessage('Invalid server id'),
   ],
