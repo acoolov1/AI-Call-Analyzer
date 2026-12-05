@@ -102,8 +102,8 @@ export default function TermsPage() {
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-gray-900">6) PCI and payment card data</h2>
             <p>
-              The Service may include features intended to help reduce exposure to payment card information (for example,
-              redaction of certain patterns). These features are not a guarantee of compliance.
+              The Service is not designed to capture, store, or process payment card information, and does not provide
+              PCI compliance features.
             </p>
             <ul className="list-disc pl-5 space-y-1">
               <li>

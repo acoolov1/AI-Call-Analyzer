@@ -1,34 +1,3 @@
-export const CALL_STATUS = {
-  PENDING: 'pending',
-  PROCESSING: 'processing',
-  COMPLETED: 'completed',
-  FAILED: 'failed',
-};
-
-export const CALL_SOURCE = {
-  ASTERISK_CDR: 'asterisk-cdr',
-};
-
-export const REDACTION_STATUS = {
-  NOT_NEEDED: 'not_needed',
-  PENDING: 'pending',
-  PROCESSING: 'processing',
-  COMPLETED: 'completed',
-  FAILED: 'failed',
-};
-
-export const SENTIMENT = {
-  POSITIVE: 'positive',
-  NEGATIVE: 'negative',
-  NEUTRAL: 'neutral',
-};
-
-export const SUBSCRIPTION_TIER = {
-  FREE: 'free',
-  PRO: 'pro',
-  ENTERPRISE: 'enterprise',
-};
-
 export const RATE_LIMITS = {
   API: {
     windowMs: 15 * 60 * 1000, // 15 minutes
@@ -39,4 +8,3 @@ export const RATE_LIMITS = {
     max: 100, // requests per window
   },
 };
-
