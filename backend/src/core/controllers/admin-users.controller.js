@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { User, USER_ROLE_VALUES } from '../models/User.js';
-import { Interaction } from '../models/Interaction.js';
 import { query } from '../../config/database.js';
 import { BadRequestError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
@@ -22,18 +21,11 @@ export class AdminUsersController {
       
       // Enhance user data with additional info
       const enhancedUsers = await Promise.all(users.map(async (user) => {
-        // Count calls for each user
-        const callCountResult = await query(
-          'SELECT COUNT(*) as count FROM interactions WHERE user_id = $1',
-          [user.id]
-        );
-        
         // Get settings status
         const userDetail = await User.findById(user.id);
         
         return {
           ...user,
-          callCount: parseInt(callCountResult.rows[0].count, 10),
           hasOpenAISettings: userDetail.openaiSettings?.hasApiKey || false,
           accounts: (userDetail.accessibleAccounts || []).map((account) => ({
             accountId: account.accountId,
@@ -69,15 +61,8 @@ export class AdminUsersController {
       
       const user = await User.findById(userId);
       
-      // Get call count
-      const callCountResult = await query(
-        'SELECT COUNT(*) as count FROM interactions WHERE user_id = $1',
-        [userId]
-      );
-      
       const enhancedUser = {
         ...user,
-        callCount: parseInt(callCountResult.rows[0].count, 10),
         accountMemberships: user.accessibleAccounts || [],
       };
       
@@ -146,50 +131,6 @@ export class AdminUsersController {
   }
 
   /**
-   * GET /api/v1/admin/users/:userId/calls
-   * Get calls for specific user (admin access)
-   */
-  static async getUserCalls(req, res, next) {
-    try {
-      const { userId } = req.params;
-      const { limit = 50, offset = 0, status } = req.query;
-      
-      console.log(`\n📞 Admin fetching calls for user: ${userId}`);
-      
-      const calls = await Interaction.findByUserId(userId, {
-        limit: parseInt(limit, 10),
-        offset: parseInt(offset, 10),
-        status,
-      });
-      
-      console.log(`✅ Found ${calls.length} calls for user ${userId}`);
-      logger.info({ 
-        adminId: req.user.id, 
-        targetUserId: userId, 
-        callCount: calls.length 
-      }, 'Admin accessed user calls');
-      
-      res.json({
-        success: true,
-        data: calls,
-        pagination: {
-          limit: parseInt(limit, 10),
-          offset: parseInt(offset, 10),
-          count: calls.length,
-        },
-      });
-    } catch (error) {
-      console.error('❌ Error fetching user calls:', error.message);
-      logger.error({ 
-        error: error.message, 
-        userId: req.params.userId,
-        adminId: req.user?.id 
-      }, 'Error fetching user calls');
-      next(error);
-    }
-  }
-
-  /**
    * DELETE /api/v1/admin/users/:userId
    * Delete a user (removes from both Supabase Auth and database)
    */
@@ -216,7 +157,7 @@ export class AdminUsersController {
       res.json({
         success: true,
         data: result,
-        message: `User ${result.email} and ${result.deletedCounts.interactions || 0} associated calls have been deleted`,
+        message: `User ${result.email} has been deleted`,
       });
     } catch (error) {
       console.error('❌ Error deleting user:', error.message);

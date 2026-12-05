@@ -174,7 +174,7 @@ export class Account {
          SELECT
           (SELECT COUNT(DISTINCT memberships.user_id)::int FROM memberships) AS member_count,
           (SELECT COUNT(*)::int FROM sites s WHERE s.account_id = a.id) AS site_count,
-          (SELECT COUNT(*)::int FROM interactions c WHERE c.account_id = a.id) AS call_count
+          0 AS call_count
        ) counts ON TRUE
        ${whereClause}
        ORDER BY a.name ASC`,
@@ -260,7 +260,7 @@ export class Account {
          SELECT
           (SELECT COUNT(DISTINCT memberships.user_id)::int FROM memberships) AS member_count,
           (SELECT COUNT(*)::int FROM sites s WHERE s.account_id = a.id) AS site_count,
-          (SELECT COUNT(*)::int FROM interactions c WHERE c.account_id = a.id) AS call_count
+          0 AS call_count
        ) counts ON TRUE
        WHERE a.id = $1
        LIMIT 1`,

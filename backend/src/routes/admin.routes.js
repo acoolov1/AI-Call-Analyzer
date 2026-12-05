@@ -25,7 +25,6 @@ router.post('/users', requireSuperAdmin, AdminUsersController.createUser);
 router.patch('/users/:userId/role', requireSuperAdmin, AdminUsersController.updateUserRole);
 router.patch('/users/:userId/access', requireSuperAdmin, AdminUsersController.updateUserAccess);
 router.delete('/users/:userId', requireSuperAdmin, AdminUsersController.deleteUser);
-router.get('/users/:userId/calls', requireSuperAdmin, AdminUsersController.getUserCalls);
 router.get('/users/:userId/memberships', requireSuperAdmin, AdminUsersController.listUserMemberships);
 router.put(
   '/users/:userId/memberships',

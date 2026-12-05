@@ -9,7 +9,6 @@ import { errorHandler, notFoundHandler } from './middleware/error.middleware.js'
 import { metricsMiddleware, getMetrics } from './middleware/metrics.middleware.js';
 import routes from './routes/index.js';
 import { YealinkProvisionController } from './core/controllers/yealink-provision.controller.js';
-import { initializeWorkers, closeQueues } from './jobs/queue.js';
 import { scheduleSystemMetricsHistorySampling, stopSystemMetricsHistorySampling } from './jobs/system-metrics-history.job.js';
 import { attachWebphoneProxy } from './core/services/webphone-signaling.service.js';
 
@@ -82,13 +81,6 @@ app.use(errorHandler);
 // Initialize database connection
 getPool();
 
-// Initialize background job workers (async, non-blocking)
-if (config.redis.url) {
-  initializeWorkers().catch((error) => {
-    logger.warn({ error: error.message }, 'Failed to initialize background workers, continuing without them');
-  });
-}
-
 // Local-only system metrics sampling for server monitoring.
 scheduleSystemMetricsHistorySampling();
 
@@ -96,7 +88,6 @@ scheduleSystemMetricsHistorySampling();
 process.on('SIGTERM', async () => {
   logger.info('SIGTERM received, shutting down gracefully');
   stopSystemMetricsHistorySampling();
-  await closeQueues();
   await closePool();
   process.exit(0);
 });
@@ -104,7 +95,6 @@ process.on('SIGTERM', async () => {
 process.on('SIGINT', async () => {
   logger.info('SIGINT received, shutting down gracefully');
   stopSystemMetricsHistorySampling();
-  await closeQueues();
   await closePool();
   process.exit(0);
 });

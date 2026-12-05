@@ -204,11 +204,6 @@ export class AccountMembersController {
       }
 
       const memberships = await UserAccountMembership.listByUserId(userId);
-      const callDeleteResult = await query(
-        'DELETE FROM interactions WHERE user_id = $1 AND account_id = $2',
-        [userId, accountId]
-      );
-      const deletedCallCount = callDeleteResult.rowCount || 0;
 
       if (memberships.length > 1) {
         await UserAccountMembership.remove(userId, accountId);
@@ -219,7 +214,7 @@ export class AccountMembersController {
 
       res.json({
         success: true,
-        message: `Member deleted successfully (${deletedCallCount} calls removed)`,
+        message: `Member deleted successfully`,
       });
     } catch (error) {
       next(error);

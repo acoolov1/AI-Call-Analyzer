@@ -8,7 +8,7 @@ const { Pool } = pg;
 // in the `asterisk` schema of the single local `wisecall` database (folded in from the former
 // standalone `wisecall_asterisk` DB). This pool pins search_path=asterisk so Asterisk model
 // queries use unqualified table names (extensions, devices, tenants, servers, trunks). Core
-// code uses the separate pool in ./database.js (search_path=core,ai,asterisk,...).
+// code uses the separate pool in ./database.js (search_path=core,asterisk,...).
 let asteriskPool = null;
 
 export function isAsteriskDbConfigured() {

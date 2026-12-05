@@ -16,9 +16,9 @@ export function getPool() {
       max: 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
-      // Tables are organized into schemas (core/ai/asterisk) with globally-unique names, so
+      // Tables are organized into schemas (core/asterisk) with globally-unique names, so
       // unqualified table names in model queries resolve via search_path without any rewrites.
-      options: '-c search_path=core,ai,asterisk,public',
+      options: '-c search_path=core,asterisk,public',
     });
 
     pool.on('error', (err) => {

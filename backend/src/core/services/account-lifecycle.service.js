@@ -84,7 +84,6 @@ export class AccountLifecycleService {
       }));
 
       const deletionSteps = [
-        ['calls', 'DELETE FROM interactions WHERE account_id = $1'],
         ['billingMonths', 'DELETE FROM billing_months WHERE account_id = $1'],
         ['deviceProvisionLogs', 'DELETE FROM device_provision_logs WHERE account_id = $1'],
         ['deviceExtensions', 'DELETE FROM device_extensions WHERE account_id = $1'],

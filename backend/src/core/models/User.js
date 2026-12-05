@@ -464,19 +464,13 @@ export class User {
         u.updated_at,
         a.status AS account_status,
         s.name AS site_name,
-        COALESCE(call_counts.call_count, 0) AS call_count,
+        0 AS call_count,
         COALESCE(ext_agg.extensions, '[]'::jsonb) AS extensions,
         COALESCE(dev_agg.devices, '[]'::jsonb) AS devices
        FROM primary_memberships
        JOIN users u ON u.id = primary_memberships.user_id
        LEFT JOIN accounts a ON a.id = primary_memberships.account_id
        LEFT JOIN sites s ON s.id = primary_memberships.site_id
-       LEFT JOIN LATERAL (
-         SELECT COUNT(*)::int AS call_count
-         FROM interactions c
-         WHERE c.user_id = u.id
-           AND c.account_id = $1
-       ) call_counts ON TRUE
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(jsonb_build_object(
            'id', e.id,
@@ -592,19 +586,13 @@ export class User {
         u.updated_at,
         a.status AS account_status,
         s.name AS site_name,
-        COALESCE(call_counts.call_count, 0) AS call_count,
+        0 AS call_count,
         COALESCE(ext_agg.extensions, '[]'::jsonb) AS extensions,
         COALESCE(dev_agg.devices, '[]'::jsonb) AS devices
        FROM memberships
        JOIN users u ON u.id = memberships.user_id
        LEFT JOIN accounts a ON a.id = memberships.account_id
        LEFT JOIN sites s ON s.id = memberships.site_id
-       LEFT JOIN LATERAL (
-         SELECT COUNT(*)::int AS call_count
-         FROM interactions c
-         WHERE c.user_id = u.id
-           AND c.account_id = $1
-       ) call_counts ON TRUE
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(jsonb_build_object(
            'id', e.id,
