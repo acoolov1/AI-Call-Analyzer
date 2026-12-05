@@ -1,13 +1,4 @@
--- Rename the hardware device web-login column: login -> web_login.
---
--- The column stores the device's web UI admin login. It is consumed only by Adtran ATA
--- provisioning (as the admin username); Yealink hardcodes the web admin user to "admin" and
--- AudioCodes does not use it. Renamed to match the UI label ("Web Login") and the camelCase
--- API field (webLogin), mirroring web_password / webPassword.
---
--- The migration runner re-applies every file, so this must be idempotent: only rename when the
--- old column still exists and the new one does not. On a fresh box (no hardware_devices table)
--- this is a no-op.
+-- Rename hardware_devices.login -> web_login. Guarded so re-runs are a no-op.
 DO $$
 BEGIN
   IF EXISTS (

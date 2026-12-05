@@ -263,9 +263,7 @@ export default function AsteriskExtensionsView() {
     [canEdit, canAccessExtensionType]
   )
 
-  // Users already assigned to a (different) user-type extension. One user → one extension,
-  // so these are greyed out in the Assigned User dropdown. Excludes the extension being edited
-  // so its own assignee stays selectable.
+  // Users assigned to another extension (greyed out in the Assigned User dropdown).
   const assignedUserElsewhere = useMemo(() => {
     const set = new Set<string>()
     for (const e of extensions) {
