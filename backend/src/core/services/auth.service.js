@@ -7,17 +7,16 @@ import { User } from '../models/User.js';
 import { BadRequestError, UnauthorizedError } from '../../utils/errors.js';
 
 // -----------------------------------------------------------------------------------------
-// Self-hosted authentication (replaces Supabase Auth / GoTrue).
+// Self-hosted authentication.
 //
-//   * Passwords are bcrypt-hashed. Existing hashes were migrated verbatim from
-//     auth.users.encrypted_password (also bcrypt $2a$), so current passwords keep working.
+//   * Passwords are bcrypt-hashed ($2a$).
 //   * Sessions are stateless signed JWTs (HS256, config.jwt.secret). The backend both issues
 //     (login) and verifies (auth.middleware) them, which closes the old "base64 payload,
 //     no signature check" gap.
 //   * Password resets use single-use, expiring tokens stored hashed in password_reset_tokens.
 // -----------------------------------------------------------------------------------------
 
-const BCRYPT_COST = 10; // matches the migrated Supabase hashes ($2a$10$)
+const BCRYPT_COST = 10; // bcrypt cost ($2a$10$)
 const TOKEN_TTL = '7d'; // session JWT lifetime
 const RESET_TTL_MS = 60 * 60 * 1000; // password-reset token: 1 hour
 

@@ -1,13 +1,10 @@
--- Phase A (Supabase -> local migration): self-hosted auth.
--- Adds the columns + table needed to run authentication inside our own backend instead of
--- Supabase Auth (GoTrue). Idempotent. Runs against the CURRENT core database (Supabase
--- Postgres in Phase A; the same DDL re-applies cleanly after the data move in Phase B).
+-- Self-hosted auth schema.
+-- Adds the columns + table needed to run authentication inside our own backend against the
+-- local core database. Idempotent; the DDL re-applies cleanly.
 --
---   users.password_hash      bcrypt hash (migrated verbatim from auth.users.encrypted_password,
---                            which is already bcrypt $2a$ — so existing passwords keep working).
---   users.email_confirmed_at when the user confirmed their email (carried from auth.users).
---   password_reset_tokens    single-use, expiring tokens for our own password-reset flow
---                            (replaces Supabase generateLink({type:'recovery'})).
+--   users.password_hash      bcrypt hash ($2a$) — existing passwords keep working.
+--   users.email_confirmed_at when the user confirmed their email.
+--   password_reset_tokens    single-use, expiring tokens for our own password-reset flow.
 
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS password_hash text,

@@ -14,8 +14,7 @@ export async function authenticate(req, res, next) {
     const token = authHeader.substring(7); // Remove 'Bearer ' prefix
 
     // Verify the signed session JWT issued by our own /auth/login (HS256, config.jwt.secret).
-    // This replaces the previous unsafe "base64-decode the payload without checking the
-    // signature" behaviour from when NextAuth talked to Supabase Auth.
+    // The backend both issues and verifies the token, with a full signature check.
     try {
       let payload;
       try {

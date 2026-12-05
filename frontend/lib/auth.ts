@@ -4,7 +4,7 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 // Self-hosted auth: NextAuth's Credentials provider delegates to our backend
 // (POST /api/v1/public/auth/login), which validates the bcrypt password and returns a signed
 // session JWT. That JWT is carried as session.accessToken and verified by the backend on every
-// request. (Replaces the previous Supabase signInWithPassword + fake base64 token.)
+// request.
 const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 export const authOptions: NextAuthOptions = {

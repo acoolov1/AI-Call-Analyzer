@@ -23,7 +23,6 @@ out/
 *.bak
 *.bak.*
 .env.bak*
-deactivated-freepbx-accounts.*.json
 
 # Logs
 logs

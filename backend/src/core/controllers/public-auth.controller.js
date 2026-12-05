@@ -12,7 +12,7 @@ function ensureValid(req) {
 }
 
 export class PublicAuthController {
-  // Self-hosted login (replaces Supabase signInWithPassword). Returns a signed session JWT
+  // Self-hosted login. Returns a signed session JWT
   // that the frontend stores as session.accessToken and the backend verifies on every call.
   static async login(req, res, next) {
     try {

@@ -429,7 +429,7 @@ async function provisionAccountWithOwner(client, payload) {
 
 async function buildInviteActionLink(userId) {
   // Self-hosted: mint a single-use password-reset token and point at our own reset page,
-  // where the user sets their initial password (replaces Supabase recovery links).
+  // where the user sets their initial password.
   const rawToken = await createPasswordResetToken(userId);
   return buildFrontendUrl(`/reset-password?token=${encodeURIComponent(rawToken)}`);
 }

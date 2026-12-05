@@ -64,9 +64,6 @@ export const config = {
   nodeEnv: process.env.NODE_ENV,
   database: {
     url: process.env.DATABASE_URL,
-    supabaseUrl: process.env.SUPABASE_URL,
-    supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
-    supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
   },
   // Asterisk project data lives in its OWN local Postgres (fully separate from the
   // core application database). The Asterisk module imports only this pool.

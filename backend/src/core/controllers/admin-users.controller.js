@@ -132,7 +132,7 @@ export class AdminUsersController {
 
   /**
    * DELETE /api/v1/admin/users/:userId
-   * Delete a user (removes from both Supabase Auth and database)
+   * Delete a user (removes from the database)
    */
   static async deleteUser(req, res, next) {
     try {
@@ -172,7 +172,7 @@ export class AdminUsersController {
 
   /**
    * POST /api/v1/admin/users
-   * Create a new user (Supabase Auth + public.users)
+   * Create a new user (public.users)
    *
    * Body:
    *  - email
