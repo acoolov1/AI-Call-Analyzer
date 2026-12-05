@@ -50,8 +50,8 @@ function getExtensionTypePermission(type, action) {
 
 /**
  * Stamp each SIP device with the hardware phone bound to it (if any), for the read-only
- * link badge in the extensions modal. The link lives in the CORE DB
- * (device_extensions.asterisk_device_username -> devices); the Asterisk model stays pure, so
+ * link badge in the extensions modal. The link lives in the asterisk schema
+ * (device_extensions.asterisk_device_username -> hardware_devices); the Asterisk model stays pure, so
  * this cross-domain join is composed here. One lightweight query per list, scoped by account.
  */
 async function attachLinkedHardware(accountId, extensions) {
@@ -59,7 +59,7 @@ async function attachLinkedHardware(accountId, extensions) {
   const links = await query(
     `SELECT de.asterisk_device_username AS username, d.label, d.model, d.type
        FROM device_extensions de
-       JOIN devices d ON d.id = de.device_id
+       JOIN asterisk.hardware_devices d ON d.id = de.device_id
       WHERE de.account_id = $1 AND de.asterisk_device_username IS NOT NULL`,
     [accountId]
   );

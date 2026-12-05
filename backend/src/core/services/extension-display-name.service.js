@@ -1,5 +1,3 @@
-import { Extension } from '../models/Extension.js';
-
 function normalizeText(value) {
   const text = String(value ?? '').trim();
   return text || '';
@@ -17,42 +15,6 @@ export class ExtensionDisplayNameService {
     const firstName = normalizeText(assignedUser?.firstName);
     const lastName = normalizeText(assignedUser?.lastName);
     return [firstName, lastName].filter(Boolean).join(' ').trim();
-  }
-
-  static async listByAccount(accountId) {
-    const extensions = await Extension.findByAccount(accountId);
-    const map = new Map();
-
-    for (const extension of extensions) {
-      const extNumber = normalizeText(extension?.extNumber);
-      if (!extNumber) continue;
-
-      map.set(extNumber, {
-        extNumber,
-        type: extension?.type || 'user',
-        displayName: normalizeText(extension?.name),
-        assignedUserName: this.getAssignedUserFullName(extension?.assignedUser),
-      });
-    }
-
-    return map;
-  }
-
-  static async listDisplayNamesByAccount(accountId) {
-    if (!accountId) return new Map();
-    const metaByExtension = await this.listByAccount(accountId);
-    const map = new Map();
-
-    for (const [extNumber, meta] of metaByExtension.entries()) {
-      map.set(extNumber, normalizeText(meta?.displayName) || null);
-    }
-
-    return map;
-  }
-
-  static async listExtensionNumbersByAccount(accountId) {
-    const displayNameMap = await this.listDisplayNamesByAccount(accountId);
-    return Array.from(displayNameMap.keys());
   }
 
   static resolveCallHistoryAnsweredExtension(sourceMetadata) {

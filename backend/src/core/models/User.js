@@ -480,13 +480,13 @@ export class User {
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(jsonb_build_object(
            'id', e.id,
-           'extNumber', e.ext_number,
-           'name', e.name
-         ) ORDER BY e.ext_number) AS extensions
-         FROM user_extensions ue
-         JOIN extensions e ON e.id = ue.extension_id
-         WHERE ue.user_id = u.id
-           AND e.account_id = $1
+           'extNumber', e.extension,
+           'name', e.display_name
+         ) ORDER BY e.extension) AS extensions
+         FROM asterisk.extensions e
+         JOIN asterisk.tenants t ON t.id = e.tenant_id
+         WHERE e.assigned_user_id = u.id
+           AND t.account_id = $1
        ) ext_agg ON TRUE
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(DISTINCT jsonb_build_object(
@@ -495,12 +495,12 @@ export class User {
            'make', d.make,
            'model', d.model
          )) AS devices
-         FROM user_extensions ue2
-         JOIN device_extensions de ON de.extension_id = ue2.extension_id
-         JOIN devices d ON d.id = de.device_id
-         JOIN extensions e2 ON e2.id = ue2.extension_id
-         WHERE ue2.user_id = u.id
-           AND e2.account_id = $1
+         FROM asterisk.extensions e2
+         JOIN asterisk.tenants t2 ON t2.id = e2.tenant_id
+         JOIN device_extensions de ON de.account_id = t2.account_id AND de.ext_number = e2.extension
+         JOIN asterisk.hardware_devices d ON d.id = de.device_id
+         WHERE e2.assigned_user_id = u.id
+           AND t2.account_id = $1
        ) dev_agg ON TRUE
        ORDER BY
          CASE primary_memberships.role
@@ -608,13 +608,13 @@ export class User {
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(jsonb_build_object(
            'id', e.id,
-           'extNumber', e.ext_number,
-           'name', e.name
-         ) ORDER BY e.ext_number) AS extensions
-         FROM user_extensions ue
-         JOIN extensions e ON e.id = ue.extension_id
-         WHERE ue.user_id = u.id
-           AND e.account_id = $1
+           'extNumber', e.extension,
+           'name', e.display_name
+         ) ORDER BY e.extension) AS extensions
+         FROM asterisk.extensions e
+         JOIN asterisk.tenants t ON t.id = e.tenant_id
+         WHERE e.assigned_user_id = u.id
+           AND t.account_id = $1
        ) ext_agg ON TRUE
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(DISTINCT jsonb_build_object(
@@ -623,12 +623,12 @@ export class User {
            'make', d.make,
            'model', d.model
          )) AS devices
-         FROM user_extensions ue2
-         JOIN device_extensions de ON de.extension_id = ue2.extension_id
-         JOIN devices d ON d.id = de.device_id
-         JOIN extensions e2 ON e2.id = ue2.extension_id
-         WHERE ue2.user_id = u.id
-           AND e2.account_id = $1
+         FROM asterisk.extensions e2
+         JOIN asterisk.tenants t2 ON t2.id = e2.tenant_id
+         JOIN device_extensions de ON de.account_id = t2.account_id AND de.ext_number = e2.extension
+         JOIN asterisk.hardware_devices d ON d.id = de.device_id
+         WHERE e2.assigned_user_id = u.id
+           AND t2.account_id = $1
        ) dev_agg ON TRUE
        ORDER BY
          CASE memberships.role

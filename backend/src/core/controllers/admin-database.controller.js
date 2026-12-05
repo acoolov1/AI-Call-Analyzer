@@ -1,7 +1,7 @@
 import { query } from '../../config/database.js';
 
 // Schemas that make up the wisecall database (see PHASE_C migration).
-const APP_SCHEMAS = ['core', 'ai', 'freepbx', 'asterisk', 'public'];
+const APP_SCHEMAS = ['core', 'ai', 'asterisk', 'public'];
 
 const resourceStatus = (percent, warn = 70, critical = 90) => {
   if (percent >= critical) return 'critical';

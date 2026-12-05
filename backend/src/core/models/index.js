@@ -8,5 +8,4 @@ export * from './User.js';
 export * from './Account.js';
 export * from './Site.js';
 export * from './SiteSettings.js';
-export * from './UserExtension.js';
 

@@ -62,7 +62,6 @@ async function countUserDeletes(userId) {
   const countQueries = [
     ['interactions', 'SELECT COUNT(*)::int AS count FROM interactions WHERE user_id = $1'],
     ['memberships', 'SELECT COUNT(*)::int AS count FROM user_account_memberships WHERE user_id = $1'],
-    ['extensionAssignments', 'SELECT COUNT(*)::int AS count FROM user_extensions WHERE user_id = $1'],
     ['portalInvitations', 'SELECT COUNT(*)::int AS count FROM user_portal_invitations WHERE user_id = $1'],
     ['permissionOverrides', 'SELECT COUNT(*)::int AS count FROM user_permission_overrides WHERE user_id = $1'],
   ];

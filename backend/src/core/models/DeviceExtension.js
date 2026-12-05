@@ -5,12 +5,14 @@ export class DeviceExtension {
     const result = await query(
       `SELECT de.device_id, de.ext_number, de.account_index, de.extension_id,
               de.asterisk_device_username,
-              e.name AS ext_name,
+              (SELECT e.display_name
+                 FROM asterisk.extensions e
+                 JOIN asterisk.tenants t ON t.id = e.tenant_id
+                WHERE t.account_id = de.account_id
+                  AND e.extension = de.ext_number
+                LIMIT 1) AS ext_name,
               de.created_at, de.updated_at
        FROM device_extensions de
-       LEFT JOIN extensions e
-         ON e.account_id = de.account_id
-        AND e.ext_number = de.ext_number
        WHERE de.account_id = $1 AND de.device_id = $2
        ORDER BY de.account_index ASC`,
       [accountId, String(deviceId)]
@@ -38,7 +40,7 @@ export class DeviceExtension {
               d.make,
               d.label
        FROM device_extensions de
-       JOIN devices d ON d.id = de.device_id
+       JOIN asterisk.hardware_devices d ON d.id = de.device_id
        WHERE de.account_id = $1
        ORDER BY de.ext_number ASC, d.created_at DESC, d.mac ASC`,
       [accountId]
@@ -62,7 +64,7 @@ export class DeviceExtension {
     // ATA devices: extract ext_numbers from ata_ports JSONB
     const ataResult = await query(
       `SELECT d.id AS device_id, d.mac, d.model, d.type, d.make, d.label, d.ata_ports
-       FROM devices d
+       FROM asterisk.hardware_devices d
        WHERE d.account_id = $1 AND d.type = 'ata' AND d.ata_ports IS NOT NULL`,
       [accountId]
     );
@@ -95,11 +97,13 @@ export class DeviceExtension {
               de.ext_number,
               de.account_index,
               de.asterisk_device_username,
-              e.name AS ext_name
+              (SELECT e.display_name
+                 FROM asterisk.extensions e
+                 JOIN asterisk.tenants t ON t.id = e.tenant_id
+                WHERE t.account_id = de.account_id
+                  AND e.extension = de.ext_number
+                LIMIT 1) AS ext_name
        FROM device_extensions de
-       LEFT JOIN extensions e
-         ON e.account_id = de.account_id
-        AND e.ext_number = de.ext_number
        WHERE de.account_id = $1
        ORDER BY de.device_id ASC, de.account_index ASC`,
       [accountId]
@@ -125,7 +129,7 @@ export class DeviceExtension {
       .map((a) => ({
         extNumber: String(a.extNumber || '').trim(),
         accountIndex: Number(a.accountIndex) || 1,
-        // Optional soft link to an Asterisk PJSIP device (sip_username). NULL on FreePBX.
+        // Optional soft link to an Asterisk PJSIP device (sip_username).
         asteriskDeviceUsername: a.asteriskDeviceUsername != null && String(a.asteriskDeviceUsername).trim()
           ? String(a.asteriskDeviceUsername).trim()
           : null,
@@ -137,9 +141,13 @@ export class DeviceExtension {
     try {
       await query(`DELETE FROM device_extensions WHERE account_id = $1 AND device_id = $2`, [accountId, String(deviceId)]);
       for (const a of normalized) {
-        // Resolve extension_id from account-scoped extension
+        // Resolve extension_id from the account's Asterisk extension
         const extResult = await query(
-          `SELECT id FROM extensions WHERE account_id = $1 AND ext_number = $2 LIMIT 1`,
+          `SELECT e.id
+             FROM asterisk.extensions e
+             JOIN asterisk.tenants t ON t.id = e.tenant_id
+            WHERE t.account_id = $1 AND e.extension = $2
+            LIMIT 1`,
           [accountId, a.extNumber]
         );
         const extensionId = extResult.rows.length ? extResult.rows[0].id : null;
@@ -161,9 +169,13 @@ export class DeviceExtension {
     const ext = String(extNumber || '').trim();
     const ids = Array.isArray(deviceIds) ? deviceIds.map((x) => String(x)).filter(Boolean) : [];
 
-    // Resolve extension_id
+    // Resolve extension_id from the account's Asterisk extension
     const extResult = await query(
-      `SELECT id FROM extensions WHERE account_id = $1 AND ext_number = $2 LIMIT 1`,
+      `SELECT e.id
+         FROM asterisk.extensions e
+         JOIN asterisk.tenants t ON t.id = e.tenant_id
+        WHERE t.account_id = $1 AND e.extension = $2
+        LIMIT 1`,
       [accountId, ext]
     );
     const extensionId = extResult.rows.length ? extResult.rows[0].id : null;

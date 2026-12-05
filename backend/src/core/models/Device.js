@@ -35,7 +35,7 @@ export class Device {
 
   static async findByIdForAccount(accountId, deviceId) {
     const result = await query(
-      `SELECT * FROM devices WHERE account_id = $1 AND id = $2 LIMIT 1`,
+      `SELECT * FROM asterisk.hardware_devices WHERE account_id = $1 AND id = $2 LIMIT 1`,
       [accountId, String(deviceId)]
     );
     return result.rows.length ? this.mapRow(result.rows[0]) : null;
@@ -43,7 +43,7 @@ export class Device {
 
   static async listByAccount(accountId) {
     const result = await query(
-      `SELECT * FROM devices
+      `SELECT * FROM asterisk.hardware_devices
        WHERE account_id = $1
        ORDER BY (CASE WHEN type = 'phone' THEN 0 ELSE 1 END), label ASC NULLS LAST, created_at DESC`,
       [accountId]
@@ -53,7 +53,7 @@ export class Device {
 
   static async listBySite(siteId) {
     const result = await query(
-      `SELECT * FROM devices
+      `SELECT * FROM asterisk.hardware_devices
        WHERE site_id = $1
        ORDER BY (CASE WHEN type = 'phone' THEN 0 ELSE 1 END), label ASC NULLS LAST, created_at DESC`,
       [siteId]
@@ -77,7 +77,7 @@ export class Device {
     const autoDialPorts = data.autoDialPorts != null ? String(data.autoDialPorts) : null;
 
     const result = await query(
-      `INSERT INTO devices (
+      `INSERT INTO asterisk.hardware_devices (
          user_id, account_id, site_id, type, make, label, mac, model, login, sip_domain, sip_port, transport_type, web_password, line_keys, ata_ports, auto_dial_ports, created_at, updated_at
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16, NOW(), NOW())
@@ -128,7 +128,7 @@ export class Device {
     values.push(accountId, String(deviceId));
 
     const result = await query(
-      `UPDATE devices
+      `UPDATE asterisk.hardware_devices
        SET ${sets.join(', ')}
        WHERE account_id = $${idx++} AND id = $${idx++}
        RETURNING *`,
@@ -140,7 +140,7 @@ export class Device {
 
   static async deleteForAccount(accountId, deviceId) {
     const result = await query(
-      `DELETE FROM devices WHERE account_id = $1 AND id = $2 RETURNING id`,
+      `DELETE FROM asterisk.hardware_devices WHERE account_id = $1 AND id = $2 RETURNING id`,
       [accountId, String(deviceId)]
     );
     return result.rowCount > 0;
@@ -150,7 +150,7 @@ export class Device {
 
   static async findById(userId, deviceId) {
     const result = await query(
-      `SELECT * FROM devices WHERE user_id = $1 AND id = $2 LIMIT 1`,
+      `SELECT * FROM asterisk.hardware_devices WHERE user_id = $1 AND id = $2 LIMIT 1`,
       [userId, String(deviceId)]
     );
     return result.rows.length ? this.mapRow(result.rows[0]) : null;
@@ -160,7 +160,7 @@ export class Device {
     const cleaned = normalizeMac(mac);
     if (!cleaned) return null;
     const result = await query(
-      `SELECT * FROM devices WHERE mac = $1 LIMIT 1`,
+      `SELECT * FROM asterisk.hardware_devices WHERE mac = $1 LIMIT 1`,
       [cleaned]
     );
     return result.rows.length ? this.mapRow(result.rows[0]) : null;
@@ -168,7 +168,7 @@ export class Device {
 
   static async listByUser(userId) {
     const result = await query(
-      `SELECT * FROM devices
+      `SELECT * FROM asterisk.hardware_devices
        WHERE user_id = $1
        ORDER BY (CASE WHEN type = 'phone' THEN 0 ELSE 1 END), label ASC NULLS LAST, created_at DESC`,
       [userId]
@@ -192,7 +192,7 @@ export class Device {
     const autoDialPorts = data.autoDialPorts != null ? String(data.autoDialPorts) : null;
 
     const result = await query(
-      `INSERT INTO devices (
+      `INSERT INTO asterisk.hardware_devices (
          user_id, account_id, site_id, type, make, label, mac, model, login, sip_domain, sip_port, transport_type, web_password, line_keys, ata_ports, auto_dial_ports, created_at, updated_at
        )
        VALUES (
@@ -243,7 +243,7 @@ export class Device {
     values.push(userId, String(deviceId));
 
     const result = await query(
-      `UPDATE devices
+      `UPDATE asterisk.hardware_devices
        SET ${sets.join(', ')}
        WHERE user_id = $${idx++} AND id = $${idx++}
        RETURNING *`,
@@ -255,7 +255,7 @@ export class Device {
 
   static async delete(userId, deviceId) {
     const result = await query(
-      `DELETE FROM devices WHERE user_id = $1 AND id = $2 RETURNING id`,
+      `DELETE FROM asterisk.hardware_devices WHERE user_id = $1 AND id = $2 RETURNING id`,
       [userId, String(deviceId)]
     );
     return result.rowCount > 0;

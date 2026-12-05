@@ -22,22 +22,7 @@ export class Interaction {
     let sql = `
       SELECT c.*
       FROM interactions c
-      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id
-      LEFT JOIN extensions answered_ext
-        ON answered_ext.account_id = c.account_id
-       AND answered_ext.ext_number = NULLIF(
-         TRIM(
-           COALESCE(
-             c.source_metadata->>'answered_extension',
-             CASE
-               WHEN COALESCE(c.source_metadata->>'dst', '') ~ '^\d+$' THEN c.source_metadata->>'dst'
-               ELSE ''
-             END
-           )
-         ),
-         ''
-       )
-      WHERE c.${scopeColumn} = $1 AND c.source = $2
+      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.${scopeColumn} = $1 AND c.source = $2
     `;
     const params = [scopeValue, CALL_SOURCE.FREEPBX_CDR];
     let paramIndex = 3;
@@ -108,9 +93,7 @@ export class Interaction {
         OR COALESCE(TRIM(c.source_metadata->>'disposition'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'dstchannel'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'answered_extension'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(answered_ext.name), '') ILIKE $${paramIndex}
-      )`;
+        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}      )`;
       params.push(q);
       paramIndex++;
     }
@@ -139,22 +122,7 @@ export class Interaction {
     let sql = `
       SELECT COUNT(*) as count
       FROM interactions c
-      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id
-      LEFT JOIN extensions answered_ext
-        ON answered_ext.account_id = c.account_id
-       AND answered_ext.ext_number = NULLIF(
-         TRIM(
-           COALESCE(
-             c.source_metadata->>'answered_extension',
-             CASE
-               WHEN COALESCE(c.source_metadata->>'dst', '') ~ '^\d+$' THEN c.source_metadata->>'dst'
-               ELSE ''
-             END
-           )
-         ),
-         ''
-       )
-      WHERE c.${scopeColumn} = $1 AND c.source = $2
+      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.${scopeColumn} = $1 AND c.source = $2
     `;
     const params = [scopeValue, CALL_SOURCE.FREEPBX_CDR];
     let paramIndex = 3;
@@ -225,9 +193,7 @@ export class Interaction {
         OR COALESCE(TRIM(c.source_metadata->>'disposition'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'dstchannel'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'answered_extension'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(answered_ext.name), '') ILIKE $${paramIndex}
-      )`;
+        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}      )`;
       params.push(q);
       paramIndex++;
     }
@@ -420,22 +386,7 @@ export class Interaction {
     let sql = `
       SELECT c.*
       FROM interactions c
-      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id
-      LEFT JOIN extensions answered_ext
-        ON answered_ext.account_id = c.account_id
-       AND answered_ext.ext_number = NULLIF(
-         TRIM(
-           COALESCE(
-             c.source_metadata->>'answered_extension',
-             CASE
-               WHEN COALESCE(c.source_metadata->>'dst', '') ~ '^\d+$' THEN c.source_metadata->>'dst'
-               ELSE ''
-             END
-           )
-         ),
-         ''
-       )
-      WHERE c.user_id = $1 AND c.source = $2
+      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.user_id = $1 AND c.source = $2
     `;
     const params = [userId, CALL_SOURCE.FREEPBX_CDR];
     let paramIndex = 3;
@@ -507,9 +458,7 @@ export class Interaction {
         OR COALESCE(TRIM(c.source_metadata->>'disposition'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'dstchannel'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'answered_extension'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(answered_ext.name), '') ILIKE $${paramIndex}
-      )`;
+        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}      )`;
       params.push(q);
       paramIndex++;
     }
@@ -538,22 +487,7 @@ export class Interaction {
     let sql = `
       SELECT COUNT(*) as count
       FROM interactions c
-      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id
-      LEFT JOIN extensions answered_ext
-        ON answered_ext.account_id = c.account_id
-       AND answered_ext.ext_number = NULLIF(
-         TRIM(
-           COALESCE(
-             c.source_metadata->>'answered_extension',
-             CASE
-               WHEN COALESCE(c.source_metadata->>'dst', '') ~ '^\d+$' THEN c.source_metadata->>'dst'
-               ELSE ''
-             END
-           )
-         ),
-         ''
-       )
-      WHERE c.user_id = $1 AND c.source = $2
+      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.user_id = $1 AND c.source = $2
     `;
     const params = [userId, CALL_SOURCE.FREEPBX_CDR];
     let paramIndex = 3;
@@ -624,9 +558,7 @@ export class Interaction {
         OR COALESCE(TRIM(c.source_metadata->>'disposition'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'dstchannel'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'answered_extension'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(answered_ext.name), '') ILIKE $${paramIndex}
-      )`;
+        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}      )`;
       params.push(q);
       paramIndex++;
     }
@@ -660,22 +592,7 @@ export class Interaction {
     let sql = `
       SELECT c.id
       FROM interactions c
-      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id
-      LEFT JOIN extensions answered_ext
-        ON answered_ext.account_id = c.account_id
-       AND answered_ext.ext_number = NULLIF(
-         TRIM(
-           COALESCE(
-             c.source_metadata->>'answered_extension',
-             CASE
-               WHEN COALESCE(c.source_metadata->>'dst', '') ~ '^\d+$' THEN c.source_metadata->>'dst'
-               ELSE ''
-             END
-           )
-         ),
-         ''
-       )
-      WHERE c.user_id = $1 AND c.source = $2
+      LEFT JOIN interaction_metadata cm ON cm.call_id = c.id      WHERE c.user_id = $1 AND c.source = $2
     `;
     const params = [userId, CALL_SOURCE.FREEPBX_CDR];
     let paramIndex = 3;
@@ -746,9 +663,7 @@ export class Interaction {
         OR COALESCE(TRIM(c.source_metadata->>'disposition'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'dstchannel'), '') ILIKE $${paramIndex}
         OR COALESCE(TRIM(c.source_metadata->>'answered_extension'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}
-        OR COALESCE(TRIM(answered_ext.name), '') ILIKE $${paramIndex}
-      )`;
+        OR COALESCE(TRIM(c.source_metadata->>'answered_name'), '') ILIKE $${paramIndex}      )`;
       params.push(q);
       paramIndex++;
     }

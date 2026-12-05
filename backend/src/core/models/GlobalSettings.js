@@ -4,8 +4,8 @@ import { decryptSecret, encryptSecret } from '../../utils/crypto.js';
 /**
  * Instance-wide (global) settings, stored as a single row in `global_settings`.
  *
- * Currently holds the Asterisk-side phone-provisioning defaults (the FreePBX side keeps
- * using per-account AccountSettings.provisionSettings). The stored object uses the same
+ * Currently holds the instance-wide phone-provisioning defaults (per-account overrides live
+ * in AccountSettings.provisionSettings). The stored object uses the same
  * snake_case keys the config generators consume (sip_host, default_sip_port, ...), and the
  * two secret fields are encrypted at rest.
  */

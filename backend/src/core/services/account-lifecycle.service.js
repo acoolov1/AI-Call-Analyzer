@@ -85,13 +85,10 @@ export class AccountLifecycleService {
 
       const deletionSteps = [
         ['calls', 'DELETE FROM interactions WHERE account_id = $1'],
-        ['voicemailMessages', 'DELETE FROM voicemail_messages WHERE account_id = $1'],
         ['billingMonths', 'DELETE FROM billing_months WHERE account_id = $1'],
         ['deviceProvisionLogs', 'DELETE FROM device_provision_logs WHERE account_id = $1'],
         ['deviceExtensions', 'DELETE FROM device_extensions WHERE account_id = $1'],
-        ['userExtensions', `DELETE FROM user_extensions ue USING extensions e WHERE ue.extension_id = e.id AND e.account_id = $1`],
-        ['devices', 'DELETE FROM devices WHERE account_id = $1'],
-        ['extensions', 'DELETE FROM extensions WHERE account_id = $1'],
+        ['devices', 'DELETE FROM asterisk.hardware_devices WHERE account_id = $1'],
         ['sites', 'DELETE FROM sites WHERE account_id = $1'],
         ['users', `DELETE FROM users WHERE account_id = $1 AND role IN ('account_owner', 'account_admin', 'user')`],
       ];
