@@ -1,8 +1,8 @@
 -- Asterisk Integration - Phase 2: Extensions (Step 1)
 -- Runs against the SEPARATE local PostgreSQL database (wisecall_asterisk).
 --
--- Model is FreePBX-inspired (a "user" row + a separate "device"/endpoint row) and
--- VitalPBX-style multi-tenant (every row is scoped by tenant_id; extension numbers are
+-- Model is industry-standard (a "user" row + a separate "device"/endpoint row) and
+-- multi-tenant (every row is scoped by tenant_id; extension numbers are
 -- unique PER TENANT, so t1003 and t1004 can both own extension 1000).
 --
 --   extensions -> the logical user/mailbox (the number people dial)
@@ -12,7 +12,7 @@
 
 BEGIN;
 
--- The logical extension ("user" in FreePBX terms).
+-- The logical extension ("user").
 CREATE TABLE IF NOT EXISTS extensions (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id         UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS extensions (
 
 CREATE INDEX IF NOT EXISTS idx_asterisk_extensions_tenant ON extensions(tenant_id);
 
--- The PJSIP endpoint/auth/aor that registers for an extension ("device" in FreePBX).
+-- The PJSIP endpoint/auth/aor that registers for an extension ("device").
 -- One device per extension for Step 1 (modelled 1:1 but kept separate so a single
 -- extension can later own multiple devices: desk phone + webphone, hot-desking, etc.).
 CREATE TABLE IF NOT EXISTS devices (

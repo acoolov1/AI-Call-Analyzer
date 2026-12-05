@@ -1,17 +1,17 @@
 -- Asterisk Integration - Phase 3: Trunks (Step 1)
 -- Runs against the SEPARATE local PostgreSQL database (wisecall_asterisk).
 --
--- Mirrors the FreePBX 17 / VitalPBX trunk object model, but stored as clean typed
+-- Mirrors the a standard PBX trunk object model, but stored as clean typed
 -- columns (consistent with our extensions/devices tables) rather than
--- FreePBX's key/value `pjsip` EAV table. One row = one PJSIP trunk. The generator turns
+-- the standard key/value `pjsip` EAV table. One row = one PJSIP trunk. The generator turns
 -- each row into the matching PJSIP objects (endpoint + aor [+ auth] [+ identify]
--- [+ registration]) exactly the way FreePBX generates them on disk.
+-- [+ registration]) exactly the way Asterisk expects them on disk.
 --
--- Multi-tenant (VitalPBX-style): every row is scoped by tenant_id and the PJSIP object
+-- Multi-tenant: every row is scoped by tenant_id and the PJSIP object
 -- name is globally prefixed "<tag>-<name>" so two tenants can both have a trunk named
 -- "sip.us" on the shared box without colliding.
 --
--- Two auth styles, exactly like FreePBX's "Authentication" + "Registration" toggles:
+-- Two auth styles, using the standard "Authentication" + "Registration" toggles:
 --   auth_mode='ip'       -> IP-based, no auth; inbound matched by a type=identify match.
 --   auth_mode='userpass' -> credentials; endpoint gets outbound_auth + a type=auth object,
 --                           and (when register='send') a type=registration object.
@@ -23,22 +23,22 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS trunks (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id         UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  name              TEXT NOT NULL,                 -- trunk name (FreePBX "Trunk Name"), e.g. "sip.us"
+  name              TEXT NOT NULL,                 -- trunk name ("Trunk Name"), e.g. "sip.us"
   tech              TEXT NOT NULL DEFAULT 'pjsip', -- only pjsip supported
-  sip_server        TEXT NOT NULL,                 -- provider host (FreePBX "SIP Server")
-  sip_server_port   INTEGER NOT NULL DEFAULT 5060, -- FreePBX "SIP Server Port"
+  sip_server        TEXT NOT NULL,                 -- provider host ("SIP Server")
+  sip_server_port   INTEGER NOT NULL DEFAULT 5060, -- "SIP Server Port"
   auth_mode         TEXT NOT NULL DEFAULT 'ip',    -- 'ip' | 'userpass'
   auth_username     TEXT,                          -- when auth_mode='userpass'
   auth_password     TEXT,                          -- encrypted (aes-256-gcm); userpass only
-  register          TEXT NOT NULL DEFAULT 'none',  -- 'none' | 'send' (FreePBX Registration Send/None)
-  from_domain       TEXT,                          -- FreePBX advanced "From Domain"
-  from_user         TEXT,                          -- FreePBX advanced "From User"
+  register          TEXT NOT NULL DEFAULT 'none',  -- 'none' | 'send' (Registration Send/None)
+  from_domain       TEXT,                          -- advanced "From Domain"
+  from_user         TEXT,                          -- advanced "From User"
   match_hosts       TEXT,                          -- identify match (defaults to sip_server for IP trunks)
   codecs            TEXT NOT NULL DEFAULT 'ulaw,alaw,gsm,g726,g722',
   transport         TEXT,                          -- null => default; else udp|tcp|tls
-  expiration        INTEGER NOT NULL DEFAULT 300,  -- registration expiry (FreePBX advanced)
+  expiration        INTEGER NOT NULL DEFAULT 300,  -- registration expiry (advanced)
   qualify_frequency INTEGER NOT NULL DEFAULT 60,
-  max_channels      INTEGER,                       -- optional simultaneous-call cap (FreePBX "Maximum Channels")
+  max_channels      INTEGER,                       -- optional simultaneous-call cap ("Maximum Channels")
   outbound_cid      TEXT,                          -- default outbound caller id for this trunk
   context           TEXT,                          -- inbound landing context; null => <prefix>from-trunk
   disabled          BOOLEAN NOT NULL DEFAULT false,

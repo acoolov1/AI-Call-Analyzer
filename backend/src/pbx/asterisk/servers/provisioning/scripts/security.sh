@@ -112,7 +112,7 @@ apt-get install -y fail2ban
 # Instead of parsing the giant messages/full log, use a compact channel named "fail2ban"
 # carrying ONLY the levels the asterisk filter needs: notice (SIP probe / toll-fraud
 # NOTICEs like "No matching endpoint found") + security (PJSIP auth SecurityEvents). This
-# mirrors FreePBX's approach and keeps the file small and purpose-built.
+# mirrors a standard approach and keeps the file small and purpose-built.
 LOGGER_CONF="${ASTERISK_ETC}/logger.conf"
 [ -f "$LOGGER_CONF" ] || printf '[general]\n[logfiles]\nconsole => notice,warning,error\nmessages.log => notice,warning,error\n' > "$LOGGER_CONF"
 if ! grep -qE '^[[:space:]]*fail2ban[[:space:]]*=>' "$LOGGER_CONF"; then

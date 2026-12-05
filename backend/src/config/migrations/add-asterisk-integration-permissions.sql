@@ -1,7 +1,6 @@
--- Asterisk Integration permissions (Phase 1)
--- Additive only: seeds the new permission keys and grants them to the same roles
--- that already have the analogous FreePBX integration permissions, plus a
--- fleet-management permission for platform operators.
+-- Asterisk Integration permissions
+-- Additive only: seeds the Asterisk integration permission keys and grants them to
+-- platform operators (super_admin + admin), plus a fleet-management permission.
 
 BEGIN;
 
@@ -13,22 +12,18 @@ ON CONFLICT (key) DO UPDATE SET
   description = EXCLUDED.description,
   category = EXCLUDED.category;
 
--- Grant asterisk_integration.view to every role that can view FreePBX integration.
+-- Grant asterisk_integration.view to platform operators.
 INSERT INTO role_permissions (role, permission_id)
-SELECT rp.role, target.id
-FROM role_permissions rp
-JOIN permissions source ON source.id = rp.permission_id
+SELECT r.role, target.id
+FROM (VALUES ('super_admin'), ('admin')) AS r(role)
 JOIN permissions target ON target.key = 'asterisk_integration.view'
-WHERE source.key = 'freepbx_integration.view'
 ON CONFLICT (role, permission_id) DO NOTHING;
 
--- Grant asterisk_integration.edit to every role that can edit FreePBX integration.
+-- Grant asterisk_integration.edit to platform operators.
 INSERT INTO role_permissions (role, permission_id)
-SELECT rp.role, target.id
-FROM role_permissions rp
-JOIN permissions source ON source.id = rp.permission_id
+SELECT r.role, target.id
+FROM (VALUES ('super_admin'), ('admin')) AS r(role)
 JOIN permissions target ON target.key = 'asterisk_integration.edit'
-WHERE source.key = 'freepbx_integration.edit'
 ON CONFLICT (role, permission_id) DO NOTHING;
 
 -- Fleet management is platform-level: grant only to super_admin and admin.

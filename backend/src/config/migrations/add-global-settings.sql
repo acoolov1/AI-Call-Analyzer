@@ -1,7 +1,7 @@
 -- Single-row, instance-wide settings store.
 --
 -- The Asterisk side uses GLOBAL phone-provisioning settings (one config for the whole
--- instance) instead of the per-account provision_settings used by FreePBX. The deprecated
+-- instance) instead of the per-account provision_settings used previously. The deprecated
 -- site_settings table can't hold a global row (its PK is a FK to sites), so this dedicated
 -- single-row table owns the global config. Secrets inside provision_settings
 -- (auth_password, default_web_password) are encrypted at rest by the model layer.
