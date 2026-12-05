@@ -72,7 +72,7 @@ export class AdtranProvisionService {
       (dev.label && String(dev.label).trim().length ? String(dev.label).trim() : '') ||
       `Adtran-${String(dev.mac || '').toUpperCase().replace(/[^0-9A-F]/g, '').slice(-6) || 'TA924e'}`;
 
-    const login = dev.login != null ? String(dev.login).trim() : '';
+    const login = dev.webLogin != null ? String(dev.webLogin).trim() : '';
     const webPassword = dev.webPassword != null ? String(dev.webPassword).trim() : '';
     const sipDomain = dev.sipDomain != null ? String(dev.sipDomain).trim() : (dev.sip_domain != null ? String(dev.sip_domain).trim() : '');
 

@@ -121,7 +121,7 @@ function PresenceIndicator({
   if (role === 'webphone') {
     return (
       <span title={title} style={{ display: 'inline-flex', alignItems: 'center', color }}>
-        <Globe size={12} strokeWidth={2.25} />
+        <Globe size={8} strokeWidth={2.75} />
       </span>
     )
   }
@@ -262,6 +262,17 @@ export default function AsteriskExtensionsView() {
     () => ASTERISK_EXTENSION_TYPES.filter((t) => canEdit && canAccessExtensionType(t, 'edit')),
     [canEdit, canAccessExtensionType]
   )
+
+  // Users already assigned to a (different) user-type extension. One user → one extension,
+  // so these are greyed out in the Assigned User dropdown. Excludes the extension being edited
+  // so its own assignee stays selectable.
+  const assignedUserElsewhere = useMemo(() => {
+    const set = new Set<string>()
+    for (const e of extensions) {
+      if (e.type === 'user' && e.assignedUserId && e.id !== editTarget?.id) set.add(e.assignedUserId)
+    }
+    return set
+  }, [extensions, editTarget])
 
   const transports = data?.tenant?.connection?.transports
   const notConnected =
@@ -700,9 +711,14 @@ export default function AsteriskExtensionsView() {
                   onChange={(e) => handleAssignedUserChange(e.target.value)}
                 >
                   <option value="">Unassigned</option>
-                  {assignableUsers.map((u) => (
-                    <option key={u.id} value={u.id}>{u.label}</option>
-                  ))}
+                  {assignableUsers.map((u) => {
+                    const taken = assignedUserElsewhere.has(u.id)
+                    return (
+                      <option key={u.id} value={u.id} disabled={taken}>
+                        {u.label}{taken ? ' — assigned to another extension' : ''}
+                      </option>
+                    )
+                  })}
                 </select>
                 <span className="field-hint">The user&apos;s full name will be synced as the extension display name.</span>
               </div>

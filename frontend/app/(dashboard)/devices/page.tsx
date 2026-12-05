@@ -116,7 +116,7 @@ interface DeviceForm {
   label: string
   model: string
   mac: string
-  login: string
+  webLogin: string
   sipDomain: string
   sipPort: string
   transportType: number | null
@@ -277,7 +277,7 @@ export default function DevicesPage() {
     label: '',
     model: DEVICE_MODELS['Yealink'][0],
     mac: '',
-    login: '',
+    webLogin: '',
     sipDomain: '',
     sipPort: '',
     transportType: null,
@@ -431,7 +431,7 @@ export default function DevicesPage() {
       label: d.label || '',
       model: d.model || '',
       mac: formatMac(d.mac || ''),
-      login: d.login || '',
+      webLogin: d.webLogin || '',
       sipDomain: d.sipDomain || '',
       sipPort: d.sipPort != null ? String(d.sipPort) : '',
       transportType: d.transportType ?? null,
@@ -706,7 +706,7 @@ export default function DevicesPage() {
         label: form.label.trim() || '',
         mac: rawMac,
         model: form.model.trim() || undefined,
-        login: form.login.trim() || '',
+        webLogin: form.webLogin.trim() || '',
         sipDomain: form.sipDomain.trim() || null,
         sipPort: form.sipPort.trim() ? Number(form.sipPort.trim()) : null,
         transportType: form.transportType,
@@ -1048,16 +1048,16 @@ export default function DevicesPage() {
               />
             </div>
 
-            {/* Login */}
+            {/* Web Login */}
             <div className="modal-field">
-              <label>Login</label>
+              <label>Web Login</label>
               <input
                 type="text"
                 className="text-input"
                 placeholder="Device web login"
                 autoComplete="off"
-                value={form.login}
-                onChange={(e) => setForm((p) => ({ ...p, login: e.target.value }))}
+                value={form.webLogin}
+                onChange={(e) => setForm((p) => ({ ...p, webLogin: e.target.value }))}
               />
             </div>
 

@@ -18,7 +18,7 @@ export class Device {
       label: row.label ?? null,
       mac: row.mac,
       model: row.model ?? null,
-      login: row.login ?? null,
+      webLogin: row.web_login ?? null,
       sipDomain: row.sip_domain ?? null,
       sipPort: row.sip_port ?? null,
       transportType: row.transport_type ?? null,
@@ -67,7 +67,7 @@ export class Device {
     const label = data.label != null && String(data.label).trim().length ? String(data.label).trim() : null;
     const mac = normalizeMac(data.mac);
     const model = data.model != null ? String(data.model) : null;
-    const login = data.login != null && String(data.login).length ? String(data.login) : null;
+    const webLogin = data.webLogin != null && String(data.webLogin).length ? String(data.webLogin) : null;
     const sipDomain = data.sipDomain != null && String(data.sipDomain).trim().length ? String(data.sipDomain).trim() : null;
     const sipPort = data.sipPort != null ? Number(data.sipPort) : null;
     const transportType = data.transportType != null ? Number(data.transportType) : null;
@@ -78,7 +78,7 @@ export class Device {
 
     const result = await query(
       `INSERT INTO asterisk.hardware_devices (
-         user_id, account_id, site_id, type, make, label, mac, model, login, sip_domain, sip_port, transport_type, web_password, line_keys, ata_ports, auto_dial_ports, created_at, updated_at
+         user_id, account_id, site_id, type, make, label, mac, model, web_login, sip_domain, sip_port, transport_type, web_password, line_keys, ata_ports, auto_dial_ports, created_at, updated_at
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16, NOW(), NOW())
        RETURNING *`,
@@ -86,7 +86,7 @@ export class Device {
         userId,
         accountId,
         siteId,
-        type, make, label, mac, model, login, sipDomain, sipPort, transportType, webPassword,
+        type, make, label, mac, model, webLogin, sipDomain, sipPort, transportType, webPassword,
         JSON.stringify(lineKeys),
         ataPorts ? JSON.stringify(ataPorts) : null,
         autoDialPorts,
@@ -96,7 +96,7 @@ export class Device {
   }
 
   static async updateForAccount(accountId, deviceId, patch) {
-    const allowed = ['siteId', 'type', 'make', 'label', 'model', 'mac', 'login', 'sipDomain', 'sipPort', 'transportType', 'webPassword', 'lineKeys', 'ataPorts', 'autoDialPorts'];
+    const allowed = ['siteId', 'type', 'make', 'label', 'model', 'mac', 'webLogin', 'sipDomain', 'sipPort', 'transportType', 'webPassword', 'lineKeys', 'ataPorts', 'autoDialPorts'];
     const sets = [];
     const values = [];
     let idx = 1;
@@ -108,7 +108,7 @@ export class Device {
       if (key === 'make') { sets.push(`make = $${idx++}`); values.push(patch.make != null ? String(patch.make) : null); continue; }
       if (key === 'label') { sets.push(`label = $${idx++}`); values.push(patch.label != null && String(patch.label).trim().length ? String(patch.label).trim() : null); continue; }
       if (key === 'mac') { sets.push(`mac = $${idx++}`); values.push(normalizeMac(patch.mac)); continue; }
-      if (key === 'login') { sets.push(`login = $${idx++}`); values.push(patch.login != null && String(patch.login).length ? String(patch.login) : null); continue; }
+      if (key === 'webLogin') { sets.push(`web_login = $${idx++}`); values.push(patch.webLogin != null && String(patch.webLogin).length ? String(patch.webLogin) : null); continue; }
       if (key === 'sipDomain') { sets.push(`sip_domain = $${idx++}`); values.push(patch.sipDomain != null && String(patch.sipDomain).trim().length ? String(patch.sipDomain).trim() : null); continue; }
       if (key === 'sipPort') { sets.push(`sip_port = $${idx++}`); values.push(patch.sipPort != null ? Number(patch.sipPort) : null); continue; }
       if (key === 'transportType') { sets.push(`transport_type = $${idx++}`); values.push(patch.transportType != null ? Number(patch.transportType) : null); continue; }
@@ -182,7 +182,7 @@ export class Device {
     const label = data.label != null && String(data.label).trim().length ? String(data.label).trim() : null;
     const mac = normalizeMac(data.mac);
     const model = data.model != null ? String(data.model) : null;
-    const login = data.login != null && String(data.login).length ? String(data.login) : null;
+    const webLogin = data.webLogin != null && String(data.webLogin).length ? String(data.webLogin) : null;
     const sipDomain = data.sipDomain != null && String(data.sipDomain).trim().length ? String(data.sipDomain).trim() : null;
     const sipPort = data.sipPort != null ? Number(data.sipPort) : null;
     const transportType = data.transportType != null ? Number(data.transportType) : null;
@@ -193,7 +193,7 @@ export class Device {
 
     const result = await query(
       `INSERT INTO asterisk.hardware_devices (
-         user_id, account_id, site_id, type, make, label, mac, model, login, sip_domain, sip_port, transport_type, web_password, line_keys, ata_ports, auto_dial_ports, created_at, updated_at
+         user_id, account_id, site_id, type, make, label, mac, model, web_login, sip_domain, sip_port, transport_type, web_password, line_keys, ata_ports, auto_dial_ports, created_at, updated_at
        )
        VALUES (
          $1, (SELECT account_id FROM users WHERE id = $1), (SELECT site_id FROM users WHERE id = $1),
@@ -201,7 +201,7 @@ export class Device {
        )
        RETURNING *`,
       [
-        userId, type, make, label, mac, model, login, sipDomain, sipPort, transportType, webPassword,
+        userId, type, make, label, mac, model, webLogin, sipDomain, sipPort, transportType, webPassword,
         JSON.stringify(lineKeys),
         ataPorts ? JSON.stringify(ataPorts) : null,
         autoDialPorts,
@@ -211,7 +211,7 @@ export class Device {
   }
 
   static async update(userId, deviceId, patch) {
-    const allowed = ['type', 'make', 'label', 'model', 'mac', 'login', 'sipDomain', 'sipPort', 'transportType', 'webPassword', 'lineKeys', 'ataPorts', 'autoDialPorts'];
+    const allowed = ['type', 'make', 'label', 'model', 'mac', 'webLogin', 'sipDomain', 'sipPort', 'transportType', 'webPassword', 'lineKeys', 'ataPorts', 'autoDialPorts'];
     const sets = [];
     const values = [];
     let idx = 1;
@@ -222,7 +222,7 @@ export class Device {
       if (key === 'make') { sets.push(`make = $${idx++}`); values.push(patch.make != null ? String(patch.make) : null); continue; }
       if (key === 'label') { sets.push(`label = $${idx++}`); values.push(patch.label != null && String(patch.label).trim().length ? String(patch.label).trim() : null); continue; }
       if (key === 'mac') { sets.push(`mac = $${idx++}`); values.push(normalizeMac(patch.mac)); continue; }
-      if (key === 'login') { sets.push(`login = $${idx++}`); values.push(patch.login != null && String(patch.login).length ? String(patch.login) : null); continue; }
+      if (key === 'webLogin') { sets.push(`web_login = $${idx++}`); values.push(patch.webLogin != null && String(patch.webLogin).length ? String(patch.webLogin) : null); continue; }
       if (key === 'sipDomain') { sets.push(`sip_domain = $${idx++}`); values.push(patch.sipDomain != null && String(patch.sipDomain).trim().length ? String(patch.sipDomain).trim() : null); continue; }
       if (key === 'sipPort') { sets.push(`sip_port = $${idx++}`); values.push(patch.sipPort != null ? Number(patch.sipPort) : null); continue; }
       if (key === 'transportType') { sets.push(`transport_type = $${idx++}`); values.push(patch.transportType != null ? Number(patch.transportType) : null); continue; }

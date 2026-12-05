@@ -287,6 +287,9 @@ export class AsteriskExtensionController {
       logger.info({ tenantId: tenant.id, extension, sipUsername }, 'Asterisk extension created');
       res.status(201).json({ success: true, data: created });
     } catch (error) {
+      if (error?.code === '23505' && String(error?.constraint || '').includes('assigned_user')) {
+        return next(new BadRequestError('That user is already assigned to another extension. Each user can have only one extension.'));
+      }
       next(error);
     }
   }
@@ -389,6 +392,9 @@ export class AsteriskExtensionController {
       logger.info({ tenantId: tenant.id, extId: ext.id }, 'Asterisk extension updated');
       res.json({ success: true, data: updated });
     } catch (error) {
+      if (error?.code === '23505' && String(error?.constraint || '').includes('assigned_user')) {
+        return next(new BadRequestError('That user is already assigned to another extension. Each user can have only one extension.'));
+      }
       next(error);
     }
   }

@@ -110,7 +110,7 @@ export class DevicesController {
       await requirePermission(req, 'devices.edit');
       const { accountId, siteId: fallbackSiteId } = await resolveContext(req);
 
-      const { type, make, label, mac, model, login, siteId, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts, assignments, assignedExtensions } = req.body || {};
+      const { type, make, label, mac, model, webLogin, siteId, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts, assignments, assignedExtensions } = req.body || {};
       const cleanedMac = normalizeMac(mac);
       if (!MAC_REGEX.test(cleanedMac)) {
         return res.status(400).json({ success: false, error: 'Invalid MAC address. Must be 12 hex characters.' });
@@ -132,7 +132,7 @@ export class DevicesController {
         }
       }
 
-      const device = await Device.createForAccount(accountId, resolvedSiteId, { type: deviceType, make, label, mac: cleanedMac, model, login, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts }, { userId: req.user?.id || null });
+      const device = await Device.createForAccount(accountId, resolvedSiteId, { type: deviceType, make, label, mac: cleanedMac, model, webLogin, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts }, { userId: req.user?.id || null });
 
       if (deviceType === 'phone') {
         let normalizedAssignments = normalizeAssignments({ assignments, assignedExtensions });
@@ -160,7 +160,7 @@ export class DevicesController {
       const { accountId, siteId: fallbackSiteId } = await resolveContext(req);
       const { deviceId } = req.params;
 
-      const { type, make, label, mac, model, login, siteId, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts, assignments, assignedExtensions } = req.body || {};
+      const { type, make, label, mac, model, webLogin, siteId, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts, assignments, assignedExtensions } = req.body || {};
       if (mac !== undefined) {
         const cleanedMac = normalizeMac(mac);
         if (!MAC_REGEX.test(cleanedMac)) {
@@ -191,7 +191,7 @@ export class DevicesController {
         }
       }
 
-      const device = await Device.updateForAccount(accountId, deviceId, { type, make, label, mac, model, login, siteId: resolvedSiteId, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts });
+      const device = await Device.updateForAccount(accountId, deviceId, { type, make, label, mac, model, webLogin, siteId: resolvedSiteId, sipDomain, sipPort, transportType, autoDialPorts, webPassword, lineKeys, ataPorts });
       if (!device) {
         return res.status(404).json({ success: false, error: 'Device not found' });
       }

@@ -35,7 +35,7 @@ export interface Device {
   label: string | null
   mac: string
   model: string | null
-  login: string | null
+  webLogin: string | null
   sipDomain?: string | null
   sipPort: number | null
   transportType: number | null
@@ -67,7 +67,7 @@ export interface CreateDeviceParams {
   label?: string
   mac: string
   model?: string
-  login?: string
+  webLogin?: string
   sipDomain?: string | null
   sipPort?: number | null
   transportType?: number | null
