@@ -1,3 +1,0 @@
-ALTER TABLE numbers
-DROP COLUMN IF EXISTS description,
-DROP COLUMN IF EXISTS destination;

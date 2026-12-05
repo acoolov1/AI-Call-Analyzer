@@ -1,5 +1,5 @@
 export type InteractionStatus = 'pending' | 'processing' | 'completed' | 'failed';
-export type InteractionSource = 'twilio' | 'freepbx' | 'freepbx-cdr';
+export type InteractionSource = 'asterisk-cdr';
 
 export interface ProvisionSettings {
   enabled: boolean;
