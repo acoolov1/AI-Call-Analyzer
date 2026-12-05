@@ -263,13 +263,13 @@ export default function AsteriskExtensionsView() {
     [canEdit, canAccessExtensionType]
   )
 
-  // Users assigned to another extension (greyed out in the Assigned User dropdown).
+  // User id → extension number for users assigned elsewhere (greyed out in the Assigned User dropdown).
   const assignedUserElsewhere = useMemo(() => {
-    const set = new Set<string>()
+    const map = new Map<string, string>()
     for (const e of extensions) {
-      if (e.type === 'user' && e.assignedUserId && e.id !== editTarget?.id) set.add(e.assignedUserId)
+      if (e.type === 'user' && e.assignedUserId && e.id !== editTarget?.id) map.set(e.assignedUserId, e.extension)
     }
-    return set
+    return map
   }, [extensions, editTarget])
 
   const transports = data?.tenant?.connection?.transports
@@ -710,10 +710,10 @@ export default function AsteriskExtensionsView() {
                 >
                   <option value="">Unassigned</option>
                   {assignableUsers.map((u) => {
-                    const taken = assignedUserElsewhere.has(u.id)
+                    const takenBy = assignedUserElsewhere.get(u.id)
                     return (
-                      <option key={u.id} value={u.id} disabled={taken}>
-                        {u.label}{taken ? ' — assigned to another extension' : ''}
+                      <option key={u.id} value={u.id} disabled={!!takenBy}>
+                        {takenBy ? `${u.label} - ${takenBy}` : u.label}
                       </option>
                     )
                   })}
