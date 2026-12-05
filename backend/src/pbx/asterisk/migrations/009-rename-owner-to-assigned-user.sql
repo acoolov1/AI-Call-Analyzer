@@ -3,7 +3,7 @@
 -- files each time).
 --
 -- Background: migration 008 originally added `owner_user_id`; we renamed it to
--- `assigned_user_id` to match an "assigned user" concept (and to avoid inventing an
+-- `assigned_user_id` to match the FreePBX "assigned user" concept (and to avoid inventing an
 -- "owner" notion). 008 now creates `assigned_user_id` directly, so on a FRESH database this
 -- migration is a no-op. On an ALREADY-MIGRATED database (which still has the old
 -- `owner_user_id`), this copies any data across and drops the old column.

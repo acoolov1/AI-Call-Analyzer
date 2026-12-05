@@ -5,7 +5,7 @@
 -- dialplan (per-route contexts, per-class include contexts, and inbound DID entries in the
 -- trunk landing contexts) pushed to the box and reloaded -- no PHP/GraphQL/fwconsole.
 --
--- MULTI-TENANCY / CLASS OF SERVICE (multi-tenant): instead of the standard per-pattern
+-- MULTI-TENANCY / CLASS OF SERVICE (VitalPBX-style): instead of FreePBX's per-pattern
 -- CallerID trick, an extension belongs to a Class of Service (a dialplan context that
 -- `include`s the base internal context plus the outbound routes the class allows). Tenant
 -- isolation is the existing context prefix; CoS layers per-extension outbound permissions.
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS outbound_routes (
 );
 CREATE INDEX IF NOT EXISTS idx_asterisk_outbound_routes_tenant ON outbound_routes(tenant_id);
 
--- One dial pattern row = prepend / prefix / match pattern (standard model, native Asterisk:
+-- One dial pattern row = prepend / prefix / match pattern (FreePBX model, native Asterisk:
 -- exten => _<prefix><match>, Dial(PJSIP/<prepend>${EXTEN:<len(prefix)>}@<trunk>)). No CID
 -- column here: per-extension permissions are handled by Class of Service, not CallerID.
 CREATE TABLE IF NOT EXISTS outbound_route_patterns (

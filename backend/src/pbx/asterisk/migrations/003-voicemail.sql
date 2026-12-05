@@ -3,7 +3,7 @@
 --
 -- Adds the voicemail PIN to extensions. The PIN lands in the generated voicemail.conf
 -- in plaintext regardless (that is how Asterisk app_voicemail reads it), so there is no
--- security benefit to encrypting it at rest; stored plaintext as is conventional.
+-- security benefit to encrypting it at rest; stored plaintext like FreePBX does.
 --
 -- Voicemail is multi-tenant isolated via a per-tenant context "<tag>-vm" (e.g. t1003-vm)
 -- generated into each tenant's voicemail.conf, so mailbox 500 in one tenant never

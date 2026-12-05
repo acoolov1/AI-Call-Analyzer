@@ -21,9 +21,9 @@
 #   __BASE_DOMAIN__    e.g. pbx.wisecall.co   (cert is for *.<BASE_DOMAIN>)
 #   __RTP_START__      e.g. 10000
 #   __RTP_END__        e.g. 20000
-#   __SIP_UDP_PORT__   e.g. 5060   (standard default; UDP + plain TCP share one port)
+#   __SIP_UDP_PORT__   e.g. 5060   (FreePBX default; UDP + plain TCP share one port)
 #   __SIP_TCP_PORT__   e.g. 5060
-#   __SIP_TLS_PORT__   e.g. 5061   (standard default; TLS needs its own port vs plain TCP)
+#   __SIP_TLS_PORT__   e.g. 5061   (FreePBX default; TLS needs its own port vs plain TCP)
 #   __SIP_WSS_PORT__   e.g. 8089   (WebRTC; served by the HTTP TLS listener)
 #
 set -euo pipefail
@@ -33,9 +33,9 @@ RUN_USER="__RUN_USER__"
 BASE_DOMAIN="__BASE_DOMAIN__"
 RTP_START="__RTP_START__"
 RTP_END="__RTP_END__"
-# Standard SIP transport ports. UDP and plain TCP conventionally share one port
+# FreePBX-default SIP transport ports. UDP and plain TCP conventionally share one port
 # (5060); TLS requires its own port (5061) because one socket can't serve both plain TCP
-# and TLS. If a token wasn't substituted (or is empty), fall back to the standard default.
+# and TLS. If a token wasn't substituted (or is empty), fall back to the FreePBX default.
 SIP_UDP_PORT="__SIP_UDP_PORT__"; case "$SIP_UDP_PORT" in ""|__*__) SIP_UDP_PORT=5060 ;; esac
 SIP_TCP_PORT="__SIP_TCP_PORT__"; case "$SIP_TCP_PORT" in ""|__*__) SIP_TCP_PORT=5060 ;; esac
 SIP_TLS_PORT="__SIP_TLS_PORT__"; case "$SIP_TLS_PORT" in ""|__*__) SIP_TLS_PORT=5061 ;; esac
@@ -79,7 +79,7 @@ type=transport
 protocol=udp
 bind=0.0.0.0:${SIP_UDP_PORT}
 
-; Plain TCP on the same port as UDP (standard default). TCP keeps a persistent connection,
+; Plain TCP on the same port as UDP (FreePBX default). TCP keeps a persistent connection,
 ; which is more reliable through NAT and avoids push-proxy contacts (e.g. Bria registers
 ; a direct, reachable contact instead of a Counterpath push address).
 [transport-tcp]
@@ -87,7 +87,7 @@ type=transport
 protocol=tcp
 bind=0.0.0.0:${SIP_TCP_PORT}
 
-; TLS on its own port (standard default 5061). Encrypted signaling; also persistent/NAT-
+; TLS on its own port (FreePBX default 5061). Encrypted signaling; also persistent/NAT-
 ; friendly. A single port can't serve both plain TCP and TLS, hence a separate port.
 [transport-tls]
 type=transport

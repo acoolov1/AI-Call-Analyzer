@@ -1,9 +1,9 @@
 -- Asterisk Integration - Phase 1 schema
 -- This runs against the SEPARATE local PostgreSQL database (wisecall_asterisk),
--- never against the core database.
+-- never against the Supabase-backed core/FreePBX database.
 --
 -- Notes:
---   * account_id is a LOGICAL reference to accounts.id in the core (the core app) DB.
+--   * account_id is a LOGICAL reference to accounts.id in the core (Supabase) DB.
 --     There is intentionally no cross-database foreign key; integrity is enforced
 --     in the application layer.
 --   * Secret columns (ssh_private_key, ami_secret, ari_password, ssh_passphrase)
@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_asterisk_servers_status ON servers(status);
 CREATE SEQUENCE IF NOT EXISTS tenant_code_seq START WITH 1001;
 
 -- Per-account tenant placement + identity. An account is considered an "Asterisk"
--- account when it has an active row here.
+-- account (vs FreePBX) when it has an active row here.
 CREATE TABLE IF NOT EXISTS tenants (
   id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id     UUID NOT NULL,                 -- logical ref to core accounts.id
