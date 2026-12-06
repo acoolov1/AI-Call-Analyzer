@@ -6,11 +6,6 @@ export interface FsTopLevel {
   sizeBytes: number;
 }
 
-export interface FsLargestFile {
-  path: string;
-  sizeBytes: number;
-}
-
 export interface FsRecentFile {
   path: string;
   sizeBytes: number;
@@ -26,7 +21,6 @@ export interface FilesystemMetrics {
   fileCount: number;
   dirCount: number;
   topLevel: FsTopLevel[];
-  largestFiles: FsLargestFile[];
   recentFiles: FsRecentFile[];
   disk: {
     totalBytes: number;
@@ -51,6 +45,8 @@ export interface FsEntry {
 export interface FsDirListing {
   path: string;
   parent: string | null;
+  restricted: boolean;
+  sizesAt: string | null;
   entries: FsEntry[];
 }
 

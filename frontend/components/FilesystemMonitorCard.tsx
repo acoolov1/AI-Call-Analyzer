@@ -67,7 +67,9 @@ function DirEntry({ entry, depth }: { entry: FsEntry; depth: number }) {
         <span className="f-name dir-name">{entry.name}</span>
         {entry.heavy && <span className="heavy">heavy</span>}
         {entry.isSymlink && <span className="sym">link</span>}
-        <span className="f-meta">{entry.childCount != null ? `${entry.childCount} items` : ''}</span>
+        <span className="f-meta" title={entry.childCount != null ? `${entry.childCount} items` : undefined}>
+          {entry.sizeBytes != null ? formatBytes(entry.sizeBytes) : entry.childCount != null ? `${entry.childCount} items` : ''}
+        </span>
         <span className="f-meta f-time">{timeAgo(entry.modified)}</span>
       </button>
       {open && (
@@ -176,7 +178,7 @@ function DirEntry({ entry, depth }: { entry: FsEntry; depth: number }) {
 
 export default function FilesystemMonitorCard() {
   const { data: fs, isLoading, error } = useFilesystemMetrics()
-  const root = useDirectoryListing('.')
+  const root = useDirectoryListing('/')
 
   if (isLoading) {
     return (
@@ -256,42 +258,21 @@ export default function FilesystemMonitorCard() {
           </div>
         </div>
 
-        <div className="two-col">
-          {/* Largest files */}
-          <div className="section">
-            <div className="section-title">
-              <Layers size={15} />
-              <span>Largest files</span>
-              <span className="note">dependencies excluded</span>
-            </div>
-            <div className="list">
-              {fs.largestFiles.map((f) => (
-                <div key={f.path} className="list-row">
-                  <span className="list-path" title={f.path}>
-                    {f.path}
-                  </span>
-                  <span className="list-val">{formatBytes(f.sizeBytes)}</span>
-                </div>
-              ))}
-            </div>
+        {/* Recently modified */}
+        <div className="section">
+          <div className="section-title">
+            <Clock size={15} />
+            <span>Recently modified</span>
           </div>
-
-          {/* Recently modified */}
-          <div className="section">
-            <div className="section-title">
-              <Clock size={15} />
-              <span>Recently modified</span>
-            </div>
-            <div className="list">
-              {fs.recentFiles.map((f) => (
-                <div key={f.path} className="list-row">
-                  <span className="list-path" title={f.path}>
-                    {f.path}
-                  </span>
-                  <span className="list-val">{timeAgo(f.modified)}</span>
-                </div>
-              ))}
-            </div>
+          <div className="list">
+            {fs.recentFiles.map((f) => (
+              <div key={f.path} className="list-row">
+                <span className="list-path" title={f.path}>
+                  {f.path}
+                </span>
+                <span className="list-val">{timeAgo(f.modified)}</span>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -299,8 +280,10 @@ export default function FilesystemMonitorCard() {
         <div className="section">
           <div className="section-title">
             <FolderTree size={15} />
-            <span>File Browser</span>
-            <span className="note">metadata only — no file contents</span>
+            <span>Disk Browser</span>
+            <span className="note">
+              whole disk · folder sizes {root.data?.sizesAt ? `as of ${timeAgo(root.data.sizesAt)}` : 'refresh every 10 min'}
+            </span>
           </div>
           <div className="browser">
             {root.isLoading ? (
@@ -455,16 +438,6 @@ const cardStyles = css`
     color: #6b6a66;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-  .two-col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 24px;
-  }
-  .two-col .section {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: none;
-  }
   .list {
     display: flex;
     flex-direction: column;
@@ -500,15 +473,5 @@ const cardStyles = css`
     padding: 6px 0;
     max-height: 420px;
     overflow-y: auto;
-  }
-
-  @media (max-width: 768px) {
-    .two-col {
-      grid-template-columns: 1fr;
-      gap: 20px;
-    }
-    .two-col .section:last-child {
-      margin-top: 20px;
-    }
   }
 `

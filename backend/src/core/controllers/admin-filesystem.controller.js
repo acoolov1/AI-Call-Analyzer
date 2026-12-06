@@ -23,23 +23,53 @@ const FIND_PRUNE = HEAVY_DIRS.map((d) => `-not -path '*/${d}/*'`).join(' ');
 let metricsCache = { at: 0, data: null };
 const METRICS_TTL_MS = 60 * 1000;
 
-/**
- * Resolve a user-supplied path against PROJECT_ROOT and guarantee containment.
- * Returns the absolute real path, or null if it escapes the jail / doesn't exist.
- */
-function resolveInsideRoot(relPath) {
-  const cleaned = String(relPath || '').replace(/\0/g, '');
-  const abs = path.resolve(PROJECT_ROOT, cleaned.replace(/^[/\\]+/, ''));
-  let real;
+// Disk browser: whole root filesystem. Pseudo filesystems are hidden from the root listing.
+const DISK_ROOT = '/';
+const HIDDEN_AT_ROOT = new Set(['proc', 'sys', 'dev', 'run']);
+
+// Directory sizes for the disk browser, from one `du` pass over the root filesystem.
+// sudo -n so root-owned dirs (/root, postgres data) are counted; falls back to an unprivileged du.
+const SIZE_DEPTH = 4;
+const SIZES_TTL_MS = 10 * 60 * 1000;
+let sizesCache = { at: 0, map: new Map() };
+let sizesInFlight = null;
+
+async function computeDirSizes() {
+  const cmd = `du -xb --max-depth=${SIZE_DEPTH} ${DISK_ROOT}`;
+  const opts = { maxBuffer: 50 * 1024 * 1024, timeout: 120000 };
+  // du exits non-zero on any unreadable dir but still prints everything else.
+  const run = (c) => execAsync(c, opts).then((r) => r.stdout).catch((e) => e.stdout || '');
+  let out = await run(`sudo -n ${cmd} 2>/dev/null`);
+  if (!out.trim()) out = await run(`${cmd} 2>/dev/null`);
+  const map = new Map();
+  for (const line of out.split('\n')) {
+    const tab = line.indexOf('\t');
+    if (tab > 0) map.set(line.slice(tab + 1), parseInt(line.slice(0, tab), 10) || 0);
+  }
+  return map;
+}
+
+/** Cached size map; first call waits for the scan, later calls refresh in the background. */
+async function getDirSizes() {
+  const stale = Date.now() - sizesCache.at > SIZES_TTL_MS;
+  if (stale && !sizesInFlight) {
+    sizesInFlight = computeDirSizes()
+      .then((map) => { sizesCache = { at: Date.now(), map }; })
+      .catch((error) => console.error('Error computing directory sizes:', error))
+      .finally(() => { sizesInFlight = null; });
+  }
+  if (!sizesCache.at && sizesInFlight) await sizesInFlight;
+  return sizesCache;
+}
+
+/** Resolve a user-supplied absolute path to its real path, or null if it doesn't exist. */
+function resolveDiskPath(p) {
+  const cleaned = String(p || DISK_ROOT).replace(/\0/g, '');
   try {
-    real = fs.realpathSync(abs);
+    return fs.realpathSync(path.resolve(DISK_ROOT, cleaned));
   } catch {
     return null;
   }
-  if (real !== PROJECT_ROOT && !real.startsWith(PROJECT_ROOT + path.sep)) {
-    return null; // escaped the jail (e.g. via symlink or ..)
-  }
-  return real;
 }
 
 const toRelative = (abs) => {
@@ -61,7 +91,7 @@ export class AdminFilesystemController {
       const R = PROJECT_ROOT;
       const opts = { maxBuffer: 20 * 1024 * 1024, timeout: 25000 };
 
-      const [duAll, duSource, counts, largest, recent, disk] = await Promise.all([
+      const [duAll, duSource, counts, recent, disk] = await Promise.all([
         // Total size + per immediate directory breakdown (no -s: it conflicts with --max-depth).
         execAsync(`du -b --max-depth=1 "${R}"`, opts).then((r) => r.stdout).catch(() => ''),
         // "Source only" total (excludes node_modules/.next/.git).
@@ -70,10 +100,6 @@ export class AdminFilesystemController {
           .catch(() => ''),
         // File vs folder counts (source only).
         execAsync(`bash -c "find '${R}' ${FIND_PRUNE} -printf '%y\\n'"`, opts)
-          .then((r) => r.stdout)
-          .catch(() => ''),
-        // Largest files (source only).
-        execAsync(`bash -c "find '${R}' ${FIND_PRUNE} -type f -printf '%s\\t%p\\n' | sort -rn | head -10"`, opts)
           .then((r) => r.stdout)
           .catch(() => ''),
         // Most recently modified files (source only).
@@ -114,16 +140,6 @@ export class AdminFilesystemController {
         else if (ch === 'd') dirCount++;
       }
 
-      // --- largest files ---
-      const largestFiles = largest
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          const [bytesStr, p] = line.split('\t');
-          return { path: toRelative(p), sizeBytes: parseInt(bytesStr, 10) || 0 };
-        });
-
       // --- recent files ---
       const recentFiles = recent
         .trim()
@@ -162,7 +178,6 @@ export class AdminFilesystemController {
         fileCount,
         dirCount,
         topLevel,
-        largestFiles,
         recentFiles,
         disk: diskInfo,
         cached: false,
@@ -178,13 +193,13 @@ export class AdminFilesystemController {
 
   /**
    * List the immediate children of a directory (metadata only, no contents).
-   * GET /api/v1/admin/filesystem/dir?path=<relative>
+   * GET /api/v1/admin/filesystem/dir?path=<absolute>
    */
   static async listDirectory(req, res) {
     try {
-      const target = resolveInsideRoot(req.query.path || '.');
+      const target = resolveDiskPath(req.query.path);
       if (!target) {
-        return res.status(400).json({ error: 'Invalid or out-of-bounds path' });
+        return res.status(400).json({ error: 'Invalid path' });
       }
 
       const stat = await fsp.stat(target);
@@ -192,12 +207,28 @@ export class AdminFilesystemController {
         return res.status(400).json({ error: 'Not a directory' });
       }
 
-      const dirents = await fsp.readdir(target, { withFileTypes: true });
+      const { at: sizesAt, map: sizes } = await getDirSizes();
+
+      let dirents;
+      let restricted = false;
+      try {
+        dirents = await fsp.readdir(target, { withFileTypes: true });
+      } catch (err) {
+        if (err.code !== 'EACCES') throw err;
+        // Not readable by the app user: list subdirectories known from the (sudo) size scan.
+        restricted = true;
+        const prefix = target === DISK_ROOT ? DISK_ROOT : target + path.sep;
+        dirents = [...sizes.keys()]
+          .filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes(path.sep))
+          .map((p) => ({ name: p.slice(prefix.length), isDirectory: () => true, isSymbolicLink: () => false }));
+      }
+
       const entries = [];
       for (const d of dirents) {
+        if (target === DISK_ROOT && HIDDEN_AT_ROOT.has(d.name)) continue;
         const abs = path.join(target, d.name);
         const isDir = d.isDirectory();
-        let sizeBytes = null;
+        let sizeBytes = isDir ? (sizes.get(abs) ?? null) : null;
         let modified = null;
         let childCount = null;
         try {
@@ -216,7 +247,7 @@ export class AdminFilesystemController {
         }
         entries.push({
           name: d.name,
-          path: toRelative(abs),
+          path: abs,
           isDir,
           isSymlink: d.isSymbolicLink(),
           sizeBytes,
@@ -226,13 +257,20 @@ export class AdminFilesystemController {
         });
       }
 
-      // Directories first, then files; alphabetical within each group.
+      // Directories first, then files; largest first within each group (unknown sizes last).
       entries.sort((a, b) => {
         if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-        return a.name.localeCompare(b.name);
+        const diff = (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1);
+        return diff || a.name.localeCompare(b.name);
       });
 
-      res.json({ path: toRelative(target), parent: target === PROJECT_ROOT ? null : toRelative(path.dirname(target)), entries });
+      res.json({
+        path: target,
+        parent: target === DISK_ROOT ? null : path.dirname(target),
+        restricted,
+        sizesAt: sizesAt ? new Date(sizesAt).toISOString() : null,
+        entries,
+      });
     } catch (error) {
       console.error('Error listing directory:', error);
       res.status(500).json({ error: 'Failed to list directory', message: error.message });
