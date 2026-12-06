@@ -1,12 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import type {
-  AsteriskServer,
-  AsteriskServerInput,
-  AsteriskHealthSnapshot,
-  AsteriskDnsVerifyResult,
-  AsteriskIssueCertResult,
-} from '@/lib/asterisk'
+import type { AsteriskServer, AsteriskServerInput, AsteriskHealthSnapshot, AsteriskDnsVerifyResult, AsteriskIssueCertResult } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/servers'
 

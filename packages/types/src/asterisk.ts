@@ -432,3 +432,65 @@ export interface AsteriskServerInput {
   targetVersion?: string
   maxTenants?: number
 }
+
+/** Current account's Asterisk tenant (null when none exists). */
+export interface AsteriskTenantContext {
+  tenant: AsteriskTenant | null
+}
+
+export interface AsteriskWebphoneGlobalConfig {
+  wsPath: string
+  signalingWssUrl: string
+  stunUrls: string[]
+  turnConfigured: boolean
+  turnUrl: string
+  rtpStart: number
+  rtpEnd: number
+  proxyPublicIp: string
+}
+
+/**
+ * Box-level SYSTEM trunks for an Asterisk server (shared SIP provider lines usable by any
+ * tenant on that box). Admin-only (asterisk_servers.manage), so these call the server-scoped
+ * endpoints directly — no account scoping, mirroring use-asterisk-firewall.
+ */
+
+export interface ServerTrunksResponse {
+  server: { id: string; name: string }
+  trunks: AsteriskTrunk[]
+}
+
+/** Inbound destination a number can point at. 'none' leaves the number unassigned. */
+export type NumberDestType = 'none' | 'extension' | 'hangup'
+
+export interface PhoneNumberRecord {
+  id: string
+  accountId: string
+  siteId: string | null
+  siteName: string | null
+  number: string
+  normalizedNumber: string
+  type: 'primary' | 'additional'
+  isAssigned: boolean
+  routeId: string | null
+  destType: NumberDestType
+  destValue: string
+  description: string | null
+  destinationLabel: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface NumbersListResponse {
+  totalCount: number
+  numbers: PhoneNumberRecord[]
+}
+
+export interface SaveNumberParams {
+  number: string
+  type: 'primary' | 'additional'
+  siteId?: string | null
+  description?: string | null
+  destType: NumberDestType
+  destValue?: string | null
+}

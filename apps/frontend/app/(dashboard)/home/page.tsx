@@ -19,13 +19,8 @@ import {
 } from 'lucide-react'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useUser } from '@/hooks/use-user'
-import {
-  useHomeSummary,
-  type AccountHomeMember,
-  type AccountHomeSummary,
-  type HomeRecentCall,
-  type UserHomeSummary,
-} from '@/hooks/use-home-summary'
+import { useHomeSummary } from '@/hooks/use-home-summary'
+import type { AccountHomeMember, AccountHomeSummary, HomeRecentCall, UserHomeSummary } from '@wisecall/types'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { canUseApp, isAdmin } from '@/lib/permissions'
 import {

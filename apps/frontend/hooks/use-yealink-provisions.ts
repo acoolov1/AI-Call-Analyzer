@@ -2,36 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { buildApiUrl } from '@/lib/api-helpers';
 import { useAdminScope } from './use-admin-scope';
-
-export interface LineKeyConfig {
-  type: 'line' | 'blf' | 'disabled';
-  label?: string;
-  value?: string;
-  account?: number;
-}
-
-export interface YealinkProvision {
-  id: string;
-  userId: string;
-  extensionId: string;
-  macAddress: string;
-  sipPort: number;
-  transportType: number;
-  lineKeys: LineKeyConfig[];
-  deviceModel?: string | null;
-  hasWebPassword: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface UpsertProvisionParams {
-  extensionId: string;
-  macAddress: string;
-  sipPort?: number;
-  transportType?: number;
-  lineKeys?: LineKeyConfig[];
-  webPassword?: string;
-}
+import type { YealinkProvision, UpsertProvisionParams, LineKeyConfig } from '@wisecall/types';
 
 export const DEFAULT_LINE_KEYS: LineKeyConfig[] = [
   { type: 'line', account: 1 },

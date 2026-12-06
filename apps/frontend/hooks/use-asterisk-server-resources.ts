@@ -1,24 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
+import type { ServerResources, ServerProcess } from '@wisecall/types'
 
 const base = (id: string) => `/api/v1/integrations/asterisk/servers/${id}/resources`
-
-export interface ServerResources {
-  loadavg: [number | null, number | null, number | null]
-  cores: number | null
-  cpuModel: string | null
-  mem: { total: number | null; used: number | null; available: number | null }
-  swap: { total: number | null; used: number | null }
-  disk: { total: number | null; used: number | null; available: number | null; usePct: number | null; mount: string }
-  uptimeSeconds: number | null
-}
-
-export interface ServerProcess {
-  pid: number
-  command: string
-  cpu: number | null
-  mem: number | null
-}
 
 /** OS resource snapshot (load/memory/disk/uptime). Lazy — one cheap SSH call, no polling. */
 export function useServerResources(id: string, options?: { enabled?: boolean }) {

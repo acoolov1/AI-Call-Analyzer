@@ -1,23 +1,5 @@
-export type PermissionAction = 'view' | 'edit' | 'delete' | 'manage'
+import type { PermissionAction, PermissionModuleDef } from '@wisecall/types'
 
-export interface PermissionRestrictionDef {
-  key: string
-  label: string
-}
-
-export interface PermissionChildDef {
-  key: string
-  label: string
-  actions: PermissionAction[]
-}
-
-export interface PermissionModuleDef {
-  key: string
-  label: string
-  actions: PermissionAction[]
-  restrictions?: PermissionRestrictionDef[]
-  children?: PermissionChildDef[]
-}
 
 export const CALL_HISTORY_RECORDINGS_PERMISSION = 'call_history.recordings'
 export const WAKEUP_CALL_SETTINGS_PERMISSION = 'wakeup_calls.settings'

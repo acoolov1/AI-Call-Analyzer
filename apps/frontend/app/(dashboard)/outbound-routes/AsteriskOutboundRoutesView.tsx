@@ -24,7 +24,7 @@ import {
   useDeleteAsteriskOutboundRoute,
 } from '@/hooks/use-asterisk-outbound-routes'
 import { useAsteriskTrunks } from '@/hooks/use-asterisk-trunks'
-import type { AsteriskOutboundRoute, AsteriskOutboundRoutePattern } from '@/lib/asterisk'
+import type { AsteriskOutboundRoute, AsteriskOutboundRoutePattern } from '@wisecall/types'
 import { PenSquare, Trash, Plus, X } from 'lucide-react'
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {

@@ -2,77 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import type { User } from './use-user'
-
-export type AdminMemberRole = 'account_owner' | 'account_admin' | 'user'
-
-export interface MemberExtension {
-  id: string
-  extNumber: string
-  name: string
-}
-
-export interface MemberDevice {
-  id: string
-  mac: string
-  make: string
-  model: string
-}
-
-export interface AdminMember {
-  id: string
-  email: string
-  role: AdminMemberRole
-  status: string
-  canUseApp: boolean
-  firstName: string
-  lastName: string
-  timezone: string
-  accountId: string | null
-  siteId: string | null
-  siteName: string
-  callCount: number
-  extensions: MemberExtension[]
-  devices: MemberDevice[]
-  portalInviteState: 'not_invited' | 'invited_pending' | 'accepted'
-  portalInvitation: {
-    id: string
-    userId: string
-    accountId: string | null
-    email: string
-    sendCount: number
-    lastSentAt: string | null
-    acceptedAt: string | null
-    expiresAt: string | null
-    createdByUserId: string | null
-    createdAt: string | null
-    updatedAt: string | null
-    inviteState: 'not_invited' | 'invited_pending' | 'accepted'
-  } | null
-  createdAt: string | null
-  updatedAt: string | null
-}
-
-export interface CreateAdminMemberPayload {
-  email?: string
-  firstName?: string
-  lastName?: string
-  role: AdminMemberRole
-  siteId?: string | null
-  timezone?: string
-  canUseApp?: boolean
-}
-
-export interface UpdateAdminMemberPayload {
-  email?: string
-  firstName?: string
-  lastName?: string
-  timezone?: string
-  role?: AdminMemberRole
-  status?: string
-  siteId?: string | null
-  canUseApp?: boolean
-}
+import type { User, AdminMember, CreateAdminMemberPayload, UpdateAdminMemberPayload } from '@wisecall/types'
 
 export function useAdminMembers(accountId: string | null, options?: { enabled?: boolean }) {
   return useQuery<AdminMember[]>({

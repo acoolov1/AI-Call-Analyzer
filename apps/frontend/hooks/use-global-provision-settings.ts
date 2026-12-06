@@ -1,10 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import type { ProvisionSettings } from '@/types/interaction'
-
-export interface GlobalProvisionSettingsResponse {
-  provisionSettings: ProvisionSettings
-}
+import type { ProvisionSettings, GlobalProvisionSettingsResponse } from '@wisecall/types'
 
 /**
  * Instance-wide (global) phone-provisioning settings.

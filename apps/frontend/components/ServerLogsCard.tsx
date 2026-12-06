@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AsteriskServer } from '@/lib/asterisk'
+import type { AsteriskServer } from '@wisecall/types'
 import StatusDot from '@/components/StatusDot'
 import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 import {

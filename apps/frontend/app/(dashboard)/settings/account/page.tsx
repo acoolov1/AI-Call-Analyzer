@@ -21,8 +21,8 @@ import {
   useUpdateAccountProfile,
   useUpdateAccountSite,
 } from '@/hooks/use-account-management'
-import type { AdminMember } from '@/hooks/use-admin-members'
-import type { AdminSite } from '@/hooks/use-admin-sites'
+import type { AdminMember, AdminSite } from '@wisecall/types'
+
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminUser } from '@/contexts/AdminUserContext'

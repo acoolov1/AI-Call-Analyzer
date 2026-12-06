@@ -1,59 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-
-export interface BoxFirewallWhitelistEntry {
-  ip: string
-  allPorts: boolean
-  port: number | null
-  portSpec: string | null
-  proto: 'tcp' | 'udp' | 'both' | null
-  comment: string
-  protected: boolean
-}
-
-export interface BoxFirewallPortEntry {
-  port: number | null
-  portSpec: string
-  proto: 'tcp' | 'udp' | 'both'
-  protected: boolean
-  comment: string
-}
-
-export interface BoxFirewallOtherRule {
-  to: string
-  action: string
-  direction: string
-  from: string
-  comment: string
-}
-
-export interface BoxFirewallStatus {
-  active: boolean
-  defaults: { incoming: string | null; outgoing: string | null }
-  logging: string | null
-  whitelist: BoxFirewallWhitelistEntry[]
-  ports: BoxFirewallPortEntry[]
-  other: BoxFirewallOtherRule[]
-  protectedPorts: number[]
-  protectedIps: string[]
-  wisecallIp: string | null
-}
-
-export interface BoxFirewallWhitelistPayload {
-  ip: string
-  action: 'add' | 'remove'
-  scope: 'all' | 'port'
-  portSpec?: string
-  proto?: 'tcp' | 'udp' | 'both'
-  description?: string
-}
-
-export interface BoxFirewallPortPayload {
-  portSpec: string
-  proto: 'tcp' | 'udp' | 'both'
-  action: 'open' | 'close'
-  description?: string
-}
+import type { BoxFirewallStatus, BoxFirewallWhitelistPayload, BoxFirewallPortPayload } from '@wisecall/types'
 
 const base = (id: string) => `/api/v1/integrations/asterisk/servers/${id}/firewall`
 const key = (id: string) => ['asterisk-server-firewall', id]

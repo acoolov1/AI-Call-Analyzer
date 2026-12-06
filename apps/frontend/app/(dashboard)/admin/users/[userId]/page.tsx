@@ -5,16 +5,8 @@ import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useAdminAccounts } from '@/hooks/use-admin-accounts'
-import {
-  useAdminUserAccountSites,
-  useDeleteUser,
-  useRemoveUserMembership,
-  useUpdateUserAccess,
-  useUpsertUserMembership,
-  useUserDetails,
-  useUserMemberships,
-  type AdminUserMembership,
-} from '@/hooks/use-admin'
+import { useAdminUserAccountSites, useDeleteUser, useRemoveUserMembership, useUpdateUserAccess, useUpsertUserMembership, useUserDetails, useUserMemberships } from '@/hooks/use-admin'
+import type { AdminUserMembership } from '@wisecall/types'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'

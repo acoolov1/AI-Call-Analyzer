@@ -11,12 +11,8 @@ import {
   Network,
   Info,
 } from 'lucide-react'
-import {
-  useFirewallStatus,
-  useFirewallWhitelist,
-  useFirewallPort,
-  type FirewallWhitelistEntry,
-} from '@/hooks/use-firewall'
+import { useFirewallStatus, useFirewallWhitelist, useFirewallPort } from '@/hooks/use-firewall'
+import type { FirewallWhitelistEntry } from '@wisecall/types'
 
 const errMessage = (e: unknown, fallback: string): string => {
   const anyErr = e as { response?: { data?: { message?: string; error?: string } } }

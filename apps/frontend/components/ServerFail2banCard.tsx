@@ -1,15 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { AsteriskServer } from '@/lib/asterisk'
+import type { AsteriskServer, BoxFail2banWhitelistEntry } from '@wisecall/types'
 import StatusDot from '@/components/StatusDot'
-import {
-  useServerFail2ban,
-  useServerFail2banUnban,
-  useServerFail2banWhitelist,
-  useServerFail2banSettings,
-  type BoxFail2banWhitelistEntry,
-} from '@/hooks/use-asterisk-fail2ban'
+import { useServerFail2ban, useServerFail2banUnban, useServerFail2banWhitelist, useServerFail2banSettings } from '@/hooks/use-asterisk-fail2ban'
 import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 
 const errMessage = (e: unknown, fallback: string): string => {

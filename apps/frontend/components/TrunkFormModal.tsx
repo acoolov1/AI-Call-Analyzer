@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkAuthMode } from '@/lib/asterisk'
+import type { AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkAuthMode } from '@wisecall/types'
 
 const errMessage = (e: unknown, fallback: string): string => {
   const anyErr = e as { response?: { data?: { message?: string; error?: string } } }

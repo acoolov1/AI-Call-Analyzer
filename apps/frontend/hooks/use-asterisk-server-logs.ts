@@ -1,45 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
+import type { ServerLogDebug, ServerLogRotation, ServerLogsResponse } from '@wisecall/types'
 
 const base = (id: string) => `/api/v1/integrations/asterisk/servers/${id}/logs`
-
-export interface ServerLogArchive {
-  name: string
-  sizeBytes: number | null
-  mtime: number | null
-}
-
-export interface ServerLogEntry {
-  key: string
-  name: string
-  kind: 'asterisk-file' | 'os-file' | 'journal'
-  levels: string
-  liveBytes: number | null
-  totalBytes: number | null
-  archives: ServerLogArchive[]
-  mtime: number | null
-}
-
-export interface ServerLogDebug {
-  enabled: boolean
-  levels: string
-}
-
-export interface ServerLogRotation {
-  present: boolean
-  managed: boolean
-  sizeMB: number | null
-  keep: number | null
-}
-
-export interface ServerLogsResponse {
-  logDir: string
-  logDirSizeBytes: number | null
-  logs: ServerLogEntry[]
-  debug: ServerLogDebug
-  rotation: ServerLogRotation
-  alertBytes: number
-}
 
 /** The logs Asterisk is currently writing (+ a couple of OS logs) with live sizes. Lazy. */
 export function useServerLogs(id: string, options?: { enabled?: boolean }) {

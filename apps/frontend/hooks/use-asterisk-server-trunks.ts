@@ -1,22 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import type {
-  AsteriskTrunk,
-  AsteriskTrunkInput,
-  AsteriskTrunkSecretReveal,
-  AsteriskTrunkStatusMap,
-} from '@/lib/asterisk'
-
-/**
- * Box-level SYSTEM trunks for an Asterisk server (shared SIP provider lines usable by any
- * tenant on that box). Admin-only (asterisk_servers.manage), so these call the server-scoped
- * endpoints directly — no account scoping, mirroring use-asterisk-firewall.
- */
-
-export interface ServerTrunksResponse {
-  server: { id: string; name: string }
-  trunks: AsteriskTrunk[]
-}
+import type { AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkSecretReveal, AsteriskTrunkStatusMap, ServerTrunksResponse } from '@wisecall/types'
 
 const base = (id: string) => `/api/v1/integrations/asterisk/servers/${id}/trunks`
 const key = (id: string) => ['asterisk-server-trunks', id]

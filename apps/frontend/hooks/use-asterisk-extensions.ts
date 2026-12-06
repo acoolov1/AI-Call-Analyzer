@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminScope } from './use-admin-scope'
-import type { AsteriskExtension, AsteriskExtensionsResponse, AsteriskExtensionInput, AsteriskExtensionUpdateInput, AsteriskSecretReveal, AsteriskExtensionStatusMap, AsteriskAddDeviceInput, AsteriskMyWebphone } from '@/lib/asterisk'
+import type { AsteriskExtension, AsteriskExtensionsResponse, AsteriskExtensionInput, AsteriskExtensionUpdateInput, AsteriskSecretReveal, AsteriskExtensionStatusMap, AsteriskAddDeviceInput, AsteriskMyWebphone, AsteriskWebphoneGlobalConfig } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/extensions'
 
@@ -24,17 +24,6 @@ export function useMyAsteriskWebphone(options?: { enabled?: boolean }) {
     retry: 1,
     refetchOnWindowFocus: false,
   })
-}
-
-export interface AsteriskWebphoneGlobalConfig {
-  wsPath: string
-  signalingWssUrl: string
-  stunUrls: string[]
-  turnConfigured: boolean
-  turnUrl: string
-  rtpStart: number
-  rtpEnd: number
-  proxyPublicIp: string
 }
 
 /** Global (platform) webphone infrastructure, read-only. Secrets are never returned. */

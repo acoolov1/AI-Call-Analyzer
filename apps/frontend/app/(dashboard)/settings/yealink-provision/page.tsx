@@ -13,7 +13,7 @@ import { useGlobalProvisionSettings, useSaveGlobalProvisionSettings } from '@/ho
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
-import type { ProvisionSettings } from '@/types/interaction'
+import type { ProvisionSettings } from '@wisecall/types'
 
 interface ProvisionLogEntry {
   id: string

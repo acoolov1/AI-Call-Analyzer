@@ -23,14 +23,8 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { getCommonTimezones } from '@/lib/timezone'
-import {
-  usePrimaryAccountMembers,
-  useCreateAdminMember,
-  useUpdateAdminMember,
-  useDeleteAdminMember,
-  type AdminMember,
-  type AdminMemberRole,
-} from '@/hooks/use-admin-members'
+import { usePrimaryAccountMembers, useCreateAdminMember, useUpdateAdminMember, useDeleteAdminMember } from '@/hooks/use-admin-members'
+import type { AdminMember, AdminMemberRole, AsteriskExtension } from '@wisecall/types'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import {
   useAccountPrimaryMembers,
@@ -40,7 +34,7 @@ import {
   useDeleteAccountUser,
 } from '@/hooks/use-account-management'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
-import type { AsteriskExtension } from '@/lib/asterisk'
+
 import { PenSquare, Trash, CheckSquare2, Square } from 'lucide-react'
 
 const ROLE_LABELS: Record<string, string> = {

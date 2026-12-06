@@ -1,19 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-
-export interface EmailIntegrationStatus {
-  configured: boolean
-  missingEnvVars: string[]
-  redirectUri: string
-  requiredScopes: string[]
-  connected: boolean
-  connectedEmail: string | null
-  scopes: string[]
-  missingScopes: string[]
-  connectedByUserId: string | null
-  createdAt: string | null
-  updatedAt: string | null
-}
+import type { EmailIntegrationStatus } from '@wisecall/types'
 
 export function useEmailIntegration(options?: { enabled?: boolean }) {
   return useQuery<EmailIntegrationStatus>({

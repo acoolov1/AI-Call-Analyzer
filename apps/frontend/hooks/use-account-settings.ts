@@ -1,17 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import { OpenAISettings, ProvisionSettings } from '@/types/interaction';
-
-export interface AccountSettings {
-  accountId: string;
-  accountName: string;
-  openaiSettings: OpenAISettings;
-  billingSettings: {
-    basePlanMonthlyChargeUsd?: number | null;
-    basePlanIncludedAudioHours?: number | null;
-  };
-  provisionSettings: ProvisionSettings;
-}
+import type { OpenAISettings, ProvisionSettings, AccountSettings } from '@wisecall/types';
 
 export function useAccountSettings(accountId?: string | null) {
   const key = accountId || 'current';

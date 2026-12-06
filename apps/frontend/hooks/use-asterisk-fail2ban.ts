@@ -1,51 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-
-export interface BoxFail2banJail {
-  name: string
-  enabled: boolean
-  currentlyBanned: number
-  totalBanned: number
-  currentlyFailed: number
-  totalFailed: number
-  bannedIps: string[]
-}
-
-export interface BoxFail2banSettings {
-  bantime: number | null
-  findtime: number | null
-  maxretry: number | null
-}
-
-export interface BoxFail2banWhitelistEntry {
-  ip: string
-  protected: boolean
-}
-
-export interface BoxFail2banStatus {
-  active: boolean
-  logPath: string
-  jail: BoxFail2banJail
-  settings: BoxFail2banSettings
-  whitelist: BoxFail2banWhitelistEntry[]
-  protectedIps: string[]
-  wisecallIp: string | null
-}
-
-export interface BoxFail2banUnbanPayload {
-  ip: string
-}
-
-export interface BoxFail2banWhitelistPayload {
-  ip: string
-  action: 'add' | 'remove'
-}
-
-export interface BoxFail2banSettingsPayload {
-  bantime?: number
-  findtime?: number
-  maxretry?: number
-}
+import type { BoxFail2banStatus, BoxFail2banUnbanPayload, BoxFail2banWhitelistPayload, BoxFail2banSettingsPayload } from '@wisecall/types'
 
 const base = (id: string) => `/api/v1/integrations/asterisk/servers/${id}/fail2ban`
 const key = (id: string) => ['asterisk-server-fail2ban', id]

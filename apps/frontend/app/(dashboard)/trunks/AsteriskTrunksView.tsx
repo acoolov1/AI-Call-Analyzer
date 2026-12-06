@@ -28,7 +28,7 @@ import {
   useConnectSystemTrunk,
   useDisconnectSystemTrunk,
 } from '@/hooks/use-asterisk-trunks'
-import type { AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkStatus } from '@/lib/asterisk'
+import type { AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkStatus } from '@wisecall/types'
 import { PenSquare, Trash, Link2, Unlink } from 'lucide-react'
 
 const apiError = (e: unknown, fallback: string): string => {

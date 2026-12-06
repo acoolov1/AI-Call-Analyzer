@@ -23,7 +23,7 @@ import {
   useProvisionAsteriskServer,
 } from '@/hooks/use-asterisk-servers'
 import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
-import type { AsteriskServer, AsteriskServerInput, AsteriskServerStatus, AsteriskHealthSnapshot } from '@/lib/asterisk'
+import type { AsteriskServer, AsteriskServerInput, AsteriskServerStatus, AsteriskHealthSnapshot } from '@wisecall/types'
 import { ArrowLeft, Plus, RefreshCw, Rocket, Trash, Server as ServerIcon } from 'lucide-react'
 
 /**

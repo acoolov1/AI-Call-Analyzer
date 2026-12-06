@@ -8,7 +8,7 @@ import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAsteriskTenant } from '@/hooks/use-asterisk-tenant'
-import type { AsteriskServerStatus, AsteriskTenantStatus } from '@/lib/asterisk'
+import type { AsteriskServerStatus, AsteriskTenantStatus } from '@wisecall/types'
 import { Server, Settings, Link2 } from 'lucide-react'
 
 function StatusBadge({ status }: { status: AsteriskServerStatus | AsteriskTenantStatus }) {

@@ -14,25 +14,11 @@ import {
   useReactivateAdminAccount,
   useDeleteAdminAccount,
 } from '@/hooks/use-admin-accounts'
-import { useAdminSites, useCreateAdminSite, useUpdateAdminSite, type AdminSite } from '@/hooks/use-admin-sites'
-import {
-  useAdminMembers,
-  useCreateAdminMember,
-  useDeleteAdminMember,
-  useSendAdminMemberPortalInvite,
-  useTransferAdminOwnership,
-  useUpdateAdminMember,
-  type AdminMember,
-} from '@/hooks/use-admin-members'
+import { useAdminSites, useCreateAdminSite, useUpdateAdminSite } from '@/hooks/use-admin-sites'
+import type { AdminSite, AdminMember, PermissionEntry } from '@wisecall/types'
+import { useAdminMembers, useCreateAdminMember, useDeleteAdminMember, useSendAdminMemberPortalInvite, useTransferAdminOwnership, useUpdateAdminMember } from '@/hooks/use-admin-members'
 import { ArrowLeft, PenSquare, Settings, Trash2, UserRound, CheckSquare2, Square, ChevronDown } from 'lucide-react'
-import {
-  usePermissionsCatalog,
-  useUserOverrides,
-  useSaveUserOverrides,
-  useMyPermissions,
-  hasPermission,
-  type PermissionEntry,
-} from '@/hooks/use-permissions'
+import { usePermissionsCatalog, useUserOverrides, useSaveUserOverrides, useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { getPermissionDisplayLabel, getPermissionModuleLabel } from '@/lib/permission-definitions'
 import { getCommonTimezones } from '@/lib/timezone'
 

@@ -2,42 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-
-export interface AdminSite {
-  id: string
-  accountId: string
-  name: string
-  slug: string
-  status: string
-  isPrimary: boolean
-  addressLine1: string
-  addressLine2: string
-  city: string
-  state: string
-  postalCode: string
-  country: string
-  timezone: string
-  callerIdName: string
-  callerIdNumber: string
-  memberCount: number
-  createdAt: string | null
-  updatedAt: string | null
-}
-
-export interface AdminSitePayload {
-  name: string
-  status?: string
-  isPrimary?: boolean
-  timezone?: string
-  addressLine1?: string
-  addressLine2?: string
-  city?: string
-  state?: string
-  postalCode?: string
-  country?: string
-  callerIdName?: string
-  callerIdNumber?: string
-}
+import type { AdminSite, AdminSitePayload } from '@wisecall/types'
 
 export function useAdminSites(accountId: string | null, options?: { enabled?: boolean }) {
   return useQuery<AdminSite[]>({

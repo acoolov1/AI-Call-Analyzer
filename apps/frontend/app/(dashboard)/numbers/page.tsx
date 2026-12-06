@@ -10,14 +10,8 @@ import { useAdminUser } from '@/contexts/AdminUserContext'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAdminSites } from '@/hooks/use-admin-sites'
-import {
-  useNumbersList,
-  useCreateNumber,
-  useUpdateNumber,
-  useDeleteNumber,
-  type PhoneNumberRecord,
-  type NumberDestType,
-} from '@/hooks/use-numbers'
+import { useNumbersList, useCreateNumber, useUpdateNumber, useDeleteNumber } from '@/hooks/use-numbers'
+import type { PhoneNumberRecord, NumberDestType } from '@wisecall/types'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {

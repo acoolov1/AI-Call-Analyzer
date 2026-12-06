@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { useAdminUser } from '@/contexts/AdminUserContext';
-import { User, useUser } from './use-user';
+import { useUser } from './use-user';
+import type { User } from '@wisecall/types';
 import { isSuperAdmin } from '@/lib/permissions';
 
 /**

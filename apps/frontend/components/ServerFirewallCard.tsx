@@ -1,15 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import type { AsteriskServer } from '@/lib/asterisk'
+import type { AsteriskServer, BoxFirewallWhitelistEntry } from '@wisecall/types'
 import StatusDot from '@/components/StatusDot'
-import {
-  useServerFirewall,
-  useServerFirewallWhitelist,
-  useServerFirewallPort,
-  useServerListeningPorts,
-  type BoxFirewallWhitelistEntry,
-} from '@/hooks/use-asterisk-firewall'
+import { useServerFirewall, useServerFirewallWhitelist, useServerFirewallPort, useServerListeningPorts } from '@/hooks/use-asterisk-firewall'
 import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 
 const errMessage = (e: unknown, fallback: string): string => {

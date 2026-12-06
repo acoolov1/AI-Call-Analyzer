@@ -1,52 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-
-export interface FsTopLevel {
-  name: string;
-  sizeBytes: number;
-}
-
-export interface FsRecentFile {
-  path: string;
-  sizeBytes: number;
-  modified: string;
-}
-
-export interface FilesystemMetrics {
-  timestamp: number;
-  root: string;
-  totalBytes: number;
-  sourceBytes: number;
-  dependencyBytes: number;
-  fileCount: number;
-  dirCount: number;
-  topLevel: FsTopLevel[];
-  recentFiles: FsRecentFile[];
-  disk: {
-    totalBytes: number;
-    usedBytes: number;
-    availBytes: number;
-    percentUsed: number;
-  };
-}
-
-export interface FsEntry {
-  name: string;
-  path: string;
-  isDir: boolean;
-  isSymlink: boolean;
-  sizeBytes: number | null;
-  modified: string | null;
-  childCount: number | null;
-  heavy: boolean;
-}
-
-export interface FsDirListing {
-  path: string;
-  parent: string | null;
-  restricted: boolean;
-  entries: FsEntry[];
-}
+import type { FilesystemMetrics, FsDirListing } from '@wisecall/types';
 
 export function useFilesystemMetrics() {
   return useQuery<FilesystemMetrics>({

@@ -2,11 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminScope } from './use-admin-scope'
-import type {
-  AsteriskInboundRoute,
-  AsteriskInboundRoutesResponse,
-  AsteriskInboundRouteInput,
-} from '@/lib/asterisk'
+import type { AsteriskInboundRoute, AsteriskInboundRoutesResponse, AsteriskInboundRouteInput } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/inbound-routes'
 

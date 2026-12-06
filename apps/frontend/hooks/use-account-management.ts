@@ -3,14 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import type { AdminAccount } from './use-admin-accounts'
-import type {
-  AdminMember,
-  CreateAdminMemberPayload,
-  UpdateAdminMemberPayload,
-} from './use-admin-members'
-import type { AdminSite, AdminSitePayload } from './use-admin-sites'
-import type { User } from './use-user'
+import type { AdminAccount, AdminMember, CreateAdminMemberPayload, UpdateAdminMemberPayload, AdminSite, AdminSitePayload, User } from '@wisecall/types'
 
 function scopedUrl(path: string, accountId?: string | null) {
   return buildApiUrl(path, { accountId: accountId || null })

@@ -1,39 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-
-export interface FirewallWhitelistEntry {
-  ip: string
-  allPorts: boolean
-  port: number | null
-  proto: 'tcp' | 'udp' | 'both' | null
-  comment: string
-}
-
-export interface FirewallPortEntry {
-  port: number
-  proto: 'tcp' | 'udp' | 'both'
-  protected: boolean
-  comment: string
-}
-
-export interface FirewallOtherRule {
-  to: string
-  action: string
-  direction: string
-  from: string
-  comment: string
-}
-
-export interface FirewallStatus {
-  active: boolean
-  defaults: { incoming: string | null; outgoing: string | null }
-  logging: string | null
-  whitelist: FirewallWhitelistEntry[]
-  ports: FirewallPortEntry[]
-  other: FirewallOtherRule[]
-  protectedPorts: number[]
-  sshGraceSeconds: number
-}
+import type { FirewallStatus, FirewallWhitelistPayload } from '@wisecall/types'
 
 const BASE = '/api/v1/admin/firewall'
 
@@ -49,15 +16,6 @@ export function useFirewallStatus(options?: { enabled?: boolean }) {
     retry: 1,
     refetchOnWindowFocus: false,
   })
-}
-
-export interface FirewallWhitelistPayload {
-  ip: string
-  action: 'add' | 'remove'
-  scope: 'all' | 'port'
-  port?: number
-  proto?: 'tcp' | 'udp' | 'both'
-  description?: string
 }
 
 /**

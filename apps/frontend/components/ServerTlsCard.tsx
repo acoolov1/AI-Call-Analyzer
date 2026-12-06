@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AsteriskServer, AsteriskDnsVerifyResult } from '@/lib/asterisk'
+import type { AsteriskServer, AsteriskDnsVerifyResult } from '@wisecall/types'
 import StatusDot from '@/components/StatusDot'
 import { useVerifyServerDns, useIssueServerCert } from '@/hooks/use-asterisk-servers'
 import { Check, Copy } from 'lucide-react'

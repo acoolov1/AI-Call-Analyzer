@@ -14,11 +14,8 @@ import {
   Clock,
   Layers,
 } from 'lucide-react'
-import {
-  useFilesystemMetrics,
-  useDirectoryListing,
-  type FsEntry,
-} from '@/hooks/use-filesystem'
+import { useFilesystemMetrics, useDirectoryListing } from '@/hooks/use-filesystem'
+import type { FsEntry } from '@wisecall/types'
 
 const formatBytes = (bytes: number | null | undefined) => {
   if (bytes == null) return '—'

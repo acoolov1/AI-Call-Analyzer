@@ -23,7 +23,7 @@ import {
   useDeleteAsteriskCos,
 } from '@/hooks/use-asterisk-cos'
 import { useAsteriskOutboundRoutes } from '@/hooks/use-asterisk-outbound-routes'
-import type { AsteriskCos } from '@/lib/asterisk'
+import type { AsteriskCos } from '@wisecall/types'
 import { PenSquare, Trash } from 'lucide-react'
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AsteriskServer, AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkStatus } from '@/lib/asterisk'
+import type { AsteriskServer, AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkStatus } from '@wisecall/types'
 import StatusDot from '@/components/StatusDot'
 import TrunkFormModal from '@/components/TrunkFormModal'
 import {

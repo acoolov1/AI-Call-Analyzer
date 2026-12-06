@@ -93,6 +93,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.14.2
         version: 5.90.10(react@18.3.1)
+      '@wisecall/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       axios:
         specifier: ^1.6.2
         version: 1.13.2
@@ -157,6 +160,15 @@ importers:
   packages/config: {}
 
   packages/db: {}
+
+  packages/types:
+    devDependencies:
+      '@wisecall/config':
+        specifier: workspace:*
+        version: link:../config
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
 
 packages:
 

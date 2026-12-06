@@ -14,12 +14,8 @@ import {
   Gauge,
   Lock,
 } from 'lucide-react'
-import {
-  useDatabaseMetrics,
-  useDatabaseTable,
-  type DatabaseSchema,
-  type DatabaseTable,
-} from '@/hooks/use-database'
+import { useDatabaseMetrics, useDatabaseTable } from '@/hooks/use-database'
+import type { DatabaseSchema, DatabaseTable } from '@wisecall/types'
 
 const statusClass = (status?: string) => {
   switch (status) {

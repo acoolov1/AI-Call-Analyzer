@@ -16,16 +16,8 @@ import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { getDeviceTypePermissionKey } from '@/lib/permission-definitions'
-import {
-  useDevicesList,
-  useCreateDevice,
-  useUpdateDevice,
-  useDeleteDevice,
-  downloadDeviceConfig,
-  type Device,
-  type LineKeyConfig,
-  type AtaPort,
-} from '@/hooks/use-devices'
+import { useDevicesList, useCreateDevice, useUpdateDevice, useDeleteDevice, downloadDeviceConfig } from '@/hooks/use-devices'
+import type { Device, LineKeyConfig, AtaPort } from '@wisecall/types'
 import { Download, Eye, EyeOff, PenSquare, Trash } from 'lucide-react'
 
 const DEVICE_MAKES: Record<string, { value: string; label: string }[]> = {

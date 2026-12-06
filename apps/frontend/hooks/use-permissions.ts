@@ -1,26 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-
-export interface PermissionEntry {
-  id: string
-  key: string
-  description: string
-  category: 'client' | 'admin'
-  createdAt?: string
-}
-
-export interface PermissionMatrix {
-  permissions: PermissionEntry[]
-  rolePermissions: Record<string, string[]>
-}
-
-export interface UserOverride {
-  permissionId: string
-  key: string
-  description: string
-  category: 'client' | 'admin'
-  granted: boolean
-}
+import type { PermissionMatrix, UserOverride } from '@wisecall/types'
 
 /**
  * Fetch the current authenticated user's effective permissions (role defaults + user overrides merged).

@@ -1,14 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-
-/** Aggregated, cheap per-server status that drives the collapsed section dots on the card. */
-export interface ServerSectionStatus {
-  timezone: string | null
-  firewall: { active: boolean }
-  fail2ban: { active: boolean }
-  logs: { state: 'on' | 'warn' | 'off' }
-  trunks: { enabledTotal: number; online: number; state: 'on' | 'warn' | 'off' | 'none' }
-}
+import type { ServerSectionStatus } from '@wisecall/types'
 
 /**
  * One request per server (React Query dedupes the Firewall/Fail2ban/Trunks cards that share

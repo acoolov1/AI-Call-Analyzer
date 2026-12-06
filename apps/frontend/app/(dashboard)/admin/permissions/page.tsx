@@ -7,7 +7,8 @@ import DashboardLayout from '@/components/DashboardLayout'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { hasPermission, useMyPermissions, usePermissionsCatalog, useSaveRolePermissions } from '@/hooks/use-permissions'
-import { ADMIN_PERMISSION_MODULES, CLIENT_PERMISSION_MODULES, type PermissionModuleDef } from '@/lib/permission-definitions'
+import { ADMIN_PERMISSION_MODULES, CLIENT_PERMISSION_MODULES } from '@/lib/permission-definitions'
+import type { PermissionModuleDef } from '@wisecall/types'
 
 const ROLES = ['super_admin', 'admin', 'account_owner', 'account_admin', 'user'] as const
 type Role = (typeof ROLES)[number]

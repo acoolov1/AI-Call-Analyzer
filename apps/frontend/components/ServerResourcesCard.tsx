@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AsteriskServer } from '@/lib/asterisk'
+import type { AsteriskServer } from '@wisecall/types'
 import { useServerResources, useServerProcesses } from '@/hooks/use-asterisk-server-resources'
 
 const errMessage = (e: unknown, fallback: string): string => {

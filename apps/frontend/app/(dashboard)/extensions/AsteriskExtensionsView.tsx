@@ -44,14 +44,9 @@ import {
   useDisableAsteriskWebphone,
 } from '@/hooks/use-asterisk-extensions'
 import { useAsteriskCos } from '@/hooks/use-asterisk-cos'
-import { ASTERISK_EXTENSION_TYPES } from '@/lib/asterisk'
-import type {
-  AsteriskExtension,
-  AsteriskExtensionType,
-  AsteriskExtensionDevice,
-  AsteriskTransport,
-  AsteriskExtensionStatusMap,
-} from '@/lib/asterisk'
+import { ASTERISK_EXTENSION_TYPES } from '@wisecall/types'
+import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
+
 import { Globe, PenSquare, Trash, Eye, EyeOff, CheckSquare2, Square, RotateCw, Plus } from 'lucide-react'
 
 const TYPE_LABELS: Record<AsteriskExtensionType, string> = {

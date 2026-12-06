@@ -1,4 +1,4 @@
-import { User } from '@/hooks/use-user';
+import type { User } from '@wisecall/types';
 
 /**
  * Check if user is Super Admin
