@@ -9,9 +9,6 @@
     "start": "node src/server.js",
     "setup-asterisk-db": "node src/pbx/asterisk/scripts/setup-database.js",
     "migrate-asterisk-permissions": "node src/pbx/asterisk/scripts/seed-permissions.js",
-    "migrate-google-email-integration": "node src/scripts/add-google-email-integration-migration.js",
-    "migrate-global-settings": "node src/scripts/add-global-settings-migration.js",
-    "migrate-user-profile": "node src/scripts/add-user-profile-fields-migration.js",
     "create-env": "node src/scripts/create-env.js"
   },
   "keywords": [],
