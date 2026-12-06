@@ -17,7 +17,7 @@
 
 BEGIN;
 
-ALTER TABLE devices ALTER COLUMN max_contacts SET DEFAULT 1;
-ALTER TABLE devices ALTER COLUMN codecs       SET DEFAULT 'ulaw,alaw,gsm,g726,g722';
+ALTER TABLE sip_devices ALTER COLUMN max_contacts SET DEFAULT 1;
+ALTER TABLE sip_devices ALTER COLUMN codecs       SET DEFAULT 'ulaw,alaw,gsm,g726,g722';
 
 COMMIT;

@@ -167,14 +167,14 @@ const SELECT_JOINED = `
          d.max_contacts, d.codecs, d.transport, d.label, d.ring, d.extra
   FROM extensions e
   LEFT JOIN tenants t ON t.id = e.tenant_id
-  LEFT JOIN devices d ON d.extension_id = e.id
+  LEFT JOIN sip_devices d ON d.extension_id = e.id
 `;
 
 // Raw single-device select (aliased so the device mappers can be reused).
 const SELECT_DEVICE = `
   SELECT id AS device_id, tech, sip_username, sip_secret, webrtc,
          max_contacts, codecs, transport, label, ring, extra
-  FROM devices
+  FROM sip_devices
 `;
 
 export class AsteriskExtension {
@@ -268,7 +268,7 @@ export class AsteriskExtension {
       const extensionId = extRes.rows[0].id;
 
       await client.query(
-        `INSERT INTO devices
+        `INSERT INTO sip_devices
           (tenant_id, extension_id, tech, sip_username, sip_secret, webrtc, max_contacts, codecs, transport, label, ring, extra)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
         [
@@ -334,7 +334,7 @@ export class AsteriskExtension {
         const extensionId = extRes.rows[0].id;
         createdIds.push(extensionId);
         await client.query(
-          `INSERT INTO devices
+          `INSERT INTO sip_devices
             (tenant_id, extension_id, tech, sip_username, sip_secret, webrtc, max_contacts, codecs, transport, label, ring, extra)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
           [
@@ -403,9 +403,9 @@ export class AsteriskExtension {
       if (input.transport !== undefined) {
         // Primary device = earliest-created non-webphone device under this extension.
         await client.query(
-          `UPDATE devices SET transport = $1, updated_at = NOW()
+          `UPDATE sip_devices SET transport = $1, updated_at = NOW()
              WHERE id = (
-               SELECT id FROM devices
+               SELECT id FROM sip_devices
                 WHERE extension_id = $2 AND sip_username NOT LIKE $3
                 ORDER BY created_at ASC LIMIT 1
              )`,
@@ -446,7 +446,7 @@ export class AsteriskExtension {
   /** Add a device to an existing extension. Returns the new device id. */
   static async addDevice(input) {
     const res = await asteriskQuery(
-      `INSERT INTO devices
+      `INSERT INTO sip_devices
         (tenant_id, extension_id, tech, sip_username, sip_secret, webrtc, max_contacts, codecs, transport, label, ring, extra)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
        RETURNING id`,
@@ -469,7 +469,7 @@ export class AsteriskExtension {
   }
 
   static async removeDevice(deviceId) {
-    await asteriskQuery(`DELETE FROM devices WHERE id = $1`, [deviceId]);
+    await asteriskQuery(`DELETE FROM sip_devices WHERE id = $1`, [deviceId]);
   }
 
   /** Fetch one device by (tenant, sip_username). `internal` includes the decrypted secret. */
@@ -496,7 +496,7 @@ export class AsteriskExtension {
     const res = await asteriskQuery(
       `SELECT id AS device_id, tenant_id, extension_id, tech, sip_username, sip_secret,
               webrtc, max_contacts, codecs, transport, label, ring, extra
-         FROM devices WHERE id = $1`,
+         FROM sip_devices WHERE id = $1`,
       [deviceId]
     );
     if (!res.rows.length) return null;
@@ -508,7 +508,7 @@ export class AsteriskExtension {
   /** Replace a single device's SIP secret (encrypted) by device id. */
   static async setDeviceSecret(deviceId, plaintextSecret) {
     await asteriskQuery(
-      `UPDATE devices SET sip_secret = $1, updated_at = NOW() WHERE id = $2`,
+      `UPDATE sip_devices SET sip_secret = $1, updated_at = NOW() WHERE id = $2`,
       [encryptSecret(plaintextSecret), deviceId]
     );
     return plaintextSecret;
@@ -562,7 +562,7 @@ export class AsteriskExtension {
     // (sip_username ending in "-wp"), so remove stays symmetric with detection and also
     // tears down legacy nested names (e.g. "t1003-500-1-wp") that predate canonical naming.
     const res = await asteriskQuery(
-      `DELETE FROM devices WHERE extension_id = $1 AND sip_username LIKE $2`,
+      `DELETE FROM sip_devices WHERE extension_id = $1 AND sip_username LIKE $2`,
       [extensionId, `%${WEBPHONE_SUFFIX}`]
     );
     return res.rowCount > 0;
@@ -571,7 +571,7 @@ export class AsteriskExtension {
   /** Replace the BASE device's SIP secret (encrypted). Leaves the webphone device alone. */
   static async setSecret(extensionId, plaintextSecret) {
     await asteriskQuery(
-      `UPDATE devices SET sip_secret = $1, updated_at = NOW()
+      `UPDATE sip_devices SET sip_secret = $1, updated_at = NOW()
          WHERE extension_id = $2 AND sip_username NOT LIKE $3`,
       [encryptSecret(plaintextSecret), extensionId, `%${WEBPHONE_SUFFIX}`]
     );
