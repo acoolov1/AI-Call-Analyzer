@@ -1,0 +1,15 @@
+---
+description: WiseCall project conventions
+alwaysApply: true
+---
+
+# WiseCall conventions
+
+- Monorepo (pnpm + Turborepo): programs that run on their own go in `apps/`, code shared by several apps goes in `packages/`. See `docs/STRUCTURE.md` before adding folders.
+- Keep code comments minimal; only explain constraints the code can't show.
+- Never remove or change `WISECALL_CRED_SECRET` in `apps/backend/.env`. Never commit `.env`, `.env.local`, `*.bak` or any secret value.
+- Preserve the FreePBX/VitalPBX design comments in the Asterisk code (`apps/backend/src/pbx/asterisk/`, `packages/types/src/asterisk.ts`, Asterisk frontend views).
+- Migrations in `packages/db/migrations/asterisk/` are re-applied in full by the runner, so every file must be safe to re-run.
+- Shared API data shapes live in `@wisecall/types`; don't redefine them inside the apps.
+- After frontend changes: `pnpm --filter @wisecall/frontend build && pm2 restart wisecall-frontend --update-env`. After backend changes: `pm2 restart wisecall-backend --update-env`.
+- The Asterisk servers are live with tenants; never run destructive commands against them.
