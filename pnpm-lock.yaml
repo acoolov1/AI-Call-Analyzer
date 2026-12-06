@@ -127,6 +127,9 @@ importers:
       '@types/react-dom':
         specifier: ^18.2.18
         version: 18.3.7(@types/react@18.3.27)
+      '@wisecall/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       autoprefixer:
         specifier: ^10.4.18
         version: 10.4.18(postcss@8.4.35)
@@ -147,6 +150,8 @@ importers:
         version: 5.9.3
 
   apps/marketing: {}
+
+  packages/config: {}
 
 packages:
 
