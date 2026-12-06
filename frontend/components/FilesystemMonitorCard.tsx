@@ -47,31 +47,30 @@ function DirEntry({ entry, depth }: { entry: FsEntry; depth: number }) {
 
   const indent = 12 + depth * 18
 
-  if (!entry.isDir) {
-    return (
-      <div className="row file" style={{ paddingLeft: indent + 22 }}>
-        <FileIcon size={14} className="f-icon" />
-        <span className="f-name">{entry.name}</span>
-        {entry.isSymlink && <span className="sym">link</span>}
-        <span className="f-meta">{formatBytes(entry.sizeBytes)}</span>
-        <span className="f-meta f-time">{timeAgo(entry.modified)}</span>
-      </div>
-    )
-  }
-
+  // One return for files and folders so both get the scoped <style jsx> rules below.
   return (
-    <div className="dir">
-      <button type="button" className={`row dir-row ${open ? 'open' : ''}`} style={{ paddingLeft: indent }} onClick={() => setOpen((v) => !v)}>
-        <ChevronRight size={14} className="chev" />
-        {open ? <FolderOpen size={14} className="d-icon" /> : <Folder size={14} className="d-icon" />}
-        <span className="f-name dir-name">{entry.name}</span>
-        {entry.heavy && <span className="heavy">heavy</span>}
-        {entry.isSymlink && <span className="sym">link</span>}
-        <span className="f-meta" title={entry.childCount != null ? `${entry.childCount} items` : undefined}>
-          {entry.sizeBytes != null ? formatBytes(entry.sizeBytes) : entry.childCount != null ? `${entry.childCount} items` : ''}
-        </span>
-        <span className="f-meta f-time">{timeAgo(entry.modified)}</span>
-      </button>
+    <div className={entry.isDir ? 'dir' : undefined}>
+      {entry.isDir ? (
+        <button type="button" className={`row dir-row ${open ? 'open' : ''}`} style={{ paddingLeft: indent }} onClick={() => setOpen((v) => !v)}>
+          <ChevronRight size={14} className="chev" />
+          {open ? <FolderOpen size={14} className="d-icon" /> : <Folder size={14} className="d-icon" />}
+          <span className="f-name dir-name">{entry.name}</span>
+          {entry.heavy && <span className="heavy">heavy</span>}
+          {entry.isSymlink && <span className="sym">link</span>}
+          <span className="f-meta" title={entry.childCount != null ? `${entry.childCount} items` : undefined}>
+            {entry.sizeBytes != null ? formatBytes(entry.sizeBytes) : entry.childCount != null ? `${entry.childCount} items` : ''}
+          </span>
+          <span className="f-meta f-time">{timeAgo(entry.modified)}</span>
+        </button>
+      ) : (
+        <div className="row file" style={{ paddingLeft: indent + 22 }}>
+          <FileIcon size={14} className="f-icon" />
+          <span className="f-name">{entry.name}</span>
+          {entry.isSymlink && <span className="sym">link</span>}
+          <span className="f-meta">{formatBytes(entry.sizeBytes)}</span>
+          <span className="f-meta f-time">{timeAgo(entry.modified)}</span>
+        </div>
+      )}
       {open && (
         <div className="children">
           {isLoading ? (
