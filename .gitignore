@@ -58,3 +58,7 @@ calls-history.json
 
 # Redis dump
 dump.rdb
+
+# Build caches
+*.tsbuildinfo
+.turbo/
