@@ -10,7 +10,6 @@ const requiredEnvVars = [
 const optionalEnvVars = {
   PORT: 3000,
   NODE_ENV: 'development',
-  REDIS_URL: 'redis://localhost:6379',
   FRONTEND_URL: 'http://localhost:3001',
   GOOGLE_OAUTH_REDIRECT_URI: '',
   INTEGRATIONS_ENCRYPTION_KEY: '',
@@ -91,9 +90,6 @@ export const config = {
   },
   integrations: {
     encryptionKey: process.env.INTEGRATIONS_ENCRYPTION_KEY || '',
-  },
-  redis: {
-    url: process.env.REDIS_URL,
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'change-me-in-production',

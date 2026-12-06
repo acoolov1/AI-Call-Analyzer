@@ -108,10 +108,6 @@ export class AdminSystemController {
           status: 'unknown',
           message: 'Checking...',
           connections: 0
-        },
-        redis: {
-          status: 'disabled',
-          message: 'Redis not configured'
         }
       };
       

@@ -80,11 +80,7 @@ router.patch('/devices/:deviceId', DevicesController.update);
 router.delete('/devices/:deviceId', DevicesController.remove);
 router.get('/devices/:deviceId/download', DevicesController.download);
 
-// Yealink provisioning (authenticated CRUD)
-router.get('/yealink/provisions', YealinkProvisionController.list);
-router.post('/yealink/provisions', YealinkProvisionController.upsert);
-router.delete('/yealink/provisions/:extensionId', YealinkProvisionController.remove);
-router.get('/yealink/provisions/:extensionId/download', YealinkProvisionController.download);
+// Yealink provisioning logs
 router.get('/yealink/provision-logs', YealinkProvisionController.listLogs);
 
 // Global (instance-wide) provisioning settings — used by the Asterisk side

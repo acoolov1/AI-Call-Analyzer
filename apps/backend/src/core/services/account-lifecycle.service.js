@@ -84,7 +84,6 @@ export class AccountLifecycleService {
       }));
 
       const deletionSteps = [
-        ['billingMonths', 'DELETE FROM billing_months WHERE account_id = $1'],
         ['deviceProvisionLogs', 'DELETE FROM device_provision_logs WHERE account_id = $1'],
         ['deviceExtensions', 'DELETE FROM device_extensions WHERE account_id = $1'],
         ['devices', 'DELETE FROM asterisk.hardware_devices WHERE account_id = $1'],

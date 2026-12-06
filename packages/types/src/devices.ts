@@ -80,29 +80,6 @@ export interface UpdateDeviceParams extends Partial<CreateDeviceParams> {
   deviceId: string
 }
 
-export interface YealinkProvision {
-  id: string;
-  userId: string;
-  extensionId: string;
-  macAddress: string;
-  sipPort: number;
-  transportType: number;
-  lineKeys: LineKeyConfig[];
-  deviceModel?: string | null;
-  hasWebPassword: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface UpsertProvisionParams {
-  extensionId: string;
-  macAddress: string;
-  sipPort?: number;
-  transportType?: number;
-  lineKeys?: LineKeyConfig[];
-  webPassword?: string;
-}
-
 export interface GlobalProvisionSettingsResponse {
   provisionSettings: ProvisionSettings
 }

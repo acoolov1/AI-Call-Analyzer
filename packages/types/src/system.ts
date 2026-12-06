@@ -65,10 +65,6 @@ export interface SystemMetrics {
       message: string;
       connections?: number;
     };
-    redis: {
-      status: string;
-      message: string;
-    };
   };
   network: {
     interfaces: string[];

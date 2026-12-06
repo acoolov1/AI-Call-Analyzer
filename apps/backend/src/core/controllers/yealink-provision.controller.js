@@ -8,7 +8,6 @@ import { GlobalSettings } from '../models/GlobalSettings.js';
 import { AsteriskTenant } from '../../pbx/asterisk/tenant/tenant.model.js';
 import { buildAsteriskYealinkAccounts } from '../../pbx/asterisk/devices/asterisk-device-link.service.js';
 import { logger } from '../../utils/logger.js';
-import { ForbiddenError } from '../../utils/errors.js';
 import { requirePermission } from '../../utils/require-permission.js';
 import { resolveTargetAccountId } from '../../utils/account-scope.js';
 
@@ -20,27 +19,6 @@ function validateMac(raw) {
 }
 
 export class YealinkProvisionController {
-  static getTargetUserId(req) {
-    const requestedUserId = req.query.userId;
-    if (!requestedUserId) return req.user.id;
-    if (!req.user.isAdmin) {
-      throw new ForbiddenError('Only admins can access other users\' settings');
-    }
-    return String(requestedUserId);
-  }
-
-  /**
-   * GET /api/v1/yealink/provisions
-   * Deprecated: provisioning is device-centric now. Use /api/v1/devices.
-   */
-  static async list(req, res, next) {
-    try {
-      res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices.' });
-    } catch (err) {
-      next(err);
-    }
-  }
-
   static async listLogs(req, res, next) {
     try {
       await requirePermission(req, 'yealink_provision.view');
@@ -52,42 +30,6 @@ export class YealinkProvisionController {
         DeviceProvisionLog.countByAccount(accountId),
       ]);
       res.json({ success: true, logs, total });
-    } catch (err) {
-      next(err);
-    }
-  }
-
-  /**
-   * POST /api/v1/yealink/provisions
-   * Deprecated: provisioning is device-centric now. Use /api/v1/devices.
-   */
-  static async upsert(req, res, next) {
-    try {
-      return res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices.' });
-    } catch (err) {
-      next(err);
-    }
-  }
-
-  /**
-   * DELETE /api/v1/yealink/provisions/:extensionId
-   * Deprecated: provisioning is device-centric now. Use /api/v1/devices.
-   */
-  static async remove(req, res, next) {
-    try {
-      return res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices.' });
-    } catch (err) {
-      next(err);
-    }
-  }
-
-  /**
-   * GET /api/v1/yealink/provisions/:extensionId/download
-   * Deprecated: configs are per-device now. Use /api/v1/devices/:deviceId/download.
-   */
-  static async download(req, res, next) {
-    try {
-      return res.status(410).json({ success: false, error: 'Deprecated. Use /api/v1/devices/:deviceId/download.' });
     } catch (err) {
       next(err);
     }

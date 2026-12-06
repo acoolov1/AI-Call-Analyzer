@@ -563,14 +563,6 @@ export default function SystemMonitorPage() {
                     <span className="service-hint">{metrics.services.database.connections} connections</span>
                   )}
                 </div>
-
-                <div className="service-item">
-                  <span className="service-name">Redis</span>
-                  <span className={`service-badge ${getStatusClass(metrics?.services.redis.status || 'unknown')}`}>
-                    {getStatusLabel(metrics?.services.redis.status || 'unknown')}
-                  </span>
-                  <span className="service-message">{metrics?.services.redis.message}</span>
-                </div>
               </div>
             </div>
           </div>
