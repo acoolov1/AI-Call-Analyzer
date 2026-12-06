@@ -7,12 +7,12 @@ import { query } from '../../config/database.js';
 
 const execAsync = promisify(exec);
 
-// Project root resolved from this file's location (controllers -> src -> backend -> <root>),
+// Project root resolved from this file's location (controllers -> src -> backend -> apps -> <root>),
 // so the project can be renamed/moved with no code changes. Override with WISECALL_ROOT.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROJECT_ROOT = process.env.WISECALL_ROOT || path.resolve(__dirname, '../../../..');
-const BACKEND_DIR = path.join(PROJECT_ROOT, 'backend');
-const FRONTEND_DIR = path.join(PROJECT_ROOT, 'frontend');
+const PROJECT_ROOT = process.env.WISECALL_ROOT || path.resolve(__dirname, '../../../../..');
+const BACKEND_DIR = path.join(PROJECT_ROOT, 'apps', 'backend');
+const FRONTEND_DIR = path.join(PROJECT_ROOT, 'apps', 'frontend');
 
 export class AdminSystemController {
   static async getSystemMetrics(req, res) {

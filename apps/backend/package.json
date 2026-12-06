@@ -1,5 +1,5 @@
 {
-  "name": "ai-call-analysis-backend",
+  "name": "@wisecall/backend",
   "version": "1.0.0",
   "type": "module",
   "description": "Backend API for WiseCall phone system with AI analytics",
@@ -34,6 +34,7 @@
     "pg": "^8.11.3",
     "pino": "^8.17.2",
     "pino-pretty": "^10.3.1",
+    "ssh2": "^1.17.0",
     "ssh2-sftp-client": "^9.1.0",
     "ws": "^8.18.0"
   },

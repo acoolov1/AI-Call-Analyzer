@@ -1,0 +1,12 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+onlyBuiltDependencies:
+  - msgpackr-extract
+  - unrs-resolver
+
+# Optional native speedups for ssh2; no compiler on the server, ssh2 uses its JS fallback.
+ignoredBuiltDependencies:
+  - cpu-features
+  - ssh2

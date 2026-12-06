@@ -2,8 +2,8 @@
 // project can live at any path (e.g. renamed/moved) with no edits required.
 const path = require('path');
 const ROOT = __dirname;
-const BACKEND = path.join(ROOT, 'backend');
-const FRONTEND = path.join(ROOT, 'frontend');
+const BACKEND = path.join(ROOT, 'apps', 'backend');
+const FRONTEND = path.join(ROOT, 'apps', 'frontend');
 
 module.exports = {
   apps: [
@@ -14,7 +14,8 @@ module.exports = {
       interpreter: 'node',
       env: {
         NODE_ENV: 'production',
-        PORT: 3000
+        PORT: 3000,
+        WISECALL_ROOT: ROOT
       },
       instances: 1,
       autorestart: true,
@@ -28,12 +29,14 @@ module.exports = {
     {
       name: 'wisecall-frontend',
       cwd: FRONTEND,
-      script: 'node_modules/.bin/next',
+      // pnpm's .bin/next is a shell wrapper, so point node at the real entry.
+      script: 'node_modules/next/dist/bin/next',
       args: 'start',
       interpreter: 'node',
       env: {
         NODE_ENV: 'production',
-        PORT: 3001
+        PORT: 3001,
+        WISECALL_ROOT: ROOT
       },
       instances: 1,
       autorestart: true,
