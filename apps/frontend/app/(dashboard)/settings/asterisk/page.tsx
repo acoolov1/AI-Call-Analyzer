@@ -85,7 +85,7 @@ export default function AsteriskIntegrationPage() {
           {notConfigured && (
             <div className="settings-message info">
               The Asterisk database is not configured yet. Set <code>ASTERISK_DATABASE_URL</code> and run
-              <code> npm run setup-asterisk-db</code> on the backend to enable this integration.
+              <code> pnpm --filter @wisecall/backend setup-asterisk-db</code> on the backend to enable this integration.
             </div>
           )}
 

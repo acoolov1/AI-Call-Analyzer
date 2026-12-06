@@ -16,7 +16,7 @@
 --   auth_mode='userpass' -> credentials; endpoint gets outbound_auth + a type=auth object,
 --                           and (when register='send') a type=registration object.
 --
--- Secret column (auth_password) is stored encrypted via backend/src/utils/crypto.js.
+-- Secret column (auth_password) is stored encrypted via apps/backend/src/utils/crypto.js.
 
 BEGIN;
 

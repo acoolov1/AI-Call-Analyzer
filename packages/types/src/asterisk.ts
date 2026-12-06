@@ -139,7 +139,7 @@ export interface AsteriskExtension {
   tenantId: string
   extension: string
   type: AsteriskExtensionType
-  // Loose ref to a core (Supabase) app user assigned to a user-type extension; null otherwise.
+  // Loose ref to a core app user assigned to a user-type extension; null otherwise.
   assignedUserId: string | null
   displayName: string
   email: string | null

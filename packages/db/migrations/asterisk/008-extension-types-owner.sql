@@ -8,7 +8,7 @@
 --                  | 'room'. Drives the same type grouping + per-type permission gating
 --                  (extensions.users|departments|common_area|rooms.<action>) as FreePBX.
 --
---   assigned_user_id  Loose reference to a core (Supabase) app user, exactly like account_id
+--   assigned_user_id  Loose reference to a core app user, exactly like account_id
 --                  elsewhere (no cross-DB FK) — the SAME "assigned user" concept as the
 --                  FreePBX side (user_extensions link). A 'user'-type extension is assigned
 --                  to an app user; this powers the per-user top-left webphone launcher and
@@ -41,6 +41,6 @@ CREATE INDEX IF NOT EXISTS idx_asterisk_extensions_assigned_user_id
 COMMENT ON COLUMN extensions.type IS
   'FreePBX-style extension type: user|department|common_area|room (type grouping + per-type permissions)';
 COMMENT ON COLUMN extensions.assigned_user_id IS
-  'Loose ref to a core (Supabase) app user assigned to a user-type extension (FreePBX assigned-user concept; per-user webphone/access); null for shared types';
+  'Loose ref to a core app user assigned to a user-type extension (FreePBX assigned-user concept; per-user webphone/access); null for shared types';
 
 COMMIT;

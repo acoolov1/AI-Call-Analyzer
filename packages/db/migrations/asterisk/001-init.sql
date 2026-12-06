@@ -1,13 +1,13 @@
 -- Asterisk Integration - Phase 1 schema
 -- This runs against the SEPARATE local PostgreSQL database (wisecall_asterisk),
--- never against the Supabase-backed core/FreePBX database.
+-- never against the core/FreePBX database.
 --
 -- Notes:
---   * account_id is a LOGICAL reference to accounts.id in the core (Supabase) DB.
+--   * account_id is a LOGICAL reference to accounts.id in the core DB.
 --     There is intentionally no cross-database foreign key; integrity is enforced
 --     in the application layer.
 --   * Secret columns (ssh_private_key, ami_secret, ari_password, ssh_passphrase)
---     store values encrypted via backend/src/utils/crypto.js (aes-256-gcm).
+--     store values encrypted via apps/backend/src/utils/crypto.js (aes-256-gcm).
 
 BEGIN;
 

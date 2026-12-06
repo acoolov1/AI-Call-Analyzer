@@ -12,7 +12,7 @@ const DB_PACKAGE_DIR = path.dirname(require.resolve('@wisecall/db/package.json')
  * `asterisk` schema of the local `wisecall` database (the Asterisk pool pins
  * search_path=asterisk). Migrations are idempotent (CREATE TABLE IF NOT EXISTS /
  * CREATE SEQUENCE IF NOT EXISTS) and use unprefixed names (extensions, devices, …).
- * This is a MANUAL tool (run via `npm run setup-asterisk-db`); it is NOT run on boot.
+ * This is a MANUAL tool (run via `pnpm --filter @wisecall/backend setup-asterisk-db`); it is NOT run on boot.
  */
 async function setupAsteriskDatabase() {
   if (!isAsteriskDbConfigured()) {

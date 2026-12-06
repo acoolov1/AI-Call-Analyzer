@@ -8,7 +8,7 @@
 --   extensions -> the logical user/mailbox (the number people dial)
 --   devices    -> the PJSIP endpoint/auth/aor that actually registers
 --
--- Secret columns (sip_secret) are stored encrypted via backend/src/utils/crypto.js.
+-- Secret columns (sip_secret) are stored encrypted via apps/backend/src/utils/crypto.js.
 
 BEGIN;
 

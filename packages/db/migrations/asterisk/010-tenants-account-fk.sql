@@ -2,7 +2,7 @@
 --
 -- Background: migration 001 created account_id as a LOGICAL reference with no FK, because
 -- the Asterisk data used to live in a SEPARATE database (wisecall_asterisk) from the
--- Supabase-backed core. After the Phase C consolidation, core + asterisk live in the SAME
+-- core database. After the Phase C consolidation, core + asterisk live in the SAME
 -- `wisecall` database (schemas core / asterisk), so we can and should enforce the link at
 -- the DB level — closing the gap where the FreePBX tables had FKs but asterisk.tenants did
 -- not (an account delete could orphan a tenant row + leave it live on the box).

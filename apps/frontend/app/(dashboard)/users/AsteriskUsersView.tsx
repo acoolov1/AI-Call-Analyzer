@@ -97,7 +97,7 @@ export default function AsteriskUsersView() {
   const targetAccountId = effectiveAccountId
   const timezones = useMemo(() => getCommonTimezones(), [])
 
-  // Identity (core Supabase): super-admins use the admin-members API; account users use the
+  // Identity (core): super-admins use the admin-members API; account users use the
   // account-scoped API. Both honor the selected account so impersonation works correctly.
   const adminMembersQuery = usePrimaryAccountMembers(targetAccountId, {
     enabled: !!targetAccountId && isPlatformAdmin,
