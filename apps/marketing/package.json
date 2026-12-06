@@ -1,0 +1,7 @@
+{
+  "name": "@wisecall/marketing",
+  "private": true,
+  "scripts": {
+    "deploy": "sudo install -m 0644 index.html /var/www/wisecall.co/index.html"
+  }
+}
