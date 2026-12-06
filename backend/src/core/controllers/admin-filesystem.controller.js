@@ -19,19 +19,15 @@ const PROJECT_ROOT = fs.realpathSync(
 const HEAVY_DIRS = ['node_modules', '.next', '.git'];
 const FIND_PRUNE = HEAVY_DIRS.map((d) => `-not -path '*/${d}/*'`).join(' ');
 
-// Simple in-memory cache for the (heavier) metrics payload.
-let metricsCache = { at: 0, data: null };
-const METRICS_TTL_MS = 60 * 1000;
-
 // Disk browser: whole root filesystem. Pseudo filesystems are hidden from the root listing.
 const DISK_ROOT = '/';
 const HIDDEN_AT_ROOT = new Set(['proc', 'sys', 'dev', 'run']);
 
 // Directory sizes for the disk browser, from one `du` pass over the root filesystem.
 // sudo -n so root-owned dirs (/root, postgres data) are counted; falls back to an unprivileged du.
+// Rescanned on each page load (root listing with ?fresh=1); folder expansions reuse that scan.
 const SIZE_DEPTH = 4;
-const SIZES_TTL_MS = 10 * 60 * 1000;
-let sizesCache = { at: 0, map: new Map() };
+let lastSizes = null;
 let sizesInFlight = null;
 
 async function computeDirSizes() {
@@ -49,17 +45,15 @@ async function computeDirSizes() {
   return map;
 }
 
-/** Cached size map; first call waits for the scan, later calls refresh in the background. */
-async function getDirSizes() {
-  const stale = Date.now() - sizesCache.at > SIZES_TTL_MS;
-  if (stale && !sizesInFlight) {
+/** Size map from a new scan when `fresh` (or none yet), else the last scan. Concurrent scans are shared. */
+async function getDirSizes(fresh) {
+  if (!fresh && lastSizes) return lastSizes;
+  if (!sizesInFlight) {
     sizesInFlight = computeDirSizes()
-      .then((map) => { sizesCache = { at: Date.now(), map }; })
-      .catch((error) => console.error('Error computing directory sizes:', error))
+      .then((map) => { lastSizes = map; return map; })
       .finally(() => { sizesInFlight = null; });
   }
-  if (!sizesCache.at && sizesInFlight) await sizesInFlight;
-  return sizesCache;
+  return sizesInFlight;
 }
 
 /** Resolve a user-supplied absolute path to its real path, or null if it doesn't exist. */
@@ -84,10 +78,6 @@ export class AdminFilesystemController {
    */
   static async getFilesystemMetrics(req, res) {
     try {
-      if (metricsCache.data && Date.now() - metricsCache.at < METRICS_TTL_MS) {
-        return res.json({ ...metricsCache.data, cached: true });
-      }
-
       const R = PROJECT_ROOT;
       const opts = { maxBuffer: 20 * 1024 * 1024, timeout: 25000 };
 
@@ -180,10 +170,8 @@ export class AdminFilesystemController {
         topLevel,
         recentFiles,
         disk: diskInfo,
-        cached: false,
       };
 
-      metricsCache = { at: Date.now(), data };
       res.json(data);
     } catch (error) {
       console.error('Error fetching filesystem metrics:', error);
@@ -207,7 +195,7 @@ export class AdminFilesystemController {
         return res.status(400).json({ error: 'Not a directory' });
       }
 
-      const { at: sizesAt, map: sizes } = await getDirSizes();
+      const sizes = await getDirSizes(req.query.fresh === '1');
 
       let dirents;
       let restricted = false;
@@ -268,7 +256,6 @@ export class AdminFilesystemController {
         path: target,
         parent: target === DISK_ROOT ? null : path.dirname(target),
         restricted,
-        sizesAt: sizesAt ? new Date(sizesAt).toISOString() : null,
         entries,
       });
     } catch (error) {

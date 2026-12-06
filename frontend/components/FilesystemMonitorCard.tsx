@@ -178,7 +178,7 @@ function DirEntry({ entry, depth }: { entry: FsEntry; depth: number }) {
 
 export default function FilesystemMonitorCard() {
   const { data: fs, isLoading, error } = useFilesystemMetrics()
-  const root = useDirectoryListing('/')
+  const root = useDirectoryListing('/', true)
 
   if (isLoading) {
     return (
@@ -281,9 +281,7 @@ export default function FilesystemMonitorCard() {
           <div className="section-title">
             <FolderTree size={15} />
             <span>Disk Browser</span>
-            <span className="note">
-              whole disk · folder sizes {root.data?.sizesAt ? `as of ${timeAgo(root.data.sizesAt)}` : 'refresh every 10 min'}
-            </span>
+            <span className="note">whole disk · sizes scanned on page load</span>
           </div>
           <div className="browser">
             {root.isLoading ? (

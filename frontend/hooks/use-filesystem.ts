@@ -28,7 +28,6 @@ export interface FilesystemMetrics {
     availBytes: number;
     percentUsed: number;
   };
-  cached: boolean;
 }
 
 export interface FsEntry {
@@ -46,7 +45,6 @@ export interface FsDirListing {
   path: string;
   parent: string | null;
   restricted: boolean;
-  sizesAt: string | null;
   entries: FsEntry[];
 }
 
@@ -58,22 +56,23 @@ export function useFilesystemMetrics() {
       return data;
     },
     refetchInterval: false,
-    staleTime: 60000,
+    staleTime: 0,
     retry: 2,
   });
 }
 
-export function useDirectoryListing(dirPath: string | null) {
+/** `fresh` rescans folder sizes on the server (used for the root listing on page load). */
+export function useDirectoryListing(dirPath: string | null, fresh = false) {
   return useQuery<FsDirListing>({
     queryKey: ['filesystem-dir', dirPath],
     queryFn: async () => {
       const { data } = await apiClient.get('/api/v1/admin/filesystem/dir', {
-        params: { path: dirPath },
+        params: { path: dirPath, ...(fresh ? { fresh: 1 } : {}) },
       });
       return data;
     },
     enabled: dirPath !== null,
-    staleTime: 30000,
+    staleTime: 0,
     retry: 1,
   });
 }
