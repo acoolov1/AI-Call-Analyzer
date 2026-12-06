@@ -2,10 +2,10 @@ import { getPool, query, closePool } from '../../../config/database.js';
 import { logger } from '../../../utils/logger.js';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const require = createRequire(import.meta.url);
+const DB_PACKAGE_DIR = path.dirname(require.resolve('@wisecall/db/package.json'));
 
 async function run() {
   try {
@@ -14,7 +14,7 @@ async function run() {
     getPool();
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const sqlPath = path.join(__dirname, '../../../config/migrations/add-asterisk-integration-permissions.sql');
+    const sqlPath = path.join(DB_PACKAGE_DIR, 'migrations', 'core', 'add-asterisk-integration-permissions.sql');
     const sql = fs.readFileSync(sqlPath, 'utf8');
     await query(sql);
 

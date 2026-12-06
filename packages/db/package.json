@@ -1,0 +1,6 @@
+{
+  "name": "@wisecall/db",
+  "private": true,
+  "version": "0.0.0",
+  "files": ["migrations"]
+}

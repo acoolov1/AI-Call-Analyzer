@@ -14,6 +14,9 @@ importers:
 
   apps/backend:
     dependencies:
+      '@wisecall/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       axios:
         specifier: ^1.13.2
         version: 1.13.2
@@ -152,6 +155,8 @@ importers:
   apps/marketing: {}
 
   packages/config: {}
+
+  packages/db: {}
 
 packages:
 
