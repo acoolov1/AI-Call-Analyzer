@@ -1,5 +1,5 @@
-import { query } from '../../config/database.js';
-import { BadRequestError, NotFoundError } from '../../utils/errors.js';
+import { query } from '../../config/database.ts';
+import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
 
 const TENANT_ROLE_VALUES = ['account_owner', 'account_admin', 'user'];
 

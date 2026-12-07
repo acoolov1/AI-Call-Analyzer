@@ -1,4 +1,4 @@
-import { logger } from '../utils/logger.js';
+import { logger } from '../utils/logger.ts';
 
 // Simple in-memory metrics (replace with proper metrics service in production)
 const metrics = {

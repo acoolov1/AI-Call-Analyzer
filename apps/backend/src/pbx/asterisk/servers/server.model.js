@@ -1,5 +1,5 @@
 import { asteriskQuery } from '../db.js';
-import { encryptSecret, decryptSecret } from '../../../utils/crypto.js';
+import { encryptSecret, decryptSecret } from '../../../utils/crypto.ts';
 
 const SECRET_FIELDS = ['ssh_private_key', 'ssh_passphrase', 'ami_secret', 'ari_password'];
 

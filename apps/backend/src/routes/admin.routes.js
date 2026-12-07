@@ -11,7 +11,7 @@ import { AdminMembersController } from '../core/controllers/admin-members.contro
 import { AdminPermissionsController } from '../core/controllers/admin-permissions.controller.js';
 import { GlobalSettingsController } from '../core/controllers/global-settings.controller.js';
 import { requireSuperAdmin } from '../middleware/admin.middleware.js';
-import { requirePerm } from '../utils/require-permission.js';
+import { requirePerm } from '../utils/require-permission.ts';
 import { authenticate } from '../middleware/auth.middleware.js';
 
 const router = express.Router();

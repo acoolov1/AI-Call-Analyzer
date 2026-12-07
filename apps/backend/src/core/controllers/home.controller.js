@@ -1,4 +1,4 @@
-import { ForbiddenError } from '../../utils/errors.js';
+import { ForbiddenError } from '../../utils/errors.ts';
 import { HomeSummaryService } from '../services/home-summary.service.js';
 
 function ensureHomeAccess(req) {

@@ -1,4 +1,4 @@
-import { logger } from '../../utils/logger.js';
+import { logger } from '../../utils/logger.ts';
 
 function sanitizeAdtranQuoted(value) {
   // Adtran running-config uses double quotes for many fields; avoid breaking syntax.

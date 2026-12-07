@@ -5,9 +5,9 @@ import { AsteriskServer } from '../server.model.js';
 import { getVersionProfile } from '../../version-profiles/index.js';
 import { execOnce, putFile } from '../../connection/ssh.client.js';
 import { checkServerHealth } from '../health.service.js';
-import { generateStrongPassword } from '../../../../utils/crypto.js';
-import { config } from '../../../../config/env.js';
-import { logger } from '../../../../utils/logger.js';
+import { generateStrongPassword } from '../../../../utils/crypto.ts';
+import { config } from '../../../../config/env.ts';
+import { logger } from '../../../../utils/logger.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { query } from '../../config/database.js';
+import { query } from '../../config/database.ts';
 
 const execAsync = promisify(exec);
 

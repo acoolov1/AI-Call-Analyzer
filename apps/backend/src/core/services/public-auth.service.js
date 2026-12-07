@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { config } from '../../config/env.js';
+import { config } from '../../config/env.ts';
 import { AccountProvisioningService } from './account-provisioning.service.js';
 import { EmailIntegrationService } from './email-integration.service.js';
 import { hashPassword, createPasswordResetToken } from './auth.service.js';
 import { User } from '../models/User.js';
-import { BadRequestError } from '../../utils/errors.js';
+import { BadRequestError } from '../../utils/errors.ts';
 import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
 
 function normalizeText(value) {

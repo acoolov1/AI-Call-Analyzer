@@ -1,5 +1,5 @@
-import { UnauthorizedError } from '../utils/errors.js';
-import { logger } from '../utils/logger.js';
+import { UnauthorizedError } from '../utils/errors.ts';
+import { logger } from '../utils/logger.ts';
 import { User } from '../core/models/User.js';
 import { verifySessionToken } from '../core/services/auth.service.js';
 

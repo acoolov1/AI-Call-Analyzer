@@ -1,5 +1,5 @@
-import { getPool, query, closePool } from '../../../config/database.js';
-import { logger } from '../../../utils/logger.js';
+import { getPool, query, closePool } from '../../../config/database.ts';
+import { logger } from '../../../utils/logger.ts';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';

@@ -1,8 +1,8 @@
-import { config } from '../../../config/env.js';
+import { config } from '../../../config/env.ts';
 import { signWebphoneToken } from '../../../core/services/webphone-signaling.service.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { applyExtensions } from '../extensions/extension.service.js';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 // --------------------------------------------------------------------------------------
 // Webphone (WebRTC softphone) for the native Asterisk stack.

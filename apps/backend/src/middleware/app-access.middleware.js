@@ -1,4 +1,4 @@
-import { UnauthorizedError, ForbiddenError } from '../utils/errors.js';
+import { UnauthorizedError, ForbiddenError } from '../utils/errors.ts';
 import { User } from '../core/models/User.js';
 
 /**

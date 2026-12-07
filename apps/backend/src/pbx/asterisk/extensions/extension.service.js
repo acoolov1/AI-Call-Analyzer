@@ -7,7 +7,7 @@ import { tenantDir, ensureIncludeChain, reloadAsterisk } from '../apply.service.
 import { putFile } from '../connection/ssh.client.js';
 import { amiListAction } from '../connection/ami.client.js';
 import { getVersionProfile } from '../version-profiles/index.js';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 /**
  * Regenerate and apply ALL of a tenant's extension config to its Asterisk server:

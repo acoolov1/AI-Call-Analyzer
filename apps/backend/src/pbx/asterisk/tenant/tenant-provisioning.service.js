@@ -5,7 +5,7 @@ import { pickServerForNewTenant } from '../servers/placement.service.js';
 import { applyTenant, removeTenantConfig } from '../apply.service.js';
 import { applyRouting } from '../routing/route.service.js';
 import { execOnce } from '../connection/ssh.client.js';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 /**
  * Quick SSH liveness probe for the target box. Throws SERVER_UNREACHABLE (with a clear

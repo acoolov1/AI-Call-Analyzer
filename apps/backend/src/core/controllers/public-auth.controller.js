@@ -2,8 +2,8 @@ import { validationResult } from 'express-validator';
 import { PublicAuthService } from '../services/public-auth.service.js';
 import { login as authLogin, consumePasswordResetToken } from '../services/auth.service.js';
 import { GlobalSettings } from '../models/GlobalSettings.js';
-import { BadRequestError, ForbiddenError } from '../../utils/errors.js';
-import { logger } from '../../utils/logger.js';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
+import { logger } from '../../utils/logger.ts';
 
 function ensureValid(req) {
   const result = validationResult(req);

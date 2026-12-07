@@ -1,9 +1,9 @@
 import { AccountSettings } from '../models/AccountSettings.js';
 import { Account } from '../models/Account.js';
-import { logger } from '../../utils/logger.js';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../../utils/errors.js';
-import { resolveTargetAccountId } from '../../utils/account-scope.js';
-import { hasPermission, requirePermission } from '../../utils/require-permission.js';
+import { logger } from '../../utils/logger.ts';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../utils/errors.ts';
+import { resolveTargetAccountId } from '../../utils/account-scope.ts';
+import { hasPermission, requirePermission } from '../../utils/require-permission.ts';
 
 function sanitizeNonNegativeNumberOrNull(v) {
   if (v === null || v === undefined) return null;

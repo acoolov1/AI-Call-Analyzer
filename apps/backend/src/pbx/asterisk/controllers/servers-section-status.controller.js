@@ -3,8 +3,8 @@ import { AsteriskTrunk } from '../trunks/trunk.model.js';
 import { getSystemTrunkStatuses } from '../trunks/trunk.service.js';
 import { execOnce } from '../connection/ssh.client.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
 import { LOG_ALERT_DEFAULT_BYTES } from './servers-logs.controller.js';
 
 /**

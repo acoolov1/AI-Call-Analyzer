@@ -1,4 +1,4 @@
-import { BadRequestError } from '../../../utils/errors.js';
+import { BadRequestError } from '../../../utils/errors.ts';
 
 /**
  * Shared request-body validation for trunks, used by BOTH the per-tenant trunk controller and

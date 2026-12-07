@@ -1,5 +1,5 @@
 import { asteriskQuery, getAsteriskPool } from '../db.js';
-import { encryptSecret, decryptSecret } from '../../../utils/crypto.js';
+import { encryptSecret, decryptSecret } from '../../../utils/crypto.ts';
 
 /**
  * Trunk model for the Asterisk integration — the provider (SIP) connection used for

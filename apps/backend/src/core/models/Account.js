@@ -1,5 +1,5 @@
-import { query } from '../../config/database.js';
-import { NotFoundError } from '../../utils/errors.js';
+import { query } from '../../config/database.ts';
+import { NotFoundError } from '../../utils/errors.ts';
 
 function slugify(value) {
   return String(value || '')

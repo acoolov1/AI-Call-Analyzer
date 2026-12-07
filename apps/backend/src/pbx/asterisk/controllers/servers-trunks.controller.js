@@ -3,8 +3,8 @@ import { AsteriskServer } from '../servers/server.model.js';
 import { applySystemTrunks, getSystemTrunkStatuses } from '../trunks/trunk.service.js';
 import { parseTrunkBody, validateCoherence } from '../trunks/trunk.input.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
 
 /**
  * Box-level SYSTEM trunks (shared SIP provider lines for a whole Asterisk server, usable by

@@ -1,12 +1,12 @@
 import pg from 'pg';
-import { config } from './env.js';
-import { logger } from '../utils/logger.js';
+import { config } from './env.ts';
+import { logger } from '../utils/logger.ts';
 
 const { Pool } = pg;
 
-let pool = null;
+let pool: pg.Pool | null = null;
 
-export function getPool() {
+export function getPool(): pg.Pool {
   if (!pool) {
     pool = new Pool({
       connectionString: config.database.url,
@@ -38,10 +38,10 @@ export function getPool() {
   return pool;
 }
 
-export async function query(text, params) {
+export async function query(text: string, params?: unknown[]) {
   const start = Date.now();
   try {
-    const res = await pool.query(text, params);
+    const res = await pool!.query(text, params);
     const duration = Date.now() - start;
     logger.debug({
       query: text.substring(0, 100),

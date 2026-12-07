@@ -1,7 +1,7 @@
 import { GlobalSettings } from '../models/GlobalSettings.js';
-import { requirePermission } from '../../utils/require-permission.js';
-import { BadRequestError } from '../../utils/errors.js';
-import { logger } from '../../utils/logger.js';
+import { requirePermission } from '../../utils/require-permission.ts';
+import { BadRequestError } from '../../utils/errors.ts';
+import { logger } from '../../utils/logger.ts';
 
 /** Map the stored snake_case provision settings to the camelCase shape the UI expects. */
 function sanitizeProvisionForFrontend(raw) {

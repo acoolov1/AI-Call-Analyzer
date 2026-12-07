@@ -1,6 +1,6 @@
 import { validationResult } from 'express-validator';
 import { Site } from '../models/Site.js';
-import { BadRequestError } from '../../utils/errors.js';
+import { BadRequestError } from '../../utils/errors.ts';
 
 function ensureValid(req) {
   const result = validationResult(req);

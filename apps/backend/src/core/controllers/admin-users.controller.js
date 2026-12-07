@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { User, USER_ROLE_VALUES } from '../models/User.js';
-import { query } from '../../config/database.js';
-import { BadRequestError } from '../../utils/errors.js';
-import { logger } from '../../utils/logger.js';
+import { query } from '../../config/database.ts';
+import { BadRequestError } from '../../utils/errors.ts';
+import { logger } from '../../utils/logger.ts';
 import { hashPassword } from '../services/auth.service.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { Site } from '../models/Site.js';

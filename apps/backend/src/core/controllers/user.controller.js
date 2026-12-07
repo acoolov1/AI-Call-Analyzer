@@ -1,11 +1,11 @@
 import { User } from '../models/User.js';
-import { logger } from '../../utils/logger.js';
-import { ForbiddenError } from '../../utils/errors.js';
-import { decryptSecret } from '../../utils/crypto.js';
+import { logger } from '../../utils/logger.ts';
+import { ForbiddenError } from '../../utils/errors.ts';
+import { decryptSecret } from '../../utils/crypto.ts';
 import { AccountSettings } from '../models/AccountSettings.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
-import { resolveTargetUserId } from '../../utils/account-scope.js';
-import { requirePermission } from '../../utils/require-permission.js';
+import { resolveTargetUserId } from '../../utils/account-scope.ts';
+import { requirePermission } from '../../utils/require-permission.ts';
 
 export class UserController {
   static getTargetUserId(req) {

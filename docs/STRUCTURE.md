@@ -78,7 +78,31 @@ wisecall/
 - Every new app or package gets a short `README.md` explaining its purpose.
 - Update this file when a roadmap folder is created.
 
+---
+
+## Backend TypeScript conversion
+The backend runs `.ts` files directly with Node 24's built-in type stripping. There is no build
+step and pm2 still starts `src/server.js`. JavaScript and TypeScript files sit side by side
+until the conversion is finished.
+
+- `src/utils/` and `src/config/` are converted (pilot).
+- `apps/backend/tsconfig.json` uses `erasableSyntaxOnly`, so only syntax Node can strip is
+  allowed: no `enum`, no `namespace`, no constructor parameter properties.
+- Imports use the real file extension (`./logger.ts`, `./User.js`). When a file is converted,
+  update every import that points at it.
+- `pnpm --filter @wisecall/backend typecheck` checks the converted files with the TypeScript 7
+  native compiler.
+
+Conversion order, one folder per change, each verified with `node scripts/verify.mjs`:
+1. `src/utils/`, `src/config/` (done)
+2. `src/core/models/`
+3. `src/core/services/`
+4. `src/core/controllers/`, `src/middleware/`, `src/routes/`
+5. `src/pbx/asterisk/` last. Keep its FreePBX/VitalPBX design comments as they are, and
+   `node scripts/asterisk-config-snapshot.mjs` must report no changes before and after.
+
 ## Known gaps
 - The `core` schema has no baseline migration (only historical `add-*` files), so a fresh install
   can't create `core` from the repo yet.
-- The backend is still JavaScript; it starts using `@wisecall/types` after its TypeScript conversion.
+- The backend is mostly JavaScript (see "Backend TypeScript conversion"); it starts using
+  `@wisecall/types` once its models are converted.

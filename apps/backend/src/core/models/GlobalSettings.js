@@ -1,5 +1,5 @@
-import { query } from '../../config/database.js';
-import { decryptSecret, encryptSecret } from '../../utils/crypto.js';
+import { query } from '../../config/database.ts';
+import { decryptSecret, encryptSecret } from '../../utils/crypto.ts';
 
 /**
  * Instance-wide (global) settings, stored as a single row in `global_settings`.

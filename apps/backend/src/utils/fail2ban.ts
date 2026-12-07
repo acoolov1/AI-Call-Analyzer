@@ -1,9 +1,9 @@
-import { validateIpOrCidr, shellQuote } from './ufw.js';
+import { validateIpOrCidr, shellQuote } from './ufw.ts';
 
 /**
  * Shared fail2ban helpers for the per-box Asterisk fail2ban controller
  * (servers-fail2ban.controller.js, run remotely over SSH). Parsing + validation + content
- * builders live here (pure, no SSH) so the controller stays thin, mirroring utils/ufw.js.
+ * builders live here (pure, no SSH) so the controller stays thin, mirroring utils/ufw.ts.
  *
  * Model (live-only, no DB): we READ effective values from `fail2ban-client` (authoritative),
  * and WRITE operator edits (ban settings + extra trusted IPs) into a dedicated drop-in file
@@ -19,7 +19,7 @@ export const OVERRIDE_PATH = '/etc/fail2ban/jail.d/wisecall-asterisk.local';
 export const F2B_LOG_PATH = '/var/log/asterisk/fail2ban';
 
 /** Strip fail2ban's tree/box-drawing prefixes ("|-", "`-", "|") from a status line. */
-function stripTree(line) {
+function stripTree(line: unknown): string {
   return String(line || '').replace(/^[\s|`]*[-]*\s*/, '').trim();
 }
 
@@ -27,9 +27,9 @@ function stripTree(line) {
  * Parse `fail2ban-client status <jail>` into a structured object.
  * Tolerant of fail2ban formatting differences across versions.
  */
-export function parseJailStatus(raw) {
+export function parseJailStatus(raw: unknown) {
   const text = String(raw || '');
-  const num = (re) => {
+  const num = (re: RegExp): number => {
     const m = text.match(re);
     return m ? Number(m[1]) : 0;
   };
@@ -38,7 +38,7 @@ export function parseJailStatus(raw) {
   const currentlyBanned = num(/Currently banned:\s*(\d+)/i);
   const totalBanned = num(/Total banned:\s*(\d+)/i);
 
-  let bannedIps = [];
+  let bannedIps: string[] = [];
   const banLine = text.match(/Banned IP list:\s*(.*)/i);
   if (banLine && banLine[1]) {
     bannedIps = banLine[1].trim().split(/\s+/).filter(Boolean);
@@ -51,8 +51,8 @@ export function parseJailStatus(raw) {
  * small tree ("These IP addresses/networks are ignored: |- 127.0.0.1/8 ..."), so we pull every
  * token that validates as an IP or CIDR regardless of the exact decoration.
  */
-export function parseIgnoreip(raw) {
-  const out = [];
+export function parseIgnoreip(raw: unknown): string[] {
+  const out: string[] = [];
   for (const line of String(raw || '').split('\n')) {
     for (const tok of stripTree(line).split(/[\s,]+/)) {
       const t = tok.trim();
@@ -63,7 +63,7 @@ export function parseIgnoreip(raw) {
 }
 
 /** Parse the integer value from a `fail2ban-client get <jail> <key>` response. */
-export function parseGetInt(raw) {
+export function parseGetInt(raw: unknown): number | null {
   const m = String(raw || '').match(/-?\d+/);
   return m ? Number(m[0]) : null;
 }
@@ -72,7 +72,7 @@ export function parseGetInt(raw) {
  * Validate a ban setting. bantime/findtime are seconds; maxretry is a count. All are positive
  * integers with sane upper bounds (bantime capped at 1 year; findtime at 7 days; maxretry 100).
  */
-export function validateBanSetting(key, input) {
+export function validateBanSetting(key: string, input: unknown) {
   const n = Number(input);
   if (!Number.isInteger(n) || n < 1) return { valid: false, value: n };
   const max = key === 'bantime' ? 31536000 : key === 'findtime' ? 604800 : 100;
@@ -85,7 +85,17 @@ export function validateBanSetting(key, input) {
  * keys live here; `enabled/filter/logpath/backend/port` stay in jail.local. ignoreip is the
  * full effective list (protected IPs are always forced in by the controller).
  */
-export function buildJailOverride({ bantime, findtime, maxretry, ignoreip }) {
+export function buildJailOverride({
+  bantime,
+  findtime,
+  maxretry,
+  ignoreip,
+}: {
+  bantime: number;
+  findtime: number;
+  maxretry: number;
+  ignoreip?: string[];
+}): string {
   const ips = (ignoreip || []).filter(Boolean).join(' ');
   return [
     '# Managed by wisecall. Operator fail2ban overrides for the asterisk jail.',
@@ -103,7 +113,7 @@ export function buildJailOverride({ bantime, findtime, maxretry, ignoreip }) {
  * Build a shell command that writes `content` to `path` as root, injection-safe via base64
  * (the payload is alphanumeric). `sudo` prepends `sudo -n ` when the SSH user isn't root.
  */
-export function buildWriteFileCommand(path, content, { sudo = false } = {}) {
+export function buildWriteFileCommand(path: string, content: unknown, { sudo = false }: { sudo?: boolean } = {}): string {
   const b64 = Buffer.from(String(content), 'utf8').toString('base64');
   const teePrefix = sudo ? 'sudo -n tee' : 'tee';
   return `printf %s ${shellQuote(b64)} | base64 -d | ${teePrefix} ${shellQuote(path)} >/dev/null`;

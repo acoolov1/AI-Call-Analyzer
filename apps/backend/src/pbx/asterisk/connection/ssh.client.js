@@ -1,6 +1,6 @@
 import { Client as SshClient } from 'ssh2';
 import SftpClient from 'ssh2-sftp-client';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 /**
  * Build an ssh2 connection config from a server record that already has its secrets

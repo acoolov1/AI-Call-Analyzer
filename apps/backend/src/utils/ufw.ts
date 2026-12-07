@@ -1,4 +1,4 @@
-import net from 'net';
+import net from 'node:net';
 
 /**
  * Shared ufw helpers used by BOTH the wisecall host firewall (admin-firewall.controller.js,
@@ -10,12 +10,38 @@ import net from 'net';
  * single-quote-escapes every token — so operator-supplied IPs/ports/notes can never be injected.
  */
 
+interface UfwRule {
+  to: string;
+  action: string;
+  direction: string;
+  from: string;
+  comment: string;
+}
+
+interface UfwWhitelistRule {
+  ip: string;
+  allPorts: boolean;
+  port: number | null;
+  portSpec: string | null;
+  proto: string | null;
+  comment: string;
+  protected: boolean;
+}
+
+interface UfwPortRule {
+  port: number | null;
+  portSpec: string;
+  proto: string;
+  protected: boolean;
+  comment: string;
+}
+
 /** Validate an IPv4/IPv6 address or CIDR. Returns { valid, value } (value is the trimmed input). */
-export function validateIpOrCidr(input) {
+export function validateIpOrCidr(input: unknown): { valid: boolean; value: string } {
   const value = String(input == null ? '' : input).trim();
   if (!value || value.length > 49) return { valid: false, value };
   let host = value;
-  let prefix = null;
+  let prefix: number | null = null;
   if (value.includes('/')) {
     const parts = value.split('/');
     if (parts.length !== 2) return { valid: false, value };
@@ -33,7 +59,7 @@ export function validateIpOrCidr(input) {
 }
 
 /** Validate a port number (1-65535). */
-export function validatePort(input) {
+export function validatePort(input: unknown): { valid: boolean; value: number } {
   const n = Number(input);
   if (!Number.isInteger(n) || n < 1 || n > 65535) return { valid: false, value: n };
   return { valid: true, value: n };
@@ -43,7 +69,9 @@ export function validatePort(input) {
  * Validate a port spec: a single port ("80") OR a range ("10000:20000", "10000-20000" accepted
  * and normalized to ":"). Returns { valid, spec, isRange, startPort }.
  */
-export function validatePortSpec(input) {
+export function validatePortSpec(
+  input: unknown
+): { valid: false } | { valid: true; spec: string; isRange: boolean; startPort: number } {
   const raw = String(input == null ? '' : input).trim().replace('-', ':');
   const single = raw.match(/^(\d{1,5})$/);
   if (single) {
@@ -62,7 +90,7 @@ export function validatePortSpec(input) {
 }
 
 /** Validate a protocol: tcp | udp | both. */
-export function validateProto(input) {
+export function validateProto(input: unknown): { valid: boolean; value: string } {
   const p = String(input || 'tcp').toLowerCase();
   if (!['tcp', 'udp', 'both'].includes(p)) return { valid: false, value: p };
   return { valid: true, value: p };
@@ -72,7 +100,7 @@ export function validateProto(input) {
  * Sanitize a user-supplied note stored as a ufw rule comment: restrict to a safe printable
  * set and cap length so it round-trips cleanly through `ufw status`. Returns '' when empty.
  */
-export function sanitizeComment(input) {
+export function sanitizeComment(input: unknown): string {
   if (input == null) return '';
   return String(input)
     .replace(/[^\w\s.,:/()@#+-]/g, '')
@@ -80,7 +108,7 @@ export function sanitizeComment(input) {
     .trim();
 }
 
-export function stripV6(s) {
+export function stripV6(s: string): string {
   return s.replace(/\s*\(v6\)\s*$/, '').trim();
 }
 
@@ -94,12 +122,15 @@ export function stripV6(s) {
  *   protectedPorts  numbers whose public rule must not be closable (marks ports[].protected)
  *   protectedIps    IP/CIDRs whose whitelist rule must not be removable (marks whitelist[].protected)
  */
-export function parseStatus(raw, { protectedPorts = [], protectedIps = [] } = {}) {
+export function parseStatus(
+  raw: unknown,
+  { protectedPorts = [], protectedIps = [] }: { protectedPorts?: number[]; protectedIps?: string[] } = {}
+) {
   const lines = String(raw || '').split('\n');
   let active = false;
-  let defaultIncoming = null;
-  let defaultOutgoing = null;
-  let logging = null;
+  let defaultIncoming: string | null = null;
+  let defaultOutgoing: string | null = null;
+  let logging: string | null = null;
 
   for (const line of lines) {
     const s = line.trim();
@@ -115,9 +146,9 @@ export function parseStatus(raw, { protectedPorts = [], protectedIps = [] } = {}
 
   const ruleRe = /^(.+?)\s+(ALLOW|DENY|REJECT|LIMIT)\s+(IN|OUT|FWD)\s+(.+?)\s*$/;
   const seen = new Set();
-  const whitelist = [];
-  const ports = [];
-  const other = [];
+  const whitelist: UfwWhitelistRule[] = [];
+  const ports: UfwPortRule[] = [];
+  const other: UfwRule[] = [];
 
   for (const line of lines) {
     const hashIdx = line.indexOf('#');
@@ -143,14 +174,14 @@ export function parseStatus(raw, { protectedPorts = [], protectedIps = [] } = {}
 
     if (action === 'ALLOW' && direction === 'IN' && !fromAnywhere && (toAnywhere || portMatch)) {
       const allPorts = toAnywhere;
-      const spec = allPorts ? null : portMatch[1];
+      const spec = allPorts ? null : portMatch![1];
       const isRange = spec ? spec.includes(':') : false;
       whitelist.push({
         ip: from,
         allPorts,
         port: allPorts || isRange ? null : Number(spec),
         portSpec: spec,
-        proto: allPorts ? null : (portMatch[2] || 'both'),
+        proto: allPorts ? null : (portMatch![2] || 'both'),
         comment,
         protected: protectedIps.includes(from),
       });
@@ -181,7 +212,21 @@ export function parseStatus(raw, { protectedPorts = [], protectedIps = [] } = {}
 }
 
 /** Build the ufw argument array for an IP-whitelist add/remove (no 'ufw'/sudo prefix). */
-export function buildWhitelistArgs({ action, ip, scope, portSpec, proto, description }) {
+export function buildWhitelistArgs({
+  action,
+  ip,
+  scope,
+  portSpec,
+  proto,
+  description,
+}: {
+  action: 'add' | 'remove';
+  ip: string;
+  scope?: string;
+  portSpec?: string | number | null;
+  proto: string;
+  description?: string;
+}): string[] {
   const scopeArgs = scope === 'port'
     ? ['to', 'any', 'port', String(portSpec), ...(proto !== 'both' ? ['proto', proto] : [])]
     : [];
@@ -192,7 +237,17 @@ export function buildWhitelistArgs({ action, ip, scope, portSpec, proto, descrip
 }
 
 /** Build the ufw argument array for opening/closing a public port/range (no 'ufw'/sudo prefix). */
-export function buildPortArgs({ action, portSpec, proto, description }) {
+export function buildPortArgs({
+  action,
+  portSpec,
+  proto,
+  description,
+}: {
+  action: 'open' | 'close';
+  portSpec: string | number;
+  proto: string;
+  description?: string;
+}): string[] {
   const spec = proto === 'both' ? String(portSpec) : `${portSpec}/${proto}`;
   if (action === 'open') {
     return ['allow', spec, ...(description ? ['comment', description] : [])];
@@ -201,11 +256,11 @@ export function buildPortArgs({ action, portSpec, proto, description }) {
 }
 
 /** POSIX single-quote-escape one argument for safe use in a remote shell command string. */
-export function shellQuote(arg) {
+export function shellQuote(arg: unknown): string {
   return `'${String(arg).replace(/'/g, `'\\''`)}'`;
 }
 
 /** Join a command prefix (e.g. 'ufw' or 'sudo -n ufw') with a quoted argument array. */
-export function toShellCommand(prefix, args) {
+export function toShellCommand(prefix: string, args: unknown[]): string {
   return [prefix, ...args.map(shellQuote)].join(' ');
 }

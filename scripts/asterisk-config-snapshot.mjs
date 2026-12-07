@@ -37,7 +37,7 @@ const { generateRoutingFiles } = await src('pbx/asterisk/routing/route.generator
 const { tenantDir, systemDir } = await src('pbx/asterisk/apply.service.js');
 const { getVersionProfile } = await src('pbx/asterisk/version-profiles/index.js');
 const { closeAsteriskPool } = await src('pbx/asterisk/db.js');
-const { getPool } = await src('config/database.js');
+const { getPool } = await src('config/database.ts');
 
 async function renderTenant(tenant, profile) {
   const dir = tenantDir(profile, tenant);

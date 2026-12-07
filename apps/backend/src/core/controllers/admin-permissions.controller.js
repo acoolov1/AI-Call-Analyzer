@@ -1,6 +1,6 @@
 import { Permission } from '../models/Permission.js';
 import { USER_ROLE_VALUES } from '../models/User.js';
-import { BadRequestError } from '../../utils/errors.js';
+import { BadRequestError } from '../../utils/errors.ts';
 
 const EDITABLE_ROLES = USER_ROLE_VALUES.filter((r) => r !== 'super_admin');
 

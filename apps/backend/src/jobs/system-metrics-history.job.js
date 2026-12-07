@@ -1,8 +1,8 @@
 import os from 'os';
 import { promisify } from 'util';
 import { exec } from 'child_process';
-import { query } from '../config/database.js';
-import { logger } from '../utils/logger.js';
+import { query } from '../config/database.ts';
+import { logger } from '../utils/logger.ts';
 
 const execAsync = promisify(exec);
 

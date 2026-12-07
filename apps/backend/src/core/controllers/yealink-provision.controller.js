@@ -7,9 +7,9 @@ import { Site } from '../models/Site.js';
 import { GlobalSettings } from '../models/GlobalSettings.js';
 import { AsteriskTenant } from '../../pbx/asterisk/tenant/tenant.model.js';
 import { buildAsteriskYealinkAccounts } from '../../pbx/asterisk/devices/asterisk-device-link.service.js';
-import { logger } from '../../utils/logger.js';
-import { requirePermission } from '../../utils/require-permission.js';
-import { resolveTargetAccountId } from '../../utils/account-scope.js';
+import { logger } from '../../utils/logger.ts';
+import { requirePermission } from '../../utils/require-permission.ts';
+import { resolveTargetAccountId } from '../../utils/account-scope.ts';
 
 const MAC_REGEX = /^[0-9a-f]{12}$/i;
 

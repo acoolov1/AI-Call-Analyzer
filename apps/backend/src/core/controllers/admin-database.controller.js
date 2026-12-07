@@ -1,4 +1,4 @@
-import { query } from '../../config/database.js';
+import { query } from '../../config/database.ts';
 
 // Schemas that make up the wisecall database (see PHASE_C migration).
 const APP_SCHEMAS = ['core', 'asterisk', 'public'];

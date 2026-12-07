@@ -3,9 +3,9 @@ import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyRouting } from '../routing/route.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {

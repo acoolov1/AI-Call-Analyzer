@@ -1,7 +1,7 @@
-import { getPool } from '../../config/database.js';
+import { getPool } from '../../config/database.ts';
 import { User } from '../models/User.js';
-import { BadRequestError } from '../../utils/errors.js';
-import { logger } from '../../utils/logger.js';
+import { BadRequestError } from '../../utils/errors.ts';
+import { logger } from '../../utils/logger.ts';
 
 export class UserLifecycleService {
   static async deleteUser(userId, { deletedByUserId = null } = {}) {

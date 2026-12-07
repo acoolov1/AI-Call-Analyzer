@@ -1,10 +1,10 @@
 import { AsteriskServer } from '../servers/server.model.js';
 import { execOnce } from '../connection/ssh.client.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { config } from '../../../config/env.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
-import { validateIpOrCidr, shellQuote } from '../../../utils/ufw.js';
+import { config } from '../../../config/env.ts';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
+import { validateIpOrCidr, shellQuote } from '../../../utils/ufw.ts';
 import {
   ASTERISK_JAIL,
   OVERRIDE_PATH,
@@ -15,7 +15,7 @@ import {
   validateBanSetting,
   buildJailOverride,
   buildWriteFileCommand,
-} from '../../../utils/fail2ban.js';
+} from '../../../utils/fail2ban.ts';
 
 /**
  * Per-box fail2ban control for the Asterisk fleet. Reads and edits the box's fail2ban state

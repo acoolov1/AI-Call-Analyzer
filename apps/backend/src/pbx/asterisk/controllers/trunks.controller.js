@@ -10,9 +10,9 @@ import {
 } from '../trunks/trunk.service.js';
 import { parseTrunkBody, validateCoherence } from '../trunks/trunk.input.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {

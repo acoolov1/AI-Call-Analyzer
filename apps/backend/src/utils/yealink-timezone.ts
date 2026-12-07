@@ -12,7 +12,13 @@
  * computed offset with DST disabled so provisioning never fails.
  */
 
-const YEALINK_TZ_MAP = {
+interface YealinkTimezone {
+  timeZone: string;
+  timeZoneName: string;
+  summerTime: number;
+}
+
+const YEALINK_TZ_MAP: Record<string, YealinkTimezone> = {
   UTC: { timeZone: '0', timeZoneName: 'GMT Time', summerTime: 0 },
 
   // North America
@@ -64,12 +70,12 @@ const YEALINK_TZ_MAP = {
  * @param {string} timezone
  * @returns {string|null} signed offset like "-5" / "+5.5", or null if invalid.
  */
-function computeOffsetHours(timezone) {
+function computeOffsetHours(timezone: string): string | null {
   try {
     const now = new Date();
     const tzDate = new Date(now.toLocaleString('en-US', { timeZone: timezone }));
     const utcDate = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
-    const offsetHours = Math.round(((tzDate - utcDate) / 3600000) * 2) / 2;
+    const offsetHours = Math.round(((tzDate.getTime() - utcDate.getTime()) / 3600000) * 2) / 2;
     const sign = offsetHours < 0 ? '-' : '+';
     return `${sign}${Math.abs(offsetHours)}`;
   } catch {
@@ -83,7 +89,7 @@ function computeOffsetHours(timezone) {
  * @param {string} timezone IANA identifier, e.g. "America/New_York".
  * @returns {{ timeZone: string, timeZoneName: string, summerTime: number }}
  */
-export function resolveYealinkTimezone(timezone) {
+export function resolveYealinkTimezone(timezone: unknown): YealinkTimezone {
   const tz = String(timezone || '').trim();
   if (tz && YEALINK_TZ_MAP[tz]) {
     return YEALINK_TZ_MAP[tz];

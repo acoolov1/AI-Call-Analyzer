@@ -1,7 +1,7 @@
-import { getPool } from '../../config/database.js';
+import { getPool } from '../../config/database.ts';
 import { Account } from '../models/Account.js';
-import { NotFoundError } from '../../utils/errors.js';
-import { logger } from '../../utils/logger.js';
+import { NotFoundError } from '../../utils/errors.ts';
+import { logger } from '../../utils/logger.ts';
 
 /**
  * Tear down a Wisecall Asterisk tenant (on-box config + local `asterisk.tenants` row) for an

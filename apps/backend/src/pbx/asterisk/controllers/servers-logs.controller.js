@@ -1,7 +1,7 @@
 import { AsteriskServer } from '../servers/server.model.js';
 import { execOnce } from '../connection/ssh.client.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
 
 /**
  * Read-only server logs viewer for the server card. Discovers the logs Asterisk is CURRENTLY

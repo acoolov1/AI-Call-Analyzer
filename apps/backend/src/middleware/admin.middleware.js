@@ -1,6 +1,6 @@
 import { User } from '../core/models/User.js';
-import { ForbiddenError, UnauthorizedError } from '../utils/errors.js';
-import { logger } from '../utils/logger.js';
+import { ForbiddenError, UnauthorizedError } from '../utils/errors.ts';
+import { logger } from '../utils/logger.ts';
 
 /**
  * Middleware to require Super Admin role.

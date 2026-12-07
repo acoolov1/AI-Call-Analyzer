@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { getPool } from '../../config/database.js';
-import { BadRequestError, NotFoundError } from '../../utils/errors.js';
+import { getPool } from '../../config/database.ts';
+import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
 import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
 import { EmailIntegrationService } from './email-integration.service.js';
 import { hashPassword, createPasswordResetToken } from './auth.service.js';
-import { config } from '../../config/env.js';
+import { config } from '../../config/env.ts';
 
 const TENANT_MEMBER_ROLES = new Set(['account_owner', 'account_admin', 'user']);
 const ASSIGNABLE_MEMBER_ROLES = new Set(['account_owner', 'account_admin', 'user']);

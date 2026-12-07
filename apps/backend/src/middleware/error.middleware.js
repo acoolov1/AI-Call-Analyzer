@@ -1,5 +1,5 @@
-import { logger } from '../utils/logger.js';
-import { AppError } from '../utils/errors.js';
+import { logger } from '../utils/logger.ts';
+import { AppError } from '../utils/errors.ts';
 
 export function errorHandler(err, req, res, next) {
   // Always log to console first (before anything else)

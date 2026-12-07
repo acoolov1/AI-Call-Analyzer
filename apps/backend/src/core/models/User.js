@@ -1,6 +1,6 @@
-import { query } from '../../config/database.js';
-import { NotFoundError } from '../../utils/errors.js';
-import { isValidUuid } from '../../utils/uuid.js';
+import { query } from '../../config/database.ts';
+import { NotFoundError } from '../../utils/errors.ts';
+import { isValidUuid } from '../../utils/uuid.ts';
 import { Account } from './Account.js';
 import { AccountSettings } from './AccountSettings.js';
 import { UserAccountMembership } from './UserAccountMembership.js';

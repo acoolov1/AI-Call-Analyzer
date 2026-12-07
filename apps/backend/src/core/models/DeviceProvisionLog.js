@@ -1,4 +1,4 @@
-import { query } from '../../config/database.js';
+import { query } from '../../config/database.ts';
 
 export class DeviceProvisionLog {
   static async create({ userId, accountId = null, siteId = null, deviceId = null, mac, remoteIp = '', status, extensions = [] }) {

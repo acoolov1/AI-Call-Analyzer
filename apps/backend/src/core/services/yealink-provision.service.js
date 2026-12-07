@@ -1,6 +1,6 @@
-import { logger } from '../../utils/logger.js';
+import { logger } from '../../utils/logger.ts';
 import { ExtensionDisplayNameService } from './extension-display-name.service.js';
-import { resolveYealinkTimezone } from '../../utils/yealink-timezone.js';
+import { resolveYealinkTimezone } from '../../utils/yealink-timezone.ts';
 
 function sanitizeYealinkText(value) {
   // Yealink config parsing/UI can behave badly with control chars (e.g. CR can overwrite characters).

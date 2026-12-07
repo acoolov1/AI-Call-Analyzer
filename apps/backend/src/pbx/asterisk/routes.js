@@ -13,7 +13,7 @@ import { AsteriskOutboundRouteController } from './controllers/outbound-routes.c
 import { AsteriskInboundRouteController } from './controllers/inbound-routes.controller.js';
 import { AsteriskNumbersController } from './controllers/numbers.controller.js';
 import { AsteriskCosController } from './controllers/cos.controller.js';
-import { requirePerm } from '../../utils/require-permission.js';
+import { requirePerm } from '../../utils/require-permission.ts';
 
 const router = express.Router();
 

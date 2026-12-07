@@ -1,5 +1,5 @@
 import { asteriskQuery, getAsteriskPool } from '../db.js';
-import { encryptSecret, decryptSecret, generateStrongPassword } from '../../../utils/crypto.js';
+import { encryptSecret, decryptSecret, generateStrongPassword } from '../../../utils/crypto.ts';
 
 /**
  * Extension (user) + Device (PJSIP endpoint) model for the Asterisk integration.

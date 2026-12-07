@@ -1,5 +1,5 @@
 import rateLimit from 'express-rate-limit';
-import { RATE_LIMITS } from '../utils/constants.js';
+import { RATE_LIMITS } from '../utils/constants.ts';
 
 export const apiRateLimiter = rateLimit({
   windowMs: RATE_LIMITS.API.windowMs,

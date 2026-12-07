@@ -59,7 +59,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 export const config = {
-  port: parseInt(process.env.PORT, 10),
+  port: parseInt(process.env.PORT as string, 10),
   nodeEnv: process.env.NODE_ENV,
   database: {
     url: process.env.DATABASE_URL,

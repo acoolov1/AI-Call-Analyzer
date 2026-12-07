@@ -1,4 +1,5 @@
-import { ForbiddenError } from './errors.js';
+import type { NextFunction, Request, Response } from 'express';
+import { ForbiddenError } from './errors.ts';
 import { Permission } from '../core/models/Permission.js';
 
 /**
@@ -9,7 +10,7 @@ import { Permission } from '../core/models/Permission.js';
  * Usage inside a controller method:
  *   await requirePermission(req, 'extensions.view');
  */
-export async function getRequestPermissions(req) {
+export async function getRequestPermissions(req: Request): Promise<string[]> {
   if (!req.user?.id) {
     throw new ForbiddenError('Authentication required');
   }
@@ -27,12 +28,12 @@ export async function getRequestPermissions(req) {
   return effective;
 }
 
-export async function hasPermission(req, permissionKey) {
+export async function hasPermission(req: Request, permissionKey: string): Promise<boolean> {
   const effective = await getRequestPermissions(req);
   return effective.includes('*') || effective.includes(permissionKey);
 }
 
-export async function requirePermission(req, permissionKey) {
+export async function requirePermission(req: Request, permissionKey: string): Promise<void> {
   const allowed = await hasPermission(req, permissionKey);
   if (!allowed) {
     throw new ForbiddenError('You do not have permission to perform this action');
@@ -43,8 +44,8 @@ export async function requirePermission(req, permissionKey) {
  * Express middleware factory. Use on routes instead of requireSuperAdmin:
  *   router.get('/foo', requirePerm('module.view'), controller.foo);
  */
-export function requirePerm(permissionKey) {
-  return async (req, res, next) => {
+export function requirePerm(permissionKey: string) {
+  return async (req: Request, res: Response, next: NextFunction) => {
     try {
       await requirePermission(req, permissionKey);
       next();

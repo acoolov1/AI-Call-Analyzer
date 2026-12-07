@@ -1,13 +1,13 @@
-import crypto from 'crypto';
-import { config } from '../config/env.js';
+import crypto from 'node:crypto';
+import { config } from '../config/env.ts';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 const AUTH_TAG_LENGTH = 16;
 
-let cachedKey = null;
+let cachedKey: Buffer | null = null;
 
-function getKey() {
+function getKey(): Buffer {
   if (cachedKey) {
     return cachedKey;
   }
@@ -26,7 +26,7 @@ function getKey() {
   return cachedKey;
 }
 
-export function encryptString(plaintext) {
+export function encryptString(plaintext: string): string {
   if (typeof plaintext !== 'string' || plaintext.length === 0) {
     throw new Error('Plaintext is required');
   }
@@ -39,7 +39,7 @@ export function encryptString(plaintext) {
   return Buffer.concat([iv, authTag, ciphertext]).toString('base64');
 }
 
-export function decryptString(payload) {
+export function decryptString(payload: string): string {
   if (typeof payload !== 'string' || payload.length === 0) {
     throw new Error('Encrypted payload is required');
   }

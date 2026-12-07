@@ -1,9 +1,9 @@
 import { AsteriskServer } from '../servers/server.model.js';
 import { execOnce } from '../connection/ssh.client.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { config } from '../../../config/env.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { config } from '../../../config/env.ts';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
 import {
   validateIpOrCidr,
   validatePortSpec,
@@ -13,7 +13,7 @@ import {
   buildWhitelistArgs,
   buildPortArgs,
   toShellCommand,
-} from '../../../utils/ufw.js';
+} from '../../../utils/ufw.ts';
 
 /**
  * Per-box firewall control for the Asterisk fleet. Reads and edits the box's ufw rules over

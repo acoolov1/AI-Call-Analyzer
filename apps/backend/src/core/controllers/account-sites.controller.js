@@ -1,7 +1,7 @@
 import { Site } from '../models/Site.js';
-import { BadRequestError, ForbiddenError } from '../../utils/errors.js';
-import { resolveTargetAccountId } from '../../utils/account-scope.js';
-import { requirePermission } from '../../utils/require-permission.js';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
+import { resolveTargetAccountId } from '../../utils/account-scope.ts';
+import { requirePermission } from '../../utils/require-permission.ts';
 
 async function requireScopedSite(accountId, siteId) {
   const site = await Site.findById(siteId);

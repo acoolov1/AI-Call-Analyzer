@@ -1,6 +1,6 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { logger } from '../../utils/logger.js';
+import { logger } from '../../utils/logger.ts';
 import {
   validateIpOrCidr,
   validatePort,
@@ -9,7 +9,7 @@ import {
   parseStatus,
   buildWhitelistArgs,
   buildPortArgs,
-} from '../../utils/ufw.js';
+} from '../../utils/ufw.ts';
 
 const execFileAsync = promisify(execFile);
 

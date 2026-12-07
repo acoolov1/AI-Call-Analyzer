@@ -1,4 +1,4 @@
-import { logger } from '../../utils/logger.js';
+import { logger } from '../../utils/logger.ts';
 
 const TRANSPORT_MAP = { 0: 0, 1: 1, 2: 2 }; // UDP=0, TCP=1, TLS=2 (same convention)
 

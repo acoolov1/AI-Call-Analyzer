@@ -1,6 +1,6 @@
 import { OpenAIService } from '../services/openai.service.js';
-import { logger } from '../../utils/logger.js';
-import { ForbiddenError } from '../../utils/errors.js';
+import { logger } from '../../utils/logger.ts';
+import { ForbiddenError } from '../../utils/errors.ts';
 
 export class OpenAIController {
   /**

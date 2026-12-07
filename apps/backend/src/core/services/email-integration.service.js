@@ -1,7 +1,7 @@
-import { config } from '../../config/env.js';
+import { config } from '../../config/env.ts';
 import { GoogleEmailIntegration } from '../models/GoogleEmailIntegration.js';
-import { BadRequestError, NotFoundError } from '../../utils/errors.js';
-import { decryptString, encryptString } from '../../utils/integration-crypto.js';
+import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
+import { decryptString, encryptString } from '../../utils/integration-crypto.ts';
 
 const REQUIRED_SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',

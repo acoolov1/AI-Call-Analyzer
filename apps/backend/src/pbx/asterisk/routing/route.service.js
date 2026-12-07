@@ -10,7 +10,7 @@ import { trunkObjectName, tenantOwner, systemOwner } from '../trunks/trunk.gener
 import { tenantDir, ensureIncludeChain, reloadAsterisk } from '../apply.service.js';
 import { putFile } from '../connection/ssh.client.js';
 import { getVersionProfile } from '../version-profiles/index.js';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 /**
  * Build a map of trunk id -> globally-unique PJSIP object name for every trunk a tenant may

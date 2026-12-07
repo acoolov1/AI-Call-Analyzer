@@ -2,7 +2,7 @@ import { validationResult } from 'express-validator';
 import { Account } from '../models/Account.js';
 import { AccountProvisioningService } from '../services/account-provisioning.service.js';
 import { AccountLifecycleService } from '../services/account-lifecycle.service.js';
-import { BadRequestError } from '../../utils/errors.js';
+import { BadRequestError } from '../../utils/errors.ts';
 
 function ensureValid(req) {
   const result = validationResult(req);

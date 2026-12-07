@@ -1,15 +1,19 @@
-import { ForbiddenError } from './errors.js';
-import { logger } from './logger.js';
-import { isValidUuid } from './uuid.js';
+import type { Request } from 'express';
+import { ForbiddenError } from './errors.ts';
+import { logger } from './logger.ts';
+import { isValidUuid } from './uuid.ts';
 import { User } from '../core/models/User.js';
 import { UserAccountMembership } from '../core/models/UserAccountMembership.js';
 
-async function resolveAccountIdFromRequestedUserId(requestedUserId) {
+async function resolveAccountIdFromRequestedUserId(requestedUserId: string): Promise<string | null> {
   const ctx = await User.getAuthContext(requestedUserId);
   return ctx?.accountId || null;
 }
 
-export async function resolveTargetAccountId(req, { allowAdminOverride = true } = {}) {
+export async function resolveTargetAccountId(
+  req: Request,
+  { allowAdminOverride = true }: { allowAdminOverride?: boolean } = {}
+): Promise<string | null> {
   if (!allowAdminOverride || req.user?.role !== 'super_admin') {
     const requestedAccountId = String(req.query?.accountId || req.body?.accountId || '').trim() || null;
     if (!requestedAccountId) {
@@ -44,7 +48,10 @@ export async function resolveTargetAccountId(req, { allowAdminOverride = true } 
   return req.user?.accountId || null;
 }
 
-export async function resolveTargetUserId(req, { allowAdminOverride = true } = {}) {
+export async function resolveTargetUserId(
+  req: Request,
+  { allowAdminOverride = true }: { allowAdminOverride?: boolean } = {}
+): Promise<string | null> {
   if (!allowAdminOverride || req.user?.role !== 'super_admin') {
     return req.user?.id || null;
   }

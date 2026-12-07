@@ -3,9 +3,9 @@ import { AsteriskServer } from './server.model.js';
 import { execOnce } from '../connection/ssh.client.js';
 import { getVersionProfile } from '../version-profiles/index.js';
 import { checkServerHealth } from './health.service.js';
-import { config } from '../../../config/env.js';
-import { logger } from '../../../utils/logger.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
+import { config } from '../../../config/env.ts';
+import { logger } from '../../../utils/logger.ts';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
 
 // A single DNS label (no dots) in front of the base domain, e.g. "node1".
 const LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;

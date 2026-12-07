@@ -1,8 +1,8 @@
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.js';
-import { BadRequestError } from '../../../utils/errors.js';
+import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
+import { BadRequestError } from '../../../utils/errors.ts';
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {

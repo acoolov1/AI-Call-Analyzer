@@ -1,12 +1,12 @@
-import { query } from '../../config/database.js';
+import { query } from '../../config/database.ts';
 import { User } from '../models/User.js';
 import { Site } from '../models/Site.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { AccountProvisioningService } from '../services/account-provisioning.service.js';
-import { BadRequestError } from '../../utils/errors.js';
+import { BadRequestError } from '../../utils/errors.ts';
 import { buildPlaceholderEmail, isPlaceholderEmail, normalizeEmail } from '../services/account-provisioning.service.js';
-import { resolveTargetAccountId } from '../../utils/account-scope.js';
-import { requirePermission } from '../../utils/require-permission.js';
+import { resolveTargetAccountId } from '../../utils/account-scope.ts';
+import { requirePermission } from '../../utils/require-permission.ts';
 
 const ACCOUNT_MEMBER_ROLES = new Set(['account_owner', 'account_admin', 'user']);
 

@@ -1,6 +1,6 @@
 import { EmailIntegrationService } from '../services/email-integration.service.js';
-import { logger } from '../../utils/logger.js';
-import { requirePermission } from '../../utils/require-permission.js';
+import { logger } from '../../utils/logger.ts';
+import { requirePermission } from '../../utils/require-permission.ts';
 
 export class EmailIntegrationController {
   static async getStatus(req, res, next) {

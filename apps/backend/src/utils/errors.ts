@@ -1,5 +1,8 @@
 export class AppError extends Error {
-  constructor(message, statusCode = 500, isOperational = true) {
+  statusCode: number;
+  isOperational: boolean;
+
+  constructor(message: string, statusCode = 500, isOperational = true) {
     super(message);
     this.statusCode = statusCode;
     this.isOperational = isOperational;
@@ -8,7 +11,9 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message, errors = []) {
+  errors: unknown[];
+
+  constructor(message: string, errors: unknown[] = []) {
     super(message, 400);
     this.errors = errors;
     this.name = 'ValidationError';

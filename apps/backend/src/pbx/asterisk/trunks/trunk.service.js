@@ -7,8 +7,8 @@ import { tenantDir, systemDir, ensureIncludeChain, reloadAsterisk } from '../app
 import { putFile } from '../connection/ssh.client.js';
 import { amiListAction } from '../connection/ami.client.js';
 import { getVersionProfile } from '../version-profiles/index.js';
-import { NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
 
 /**
  * Regenerate and apply ALL of a tenant's trunk config to its Asterisk server: generate the

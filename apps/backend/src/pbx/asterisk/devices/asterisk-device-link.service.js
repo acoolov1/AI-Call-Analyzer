@@ -1,8 +1,8 @@
-import { query } from '../../../config/database.js';
-import { generateStrongPassword } from '../../../utils/crypto.js';
+import { query } from '../../../config/database.ts';
+import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { applyExtensions } from '../extensions/extension.service.js';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 /**
  * Links hardware devices (core app DB) to Asterisk PJSIP devices (wisecall_asterisk DB).

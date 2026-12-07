@@ -3,7 +3,7 @@ import { execOnce } from '../connection/ssh.client.js';
 import { amiLogin } from '../connection/ami.client.js';
 import { ariInfo } from '../connection/ari.client.js';
 import { getVersionProfile } from '../version-profiles/index.js';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 function parseAsteriskVersion(raw) {
   if (!raw) return null;

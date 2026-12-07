@@ -4,9 +4,9 @@ import { checkServerHealth } from '../servers/health.service.js';
 import { provisionServer } from '../servers/provisioning/orchestrator.js';
 import { verifyServerDns, issueCertificate } from '../servers/tls.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { config } from '../../../config/env.js';
-import { BadRequestError, NotFoundError } from '../../../utils/errors.js';
-import { logger } from '../../../utils/logger.js';
+import { config } from '../../../config/env.ts';
+import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
+import { logger } from '../../../utils/logger.ts';
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {

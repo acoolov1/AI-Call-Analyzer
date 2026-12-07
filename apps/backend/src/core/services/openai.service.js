@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import fs from 'fs';
-import { config } from '../../config/env.js';
-import { logger } from '../../utils/logger.js';
+import { config } from '../../config/env.ts';
+import { logger } from '../../utils/logger.ts';
 
 export class OpenAIService {
   /**
@@ -10,7 +10,7 @@ export class OpenAIService {
    */
   static async getPlatformSettings() {
     try {
-      const { query } = await import('../../config/database.js');
+      const { query } = await import('../../config/database.ts');
       const result = await query(
         `SELECT a.openai_settings
          FROM users u

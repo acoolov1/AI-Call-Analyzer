@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { URL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { config } from '../../config/env.js';
-import { logger } from '../../utils/logger.js';
+import { config } from '../../config/env.ts';
+import { logger } from '../../utils/logger.ts';
 
 // --------------------------------------------------------------------------------------
 // Central WiseCall webphone signaling proxy.

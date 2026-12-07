@@ -5,12 +5,12 @@ import { AsteriskCos } from '../routing/cos.model.js';
 import { applyExtensions, getExtensionStatuses } from '../extensions/extension.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
-import { query } from '../../../config/database.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.js';
-import { generateStrongPassword } from '../../../utils/crypto.js';
-import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.js';
-import { hasPermission, requirePermission } from '../../../utils/require-permission.js';
-import { logger } from '../../../utils/logger.js';
+import { query } from '../../../config/database.ts';
+import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
+import { generateStrongPassword } from '../../../utils/crypto.ts';
+import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.ts';
+import { hasPermission, requirePermission } from '../../../utils/require-permission.ts';
+import { logger } from '../../../utils/logger.ts';
 
 // Extension types. These drive both the type grouping on the Extensions
 // page and the per-type permission keys (extensions.users|departments|common_area|rooms).

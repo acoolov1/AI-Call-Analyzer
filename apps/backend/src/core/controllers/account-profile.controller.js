@@ -1,7 +1,7 @@
 import { Account } from '../models/Account.js';
-import { BadRequestError } from '../../utils/errors.js';
-import { resolveTargetAccountId } from '../../utils/account-scope.js';
-import { requirePermission } from '../../utils/require-permission.js';
+import { BadRequestError } from '../../utils/errors.ts';
+import { resolveTargetAccountId } from '../../utils/account-scope.ts';
+import { requirePermission } from '../../utils/require-permission.ts';
 
 export class AccountProfileController {
   static async getProfile(req, res, next) {

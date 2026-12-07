@@ -1,10 +1,10 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import { config } from '../../config/env.js';
-import { query } from '../../config/database.js';
+import { config } from '../../config/env.ts';
+import { query } from '../../config/database.ts';
 import { User } from '../models/User.js';
-import { BadRequestError, UnauthorizedError } from '../../utils/errors.js';
+import { BadRequestError, UnauthorizedError } from '../../utils/errors.ts';
 
 // -----------------------------------------------------------------------------------------
 // Self-hosted authentication.

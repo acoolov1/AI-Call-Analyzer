@@ -8,11 +8,11 @@ import { bindPhoneAssignmentsToAsterisk, syncAtaPortsToAsterisk, buildAsteriskAt
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
 import { AudiocodesProvisionService } from '../services/audiocodes-provision.service.js';
 import { AdtranProvisionService } from '../services/adtran-provision.service.js';
-import { BadRequestError, ForbiddenError } from '../../utils/errors.js';
-import { resolveTargetAccountId } from '../../utils/account-scope.js';
-import { logger } from '../../utils/logger.js';
-import { requirePermission } from '../../utils/require-permission.js';
-import { hasPermission } from '../../utils/require-permission.js';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
+import { resolveTargetAccountId } from '../../utils/account-scope.ts';
+import { logger } from '../../utils/logger.ts';
+import { requirePermission } from '../../utils/require-permission.ts';
+import { hasPermission } from '../../utils/require-permission.ts';
 
 const MAC_REGEX = /^[0-9a-f]{12}$/i;
 

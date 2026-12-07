@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
 import { asteriskQuery, closeAsteriskPool, isAsteriskDbConfigured } from '../db.js';
-import { logger } from '../../../utils/logger.js';
+import { logger } from '../../../utils/logger.ts';
 
 const require = createRequire(import.meta.url);
 const DB_PACKAGE_DIR = path.dirname(require.resolve('@wisecall/db/package.json'));
