@@ -6,7 +6,7 @@ const looksLikeStaticAsset = (pathname: string) => {
   return /\.[a-zA-Z0-9]+$/.test(pathname)
 }
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const res = NextResponse.next()
 
   // Prevent stale HTML/RSC responses across deployments on self-hosted setups.
