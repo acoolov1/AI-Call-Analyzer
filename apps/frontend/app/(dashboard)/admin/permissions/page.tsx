@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
+import Toggle from '@/components/Toggle'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { hasPermission, useMyPermissions, usePermissionsCatalog, useSaveRolePermissions } from '@/hooks/use-permissions'
@@ -254,15 +255,12 @@ export default function PermissionsPage() {
                             {(['view', 'edit', 'delete'] as const).map((action) => (
                               <td key={action} className="action-col">
                                 {mod.actions.includes(action) ? (
-                                  <label className="toggle-control">
-                                    <input
-                                      type="checkbox"
-                                      checked={localGranted.has(permKey(mod.key, action))}
-                                      disabled={isLocked}
-                                      onChange={() => toggle(mod.key, action)}
-                                    />
-                                    <span className="toggle-slider"></span>
-                                  </label>
+                                  <Toggle
+                                    checked={localGranted.has(permKey(mod.key, action))}
+                                    disabled={isLocked}
+                                    onChange={() => toggle(mod.key, action)}
+                                    ariaLabel={`${mod.label}: ${action}`}
+                                  />
                                 ) : (
                                   <span className="no-action">—</span>
                                 )}
@@ -275,15 +273,12 @@ export default function PermissionsPage() {
                               {(['view', 'edit', 'delete'] as const).map((action) => (
                                 <td key={action} className="action-col">
                                   {child.actions.includes(action) ? (
-                                    <label className="toggle-control">
-                                      <input
-                                        type="checkbox"
-                                        checked={localGranted.has(childPermKey(mod.key, child.key, action))}
-                                        disabled={isLocked}
-                                        onChange={() => toggleChild(mod.key, child.key, action)}
-                                      />
-                                      <span className="toggle-slider"></span>
-                                    </label>
+                                    <Toggle
+                                      checked={localGranted.has(childPermKey(mod.key, child.key, action))}
+                                      disabled={isLocked}
+                                      onChange={() => toggleChild(mod.key, child.key, action)}
+                                      ariaLabel={`${child.label}: ${action}`}
+                                    />
                                   ) : (
                                     <span className="no-action">—</span>
                                   )}
@@ -295,15 +290,12 @@ export default function PermissionsPage() {
                             <tr key={restriction.key} className="restriction-row">
                               <td className="restriction-name">{restriction.label}</td>
                               <td className="action-col">
-                                <label className="toggle-control">
-                                  <input
-                                    type="checkbox"
-                                    checked={localGranted.has(restriction.key)}
-                                    disabled={isLocked}
-                                    onChange={() => toggleRestriction(mod.key, restriction.key)}
-                                  />
-                                  <span className="toggle-slider"></span>
-                                </label>
+                                <Toggle
+                                  checked={localGranted.has(restriction.key)}
+                                  disabled={isLocked}
+                                  onChange={() => toggleRestriction(mod.key, restriction.key)}
+                                  ariaLabel={restriction.label}
+                                />
                               </td>
                               <td className="action-col"><span className="no-action">—</span></td>
                               <td className="action-col"><span className="no-action">—</span></td>
@@ -505,50 +497,6 @@ export default function PermissionsPage() {
         .no-action {
           color: #d6d3d1;
           font-size: 14px;
-        }
-
-        /* Toggle */
-        .toggle-control {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-        }
-        .toggle-control input {
-          position: absolute;
-          opacity: 0;
-          pointer-events: none;
-        }
-        .toggle-slider {
-          position: relative;
-          width: 40px;
-          height: 22px;
-          border-radius: 999px;
-          background: #d6d3d1;
-          transition: background 0.15s ease;
-          flex: 0 0 40px;
-        }
-        .toggle-slider::after {
-          content: '';
-          position: absolute;
-          top: 3px;
-          left: 3px;
-          width: 16px;
-          height: 16px;
-          border-radius: 50%;
-          background: #fff;
-          transition: transform 0.15s ease;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.16);
-        }
-        .toggle-control input:checked + .toggle-slider {
-          background: var(--app-accent);
-        }
-        .toggle-control input:checked + .toggle-slider::after {
-          transform: translateX(18px);
-        }
-        .toggle-control input:disabled + .toggle-slider {
-          opacity: 0.5;
-          cursor: not-allowed;
         }
 
         /* Sticky Footer */

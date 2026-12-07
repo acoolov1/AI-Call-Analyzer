@@ -1,5 +1,7 @@
 import { GlobalSettings } from '../models/GlobalSettings.js';
 import { requirePermission } from '../../utils/require-permission.js';
+import { BadRequestError } from '../../utils/errors.js';
+import { logger } from '../../utils/logger.js';
 
 /** Map the stored snake_case provision settings to the camelCase shape the UI expects. */
 function sanitizeProvisionForFrontend(raw) {
@@ -63,6 +65,30 @@ export class GlobalSettingsController {
 
       const saved = await GlobalSettings.setProvisionSettings(merged);
       res.json({ success: true, data: { provisionSettings: sanitizeProvisionForFrontend(saved) } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** GET /api/v1/admin/signup-settings (super admin) */
+  static async getSignupSettings(req, res, next) {
+    try {
+      res.json({ success: true, data: { signupsEnabled: await GlobalSettings.getSignupsEnabled() } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** PATCH /api/v1/admin/signup-settings (super admin) */
+  static async updateSignupSettings(req, res, next) {
+    try {
+      const { signupsEnabled } = req.body || {};
+      if (typeof signupsEnabled !== 'boolean') {
+        throw new BadRequestError('signupsEnabled must be true or false');
+      }
+      const saved = await GlobalSettings.setSignupsEnabled(signupsEnabled);
+      logger.info({ userId: req.user?.id, signupsEnabled: saved }, 'Public sign-ups toggled');
+      res.json({ success: true, data: { signupsEnabled: saved } });
     } catch (err) {
       next(err);
     }

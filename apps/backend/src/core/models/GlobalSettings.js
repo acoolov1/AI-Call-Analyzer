@@ -61,4 +61,21 @@ export class GlobalSettings {
     );
     return decryptProvision(res.rows[0].provision_settings || {});
   }
+
+  /** Whether public self-service sign-up is open. Defaults to open when the row is missing. */
+  static async getSignupsEnabled() {
+    const res = await query('SELECT signups_enabled FROM global_settings WHERE id = $1 LIMIT 1', [ROW_ID]);
+    return res.rows.length ? res.rows[0].signups_enabled !== false : true;
+  }
+
+  static async setSignupsEnabled(enabled) {
+    const res = await query(
+      `INSERT INTO global_settings (id, signups_enabled, created_at, updated_at)
+       VALUES ($1, $2, NOW(), NOW())
+       ON CONFLICT (id) DO UPDATE SET signups_enabled = EXCLUDED.signups_enabled, updated_at = NOW()
+       RETURNING signups_enabled`,
+      [ROW_ID, Boolean(enabled)]
+    );
+    return res.rows[0].signups_enabled !== false;
+  }
 }

@@ -25,6 +25,8 @@ router.post(
   PublicAuthController.resetPassword
 );
 
+router.get('/auth/signup-status', PublicAuthController.signupStatus);
+
 router.post(
   '/auth/signup',
   [

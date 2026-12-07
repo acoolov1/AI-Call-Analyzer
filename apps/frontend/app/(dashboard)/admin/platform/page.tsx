@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect, useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
+import Toggle from '@/components/Toggle'
 import { useAllUsers, useCreateAdminUser, useDeleteUser, useUpdateUserAccess } from '@/hooks/use-admin'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
@@ -114,15 +115,11 @@ export default function PlatformStaffPage() {
               value={form.password}
               onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
             />
-            <label className="toggle-control">
-              <input
-                type="checkbox"
-                checked={form.canUseApp}
-                onChange={(event) => setForm((prev) => ({ ...prev, canUseApp: event.target.checked }))}
-              />
-              <span className="toggle-slider"></span>
-              <span className="toggle-label">Core App</span>
-            </label>
+            <Toggle
+              checked={form.canUseApp}
+              onChange={(canUseApp) => setForm((prev) => ({ ...prev, canUseApp }))}
+              label="Core App"
+            />
             <button
               type="button"
               className="primary-btn"
@@ -166,15 +163,11 @@ export default function PlatformStaffPage() {
                     {user.role === 'super_admin' ? (
                       <span className="static-access">Always on</span>
                     ) : (
-                      <label className="toggle-control">
-                        <input
-                          type="checkbox"
-                          checked={user.canUseApp}
-                          onChange={(event) => handleToggleAccess(user.id, { canUseApp: event.target.checked })}
-                        />
-                        <span className="toggle-slider"></span>
-                        <span className="toggle-label">{user.canUseApp ? 'Enabled' : 'Disabled'}</span>
-                      </label>
+                      <Toggle
+                        checked={user.canUseApp}
+                        onChange={(canUseApp) => handleToggleAccess(user.id, { canUseApp })}
+                        label={user.canUseApp ? 'Enabled' : 'Disabled'}
+                      />
                     )}
                   </td>
                   <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</td>
@@ -399,47 +392,6 @@ export default function PlatformStaffPage() {
           border-radius: 3px;
           display: inline-flex;
         }
-        .toggle-control {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          font-size: 12px;
-          color: #37352f;
-          cursor: pointer;
-        }
-        .toggle-control input {
-          position: absolute;
-          opacity: 0;
-          pointer-events: none;
-        }
-        .toggle-slider {
-          position: relative;
-          width: 40px;
-          height: 22px;
-          border-radius: 999px;
-          background: #d6d3d1;
-          transition: background 0.15s ease;
-          flex: 0 0 40px;
-        }
-        .toggle-slider::after {
-          content: '';
-          position: absolute;
-          top: 3px;
-          left: 3px;
-          width: 16px;
-          height: 16px;
-          border-radius: 50%;
-          background: #fff;
-          transition: transform 0.15s ease;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.16);
-        }
-        .toggle-control input:checked + .toggle-slider {
-          background: var(--app-accent);
-        }
-        .toggle-control input:checked + .toggle-slider::after {
-          transform: translateX(18px);
-        }
-        .toggle-label { font-weight: 500; }
         .empty-state {
           text-align: center;
           padding: 48px 0;

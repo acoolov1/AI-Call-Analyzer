@@ -1,7 +1,8 @@
 import { validationResult } from 'express-validator';
 import { PublicAuthService } from '../services/public-auth.service.js';
 import { login as authLogin, consumePasswordResetToken } from '../services/auth.service.js';
-import { BadRequestError } from '../../utils/errors.js';
+import { GlobalSettings } from '../models/GlobalSettings.js';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 
 function ensureValid(req) {
@@ -39,8 +40,20 @@ export class PublicAuthController {
     }
   }
 
+  static async signupStatus(req, res, next) {
+    try {
+      res.json({ success: true, data: { signupsEnabled: await GlobalSettings.getSignupsEnabled() } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async signup(req, res, next) {
     try {
+      if (!(await GlobalSettings.getSignupsEnabled())) {
+        logger.warn({ email: req.body?.email || null, ip: req.ip }, 'Signup rejected: sign-ups are closed');
+        throw new ForbiddenError('New sign-ups are currently closed.');
+      }
       ensureValid(req);
       const result = await PublicAuthService.register(req.body || {});
       res.status(201).json({

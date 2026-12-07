@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import DashboardLayout from '@/components/DashboardLayout'
+import Toggle from '@/components/Toggle'
 import { Eye, EyeOff } from 'lucide-react'
 import apiClient from '@/lib/api-client'
 import { useAdminUser } from '@/contexts/AdminUserContext'
@@ -206,17 +207,11 @@ export default function YealinkProvisionSettingsPage() {
           <div className="settings-card">
             <div className="setting-item">
               <div className="setting-label">Provisioning Server</div>
-              <label className="toggle-control">
-                <input
-                  type="checkbox"
-                  checked={form.enabled}
-                  onChange={(e) => setForm((p) => ({ ...p, enabled: e.target.checked }))}
-                />
-                <span className="toggle-slider" />
-                <span className="toggle-label">
-                  {form.enabled ? 'Enabled' : 'Disabled'}
-                </span>
-              </label>
+              <Toggle
+                checked={form.enabled}
+                onChange={(enabled) => setForm((p) => ({ ...p, enabled }))}
+                label={form.enabled ? 'Enabled' : 'Disabled'}
+              />
               <div className="setting-hint">
                 When disabled, phones requesting their config will receive a 404 response.
               </div>
@@ -579,46 +574,6 @@ export default function YealinkProvisionSettingsPage() {
         .text-input.mono {
           font-family: 'SF Mono', 'Fira Code', 'Fira Mono', Menlo, monospace;
           font-size: 13px;
-        }
-        .toggle-control {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          cursor: pointer;
-          position: relative;
-        }
-        .toggle-control input {
-          position: absolute;
-          opacity: 0;
-        }
-        .toggle-slider {
-          width: 42px;
-          height: 24px;
-          background: #dcdad7;
-          border-radius: 999px;
-          position: relative;
-          transition: background 0.2s ease;
-        }
-        .toggle-slider::after {
-          content: '';
-          position: absolute;
-          width: 18px;
-          height: 18px;
-          background: #ffffff;
-          border-radius: 50%;
-          top: 3px;
-          left: 3px;
-          transition: transform 0.2s ease;
-        }
-        .toggle-control input:checked + .toggle-slider {
-          background: var(--app-accent);
-        }
-        .toggle-control input:checked + .toggle-slider::after {
-          transform: translateX(18px);
-        }
-        .toggle-label {
-          font-size: 13px;
-          color: #37352f;
         }
         .url-row {
           display: flex;

@@ -9,6 +9,7 @@ import { AdminAccountsController } from '../core/controllers/admin-accounts.cont
 import { AdminSitesController } from '../core/controllers/admin-sites.controller.js';
 import { AdminMembersController } from '../core/controllers/admin-members.controller.js';
 import { AdminPermissionsController } from '../core/controllers/admin-permissions.controller.js';
+import { GlobalSettingsController } from '../core/controllers/global-settings.controller.js';
 import { requireSuperAdmin } from '../middleware/admin.middleware.js';
 import { requirePerm } from '../utils/require-permission.js';
 import { authenticate } from '../middleware/auth.middleware.js';
@@ -221,6 +222,10 @@ router.patch(
   [param('siteId').isUUID().withMessage('Invalid site id')],
   AdminSitesController.updateSite
 );
+
+// Public self-service sign-up switch (super admin only)
+router.get('/signup-settings', requireSuperAdmin, GlobalSettingsController.getSignupSettings);
+router.patch('/signup-settings', requireSuperAdmin, GlobalSettingsController.updateSignupSettings);
 
 // Permission management routes
 router.get('/permissions', requirePerm('permissions.view'), AdminPermissionsController.getFullMatrix);

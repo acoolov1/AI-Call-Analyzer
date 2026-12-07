@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
+import Toggle from '@/components/Toggle'
 import { useAdminAccounts } from '@/hooks/use-admin-accounts'
 import { useAdminUserAccountSites, useDeleteUser, useRemoveUserMembership, useUpdateUserAccess, useUpsertUserMembership, useUserDetails, useUserMemberships } from '@/hooks/use-admin'
 import type { AdminUserMembership } from '@wisecall/types'
@@ -148,13 +149,9 @@ export default function AdminUserDetailPage() {
     setMembershipModalOpen(true)
   }
 
-  const handleToggleAppAccess = async () => {
-    if (!userDetail) return
+  const handleToggleAppAccess = async (canUseApp: boolean) => {
     try {
-      await updateAccessMutation.mutateAsync({
-        userId,
-        canUseApp: !userDetail.canUseApp,
-      })
+      await updateAccessMutation.mutateAsync({ userId, canUseApp })
       setNotice({ type: 'success', message: 'User access updated.' })
     } catch (error: any) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to update user access.') })
@@ -284,9 +281,12 @@ export default function AdminUserDetailPage() {
           </div>
 
           <div className="toggle-row">
-            <button type="button" className="ghost-btn" disabled={!canEditUsers || updateAccessMutation.isPending} onClick={handleToggleAppAccess}>
-              Core App: {userDetail?.canUseApp ? 'Enabled' : 'Disabled'}
-            </button>
+            <Toggle
+              checked={Boolean(userDetail?.canUseApp)}
+              disabled={!canEditUsers || !userDetail || updateAccessMutation.isPending}
+              onChange={handleToggleAppAccess}
+              label={`Core App: ${userDetail?.canUseApp ? 'Enabled' : 'Disabled'}`}
+            />
           </div>
         </div>
 

@@ -2,6 +2,7 @@
 
 import { signIn } from 'next-auth/react'
 import { useEffect, useState } from 'react'
+import { useSignupStatus } from '@/hooks/use-signup-settings'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -9,6 +10,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const { data: signupStatus } = useSignupStatus()
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -109,11 +111,13 @@ export default function LoginPage() {
               Forgot password?
             </a>
           </div>
-          <div className="text-center">
-            <a href="/signup" className="text-sm text-indigo-600 hover:text-indigo-900">
-              Don't have an account? Sign up
-            </a>
-          </div>
+          {signupStatus?.signupsEnabled && (
+            <div className="text-center">
+              <a href="/signup" className="text-sm text-indigo-600 hover:text-indigo-900">
+                Don't have an account? Sign up
+              </a>
+            </div>
+          )}
         </form>
       </div>
     </div>

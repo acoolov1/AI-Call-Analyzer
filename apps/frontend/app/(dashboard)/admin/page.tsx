@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
+import Toggle from '@/components/Toggle'
 import { useAdminAccounts, useCreateAdminAccount } from '@/hooks/use-admin-accounts'
+import { useSignupSettings, useUpdateSignupSettings } from '@/hooks/use-signup-settings'
 import { useAsteriskAvailableServers } from '@/hooks/use-asterisk-tenant'
 import { useUser } from '@/hooks/use-user'
 import { useAdminUser } from '@/contexts/AdminUserContext'
@@ -48,6 +50,8 @@ export default function AdminAccountsOverviewPage() {
 
   const { data: accounts = [], isLoading } = useAdminAccounts(searchQuery, { enabled: isSuperAdmin(currentUser) })
   const createAccountMutation = useCreateAdminAccount()
+  const { data: signupSettings } = useSignupSettings({ enabled: isSuperAdmin(currentUser) })
+  const updateSignupSettings = useUpdateSignupSettings()
   // Fetch available Asterisk servers while the admin is creating an account.
   const { data: availableServers = [] } = useAsteriskAvailableServers({
     enabled: modalOpen,
@@ -151,6 +155,15 @@ export default function AdminAccountsOverviewPage() {
     }
   }
 
+  const handleToggleSignups = async (signupsEnabled: boolean) => {
+    try {
+      await updateSignupSettings.mutateAsync(signupsEnabled)
+      setNotice({ type: 'success', message: signupsEnabled ? 'New sign-ups are open.' : 'New sign-ups are closed.' })
+    } catch (error: any) {
+      setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to update sign-up setting.') })
+    }
+  }
+
   const handleImpersonateOwner = (account: (typeof rows)[number]) => {
     if (!account.owner) return
     selectUser(account.owner.id, account.owner.email, account.id)
@@ -166,6 +179,15 @@ export default function AdminAccountsOverviewPage() {
             <p className="page-subtitle">Manage tenants, sites, ownership, and member access.</p>
           </div>
           <div className="header-actions">
+            {isSuperAdmin(currentUser) && signupSettings && (
+              <Toggle
+                checked={signupSettings.signupsEnabled}
+                disabled={updateSignupSettings.isPending}
+                onChange={handleToggleSignups}
+                label="Allow new sign-ups"
+                title="Controls the public sign-up page. Accounts you create here are not affected."
+              />
+            )}
             <button type="button" className="ghost-btn" onClick={() => router.push('/admin/platform')}>
               <Shield size={16} />
               Platform Staff

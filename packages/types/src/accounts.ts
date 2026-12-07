@@ -337,6 +337,11 @@ export interface AccountSettings {
   provisionSettings: ProvisionSettings;
 }
 
+/** Whether the public sign-up page accepts new accounts (instance-wide). */
+export interface SignupSettings {
+  signupsEnabled: boolean
+}
+
 export interface EmailIntegrationStatus {
   configured: boolean
   missingEnvVars: string[]
