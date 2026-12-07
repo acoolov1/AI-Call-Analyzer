@@ -24,7 +24,7 @@ import {
 } from '@/hooks/use-asterisk-cos'
 import { useAsteriskOutboundRoutes } from '@/hooks/use-asterisk-outbound-routes'
 import type { AsteriskCos } from '@wisecall/types'
-import { PenSquare, Trash } from 'lucide-react'
+import { SquarePen, Trash } from 'lucide-react'
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {
   const v = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? null
@@ -202,7 +202,7 @@ export default function AsteriskClassOfServiceView() {
                       <div className="actions-cell">
                         {canEdit && (
                           <button className="icon-action" onClick={() => handleOpenEdit(cos)} title="Edit class">
-                            <PenSquare size={13} />
+                            <SquarePen size={13} />
                           </button>
                         )}
                         {canDelete && !cos.isDefault && (

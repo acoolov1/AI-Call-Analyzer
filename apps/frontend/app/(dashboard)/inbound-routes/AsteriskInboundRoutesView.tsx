@@ -24,7 +24,7 @@ import {
 } from '@/hooks/use-asterisk-inbound-routes'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import type { AsteriskInboundRoute, AsteriskInboundDestType } from '@wisecall/types'
-import { PenSquare, Trash } from 'lucide-react'
+import { SquarePen, Trash } from 'lucide-react'
 
 function apiErrorMessage(e: any, fallback = 'Request failed.') {
   const v = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? null
@@ -220,7 +220,7 @@ export default function AsteriskInboundRoutesView() {
                       <div className="actions-cell">
                         {canEdit && (
                           <button className="icon-action" onClick={() => handleOpenEdit(route)} title="Edit route">
-                            <PenSquare size={13} />
+                            <SquarePen size={13} />
                           </button>
                         )}
                         {canDelete && (

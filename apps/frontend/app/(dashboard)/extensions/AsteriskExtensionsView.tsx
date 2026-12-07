@@ -47,7 +47,7 @@ import { useAsteriskCos } from '@/hooks/use-asterisk-cos'
 import { ASTERISK_EXTENSION_TYPES } from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
 
-import { Globe, PenSquare, Trash, Eye, EyeOff, CheckSquare2, Square, RotateCw, Plus } from 'lucide-react'
+import { Globe, SquarePen, Trash, Eye, EyeOff, SquareCheck, Square, RotateCw, Plus } from 'lucide-react'
 
 const TYPE_LABELS: Record<AsteriskExtensionType, string> = {
   user: 'User',
@@ -631,7 +631,7 @@ export default function AsteriskExtensionsView() {
                             <div className="actions-cell">
                               {canEditThis && (
                                 <button className="icon-action" onClick={() => openEdit(ext)} title="Edit extension">
-                                  <PenSquare size={13} />
+                                  <SquarePen size={13} />
                                 </button>
                               )}
                               {canDeleteThis && (
@@ -815,7 +815,7 @@ export default function AsteriskExtensionsView() {
 
             <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, vmEnable: !p.vmEnable }))}>
               <button type="button" className={`icon-action bulk-check ${form.vmEnable ? 'bulk-check-selected' : ''}`}>
-                {form.vmEnable ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                {form.vmEnable ? <SquareCheck size={15} /> : <Square size={15} />}
               </button>
               <span>Enable Voicemail</span>
             </div>
@@ -864,7 +864,7 @@ export default function AsteriskExtensionsView() {
 
             <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, webphoneEnabled: !p.webphoneEnabled }))}>
               <button type="button" className={`icon-action bulk-check ${form.webphoneEnabled ? 'bulk-check-selected' : ''}`}>
-                {form.webphoneEnabled ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                {form.webphoneEnabled ? <SquareCheck size={15} /> : <Square size={15} />}
               </button>
               <span>Enable Webphone</span>
             </div>

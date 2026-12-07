@@ -17,7 +17,7 @@ import {
 import { useAdminSites, useCreateAdminSite, useUpdateAdminSite } from '@/hooks/use-admin-sites'
 import type { AdminSite, AdminMember, PermissionEntry } from '@wisecall/types'
 import { useAdminMembers, useCreateAdminMember, useDeleteAdminMember, useSendAdminMemberPortalInvite, useTransferAdminOwnership, useUpdateAdminMember } from '@/hooks/use-admin-members'
-import { ArrowLeft, PenSquare, Settings, Trash2, UserRound, CheckSquare2, Square, ChevronDown } from 'lucide-react'
+import { ArrowLeft, SquarePen, Settings, Trash2, UserRound, SquareCheck, Square, ChevronDown } from 'lucide-react'
 import { usePermissionsCatalog, useUserOverrides, useSaveUserOverrides, useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { getPermissionDisplayLabel, getPermissionModuleLabel } from '@/lib/permission-definitions'
 import { getCommonTimezones } from '@/lib/timezone'
@@ -624,7 +624,7 @@ export default function AdminAccountDetailPage() {
                     <td>
                       {canEdit && (
                         <button type="button" className="icon-action" onClick={() => openEditSiteModal(site)}>
-                          <PenSquare size={15} />
+                          <SquarePen size={15} />
                           Edit
                         </button>
                       )}
@@ -695,7 +695,7 @@ export default function AdminAccountDetailPage() {
                         </button>
                         {canEdit && (
                           <button type="button" className="icon-action" onClick={() => openEditMemberModal(member)}>
-                            <PenSquare size={15} />
+                            <SquarePen size={15} />
                             Edit
                           </button>
                         )}
@@ -818,7 +818,7 @@ export default function AdminAccountDetailPage() {
                     onClick={() => setSiteForm((prev) => ({ ...prev, isPrimary: !prev.isPrimary }))}
                   >
                     <button type="button" className={`icon-action bulk-check ${siteForm.isPrimary ? 'bulk-check-selected' : ''}`}>
-                      {siteForm.isPrimary ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                      {siteForm.isPrimary ? <SquareCheck size={15} /> : <Square size={15} />}
                     </button>
                     <span>Primary site</span>
                   </div>
@@ -933,7 +933,7 @@ export default function AdminAccountDetailPage() {
                     onClick={() => setMemberForm((prev) => ({ ...prev, canUseApp: !prev.canUseApp }))}
                   >
                     <button type="button" className={`icon-action bulk-check ${memberForm.canUseApp ? 'bulk-check-selected' : ''}`}>
-                      {memberForm.canUseApp ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                      {memberForm.canUseApp ? <SquareCheck size={15} /> : <Square size={15} />}
                     </button>
                     <span>App access</span>
                   </div>

@@ -35,7 +35,7 @@ import {
 } from '@/hooks/use-account-management'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 
-import { PenSquare, Trash, CheckSquare2, Square } from 'lucide-react'
+import { SquarePen, Trash, SquareCheck, Square } from 'lucide-react'
 
 const ROLE_LABELS: Record<string, string> = {
   account_owner: 'Owner',
@@ -355,7 +355,7 @@ export default function AsteriskUsersView() {
                         <div className="actions-cell">
                           {canEdit && (
                             <button className="icon-action" onClick={() => handleOpenEdit(member)} title="Edit user">
-                              <PenSquare size={13} />
+                              <SquarePen size={13} />
                             </button>
                           )}
                           {canDelete && (
@@ -487,7 +487,7 @@ export default function AsteriskUsersView() {
                 onClick={() => setForm((p) => ({ ...p, canUseApp: !p.canUseApp }))}
               >
                 <button type="button" className={`icon-action bulk-check ${form.canUseApp ? 'bulk-check-selected' : ''}`}>
-                  {form.canUseApp ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                  {form.canUseApp ? <SquareCheck size={15} /> : <Square size={15} />}
                 </button>
                 <span>App access</span>
               </div>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { PenSquare, Trash } from 'lucide-react'
+import { SquarePen, Trash } from 'lucide-react'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useUser } from '@/hooks/use-user'
 import { useAdminUser } from '@/contexts/AdminUserContext'
@@ -275,7 +275,7 @@ export default function NumbersPage() {
                         <div className="actions-cell">
                           {canEdit && (
                             <button className="icon-action" onClick={() => handleOpenEdit(number)} title="Edit number">
-                              <PenSquare size={13} />
+                              <SquarePen size={13} />
                             </button>
                           )}
                           {canDelete && (

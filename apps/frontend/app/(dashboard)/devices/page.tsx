@@ -18,7 +18,7 @@ import { buildApiUrl } from '@/lib/api-helpers'
 import { getDeviceTypePermissionKey } from '@/lib/permission-definitions'
 import { useDevicesList, useCreateDevice, useUpdateDevice, useDeleteDevice, downloadDeviceConfig } from '@/hooks/use-devices'
 import type { Device, LineKeyConfig, AtaPort } from '@wisecall/types'
-import { Download, Eye, EyeOff, PenSquare, Trash } from 'lucide-react'
+import { Download, Eye, EyeOff, SquarePen, Trash } from 'lucide-react'
 
 const DEVICE_MAKES: Record<string, { value: string; label: string }[]> = {
   phone: [{ value: 'Yealink', label: 'Yealink' }],
@@ -879,7 +879,7 @@ export default function DevicesPage() {
                                     onClick={() => handleOpenEdit(d)}
                                     title="Edit device"
                                   >
-                                    <PenSquare size={13} />
+                                    <SquarePen size={13} />
                                   </button>
                                 )}
                                 {canDeleteThisType && (

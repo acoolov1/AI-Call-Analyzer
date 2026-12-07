@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
   const state = request.nextUrl.searchParams.get('state')
   const code = request.nextUrl.searchParams.get('code')
   const oauthError = request.nextUrl.searchParams.get('error')
-  const cookieStore = cookies()
+  const cookieStore = await cookies()
   const expectedState = cookieStore.get('google_oauth_state')?.value
 
   if (oauthError) {

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
-import { CheckSquare2, PenSquare, Square, Trash2 } from 'lucide-react'
+import { SquareCheck, SquarePen, Square, Trash2 } from 'lucide-react'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useSelectedUser } from '@/hooks/use-selected-user'
 import {
@@ -816,7 +816,7 @@ export default function AccountSettingsPage() {
                         <div className="row-actions">
                           {canEditSites && (
                             <button type="button" className="icon-action" onClick={() => openEditSiteModal(site)}>
-                              <PenSquare size={15} />
+                              <SquarePen size={15} />
                               Edit
                             </button>
                           )}
@@ -892,7 +892,7 @@ export default function AccountSettingsPage() {
                         <div className="row-actions">
                           {canEditUsers && (
                             <button type="button" className="icon-action" onClick={() => openEditMemberModal(member)}>
-                              <PenSquare size={15} />
+                              <SquarePen size={15} />
                               Edit
                             </button>
                           )}
@@ -957,7 +957,7 @@ export default function AccountSettingsPage() {
                 <div className="modal-field">
                   <div className="check-row" onClick={() => setSiteForm((prev) => ({ ...prev, isPrimary: !prev.isPrimary }))}>
                     <button type="button" className={`icon-action bulk-check ${siteForm.isPrimary ? 'bulk-check-selected' : ''}`}>
-                      {siteForm.isPrimary ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                      {siteForm.isPrimary ? <SquareCheck size={15} /> : <Square size={15} />}
                     </button>
                     <span>Primary site</span>
                   </div>
@@ -1067,7 +1067,7 @@ export default function AccountSettingsPage() {
                 <div className="modal-field">
                   <div className="check-row" onClick={() => setMemberForm((prev) => ({ ...prev, canUseApp: !prev.canUseApp }))}>
                     <button type="button" className={`icon-action bulk-check ${memberForm.canUseApp ? 'bulk-check-selected' : ''}`}>
-                      {memberForm.canUseApp ? <CheckSquare2 size={15} /> : <Square size={15} />}
+                      {memberForm.canUseApp ? <SquareCheck size={15} /> : <Square size={15} />}
                     </button>
                     <span>App access</span>
                   </div>

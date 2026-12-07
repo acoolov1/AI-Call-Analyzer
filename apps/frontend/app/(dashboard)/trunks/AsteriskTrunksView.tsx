@@ -29,7 +29,7 @@ import {
   useDisconnectSystemTrunk,
 } from '@/hooks/use-asterisk-trunks'
 import type { AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkStatus } from '@wisecall/types'
-import { PenSquare, Trash, Link2, Unlink } from 'lucide-react'
+import { SquarePen, Trash, Link2, Unlink } from 'lucide-react'
 
 const apiError = (e: unknown, fallback: string): string => {
   const anyErr = e as { response?: { data?: { message?: string; error?: string } } }
@@ -211,7 +211,7 @@ export default function AsteriskTrunksView() {
                           ) : canEdit ? (
                             <>
                               <button className="icon-action" title="Edit" onClick={() => openEdit(t)}>
-                                <PenSquare size={14} />
+                                <SquarePen size={14} />
                               </button>
                               <button className="icon-action delete" title="Delete" onClick={() => setDeleteTarget(t)}>
                                 <Trash size={14} />
