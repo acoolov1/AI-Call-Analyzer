@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminScope } from './use-admin-scope'
-import type { AsteriskTenant, AsteriskAvailableServer, AsteriskTenantContext } from '@wisecall/types'
+import type { AsteriskAvailableServer, AsteriskTenantContext } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk'
 

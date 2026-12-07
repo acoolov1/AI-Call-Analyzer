@@ -3,6 +3,7 @@
 import { signIn } from 'next-auth/react'
 import { useEffect, useState } from 'react'
 import { useSignupStatus } from '@/hooks/use-signup-settings'
+import { hardNavigate } from '@/lib/navigation'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -37,7 +38,7 @@ export default function LoginPage() {
           ? 'Invalid email or password' 
           : result.error)
       } else if (result?.ok) {
-        window.location.href = '/home'
+        hardNavigate('/home')
       } else {
         setError('Login failed. Please try again.')
       }
@@ -114,7 +115,7 @@ export default function LoginPage() {
           {signupStatus?.signupsEnabled && (
             <div className="text-center">
               <a href="/signup" className="text-sm text-indigo-600 hover:text-indigo-900">
-                Don't have an account? Sign up
+                Don&apos;t have an account? Sign up
               </a>
             </div>
           )}

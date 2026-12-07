@@ -113,7 +113,10 @@ export default function AsteriskUsersView() {
   })
 
   const members = isPlatformAdmin ? (adminMembersQuery.data || []) : (accountMembersQuery.data || [])
-  const sites = isPlatformAdmin ? (adminSitesQuery.data || []) : (accountSitesQuery.data || [])
+  const sites = useMemo(
+    () => (isPlatformAdmin ? adminSitesQuery.data : accountSitesQuery.data) || [],
+    [isPlatformAdmin, adminSitesQuery.data, accountSitesQuery.data]
+  )
   const isLoading = isPlatformAdmin ? adminMembersQuery.isLoading : accountMembersQuery.isLoading
   const listError = isPlatformAdmin ? adminMembersQuery.error : accountMembersQuery.error
 

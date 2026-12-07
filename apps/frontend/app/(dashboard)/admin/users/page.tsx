@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
@@ -8,10 +8,6 @@ import { useAllUsers } from '@/hooks/use-admin'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { Search, Shield, UserRound } from 'lucide-react'
-
-function apiErrorMessage(error: any, fallback = 'Request failed.') {
-  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
-}
 
 function formatUserName(user: { firstName?: string; lastName?: string; email: string }) {
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim()

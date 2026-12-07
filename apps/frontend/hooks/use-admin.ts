@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import type { User, AdminUser, UserDetails, AdminUserMembership, AdminUserAccountSite } from '@wisecall/types';
+import type { AdminUser, UserDetails, AdminUserMembership, AdminUserAccountSite } from '@wisecall/types';
 
 // Fetch all users (admin only)
 export function useAllUsers(options?: { enabled?: boolean }) {

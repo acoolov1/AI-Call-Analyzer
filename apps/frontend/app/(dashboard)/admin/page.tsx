@@ -24,7 +24,6 @@ export default function AdminAccountsOverviewPage() {
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const canEdit = hasPermission(myPermissions, 'accounts.edit')
-  const canDelete = hasPermission(myPermissions, 'accounts.delete')
   const router = useRouter()
   const { selectUser } = useAdminUser()
 

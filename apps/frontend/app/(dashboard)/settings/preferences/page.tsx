@@ -13,7 +13,7 @@ import { useSelectedUser } from '@/hooks/use-selected-user'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 
 export default function PreferencesPage() {
-  const { data: session, status } = useSession()
+  const { status } = useSession()
   const { selectedUserId } = useAdminUser()
   const { data: user, isLoading, error } = useSelectedUser()
   const queryClient = useQueryClient()

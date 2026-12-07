@@ -1,5 +1,6 @@
 import axios, { AxiosError } from 'axios';
 import { getSession } from 'next-auth/react';
+import { hardNavigate } from './navigation';
 
 // In the browser, use same-origin so requests go to this app and get proxied to the backend via next.config rewrites.
 // This ensures PATCH/GET etc. hit the backend even when the app is accessed from another machine.
@@ -34,7 +35,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       // Handle unauthorized - redirect to login
       if (typeof window !== 'undefined') {
-        window.location.href = '/login';
+        hardNavigate('/login');
       }
     }
     if (error.response?.status === 403) {
@@ -44,7 +45,7 @@ apiClient.interceptors.response.use(
         typeof window !== 'undefined' &&
         (message === 'App access required' || message === 'Account is inactive')
       ) {
-        window.location.href = '/login';
+        hardNavigate('/login');
       }
     }
     return Promise.reject(error);

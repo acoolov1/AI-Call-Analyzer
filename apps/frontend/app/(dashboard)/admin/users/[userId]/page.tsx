@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
@@ -51,7 +51,7 @@ export default function AdminUserDetailPage() {
   const canViewUsers = isSuperAdmin(currentUser)
   const canEditUsers = isSuperAdmin(currentUser)
 
-  const { data: userDetail, isLoading: userLoading } = useUserDetails(userId || null)
+  const { data: userDetail } = useUserDetails(userId || null)
   const { data: memberships = [], isLoading: membershipsLoading } = useUserMemberships(userId || null, { enabled: !!userId && canViewUsers })
   const { data: allAccounts = [] } = useAdminAccounts('', { enabled: canViewUsers })
 

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import type { OpenAISettings, ProvisionSettings, User } from '@wisecall/types';
+import type { User } from '@wisecall/types';
 
 // Fetch current user information
 export function useUser() {

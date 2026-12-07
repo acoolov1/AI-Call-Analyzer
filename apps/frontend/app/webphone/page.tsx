@@ -259,7 +259,9 @@ export default function WebphonePage() {
       setCallState('idle')
     }
   }
-  placeCallRef.current = placeCall
+  useEffect(() => {
+    placeCallRef.current = placeCall
+  })
 
   // Type-to-dial: while idle, capture digits anywhere in the window so you can start dialing
   // the moment the webphone opens — no need to click into the field first. Keystrokes typed

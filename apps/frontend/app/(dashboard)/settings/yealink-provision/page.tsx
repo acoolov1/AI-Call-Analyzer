@@ -72,7 +72,7 @@ const defaultProvisionSettings: ProvisionSettings = {
 }
 
 export default function YealinkProvisionSettingsPage() {
-  const { data: session, status } = useSession()
+  const { status } = useSession()
   const { selectedUserId, selectedAccountId } = useAdminUser()
   const adminScope = { userId: selectedUserId, accountId: selectedAccountId }
   const { data: currentUser, isLoading: isCurrentUserLoading } = useUser()

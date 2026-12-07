@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
@@ -46,12 +47,13 @@ import { canUseApp, isAdmin, isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useMyAsteriskWebphone } from '@/hooks/use-asterisk-extensions'
 import apiClient from '@/lib/api-client'
+import { hardNavigate } from '@/lib/navigation'
 
 export default function Sidebar() {
   const pathname = usePathname()
   const { data: session } = useSession()
   const { data: currentUser } = useUser()
-  const { selectedUserId, selectedAccountId, selectedUserEmail, isViewingAsAdmin, selectUser, selectAccount, clearSelection } = useAdminUser()
+  const { selectedUserId, selectedAccountId, selectedUserEmail, isViewingAsAdmin, selectAccount, clearSelection } = useAdminUser()
   const { selectedCompanyAccountId, selectCompanyAccount, clearCompanyAccount } = useCompanyContext()
   const { data: allUsers = [] } = useAllUsers({ enabled: isSuperAdmin(currentUser) })
   const { data: allAccounts = [] } = useAdminAccounts('', { enabled: isSuperAdmin(currentUser) })
@@ -239,15 +241,6 @@ export default function Sidebar() {
   const settingsSubItems = allSettingsItems.filter((item) => item.visible())
 
   const displayEmail = isViewingAsAdmin ? selectedUserEmail : (session?.user?.email || 'User')
-  const getNameCompanyLabel = (firstName?: string, lastName?: string, companyName?: string) => {
-    const name = [firstName, lastName].filter(Boolean).join(' ').trim()
-    const company = (companyName || '').trim()
-    if (name && company) return `${name} (${company})`
-    if (name) return name
-    if (company) return company
-    return ''
-  }
-
   const selectedUserProfile = isViewingAsAdmin
     ? allUsers.find((u) => u.id === selectedUserId)
     : undefined
@@ -293,16 +286,6 @@ export default function Sidebar() {
 
     return account.owner.email
   }
-
-  const displayNameLine = isViewingAsAdmin
-    ? selectedAccount?.name
-      || getNameCompanyLabel(selectedUserProfile?.firstName, selectedUserProfile?.lastName, selectedUserProfile?.companyName)
-      || displayEmail
-    : (selectedCompanyMembership?.accountName || getNameCompanyLabel(currentUser?.firstName, currentUser?.lastName, currentUser?.companyName) || displayEmail)
-
-  const displaySubLine = isViewingAsAdmin
-    ? selectedUserEmail || selectedAccount?.owner?.email || 'Selected account'
-    : (isMultiCompanyUser ? `${displayEmail}` : displayEmail)
 
   const selectedFooterAccountLine = isViewingAsAdmin
     ? (selectedAccount?.name || selectedUserProfile?.companyName || 'Selected account')
@@ -352,7 +335,7 @@ export default function Sidebar() {
       selectCompanyAccount(accountId)
       setUserDropdownOpen(false)
       setUserSearchQuery('')
-      window.location.href = '/home'
+      hardNavigate('/home')
     } finally {
       setIsSwitchingCompany(false)
     }
@@ -366,7 +349,7 @@ export default function Sidebar() {
     <div className={styles.sidebar}>
       <div className={styles.sidebarHeader}>
         <div className={styles.sidebarLogo}>
-          <img src="/wisecalllogo7.PNG" alt="WiseCall" className={styles.sidebarLogoImg} />
+          <Image src="/wisecalllogo7.PNG" alt="WiseCall" width={1615} height={528} priority className={styles.sidebarLogoImg} />
         </div>
       </div>
 

@@ -44,10 +44,11 @@ export default function ServerTlsCard({ server }: { server: AsteriskServer }) {
   const [verify, setVerify] = useState<AsteriskDnsVerifyResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const [now] = useState(() => Date.now())
 
   const active = server.tlsStatus === 'active'
   const expiry = server.tlsExpiresAt ? new Date(server.tlsExpiresAt) : null
-  const expired = expiry ? expiry.getTime() < Date.now() : false
+  const expired = expiry ? expiry.getTime() < now : false
 
   // Unified status dot: purple when secured + valid, gray otherwise. Full detail on hover.
   const tls = active && !expired

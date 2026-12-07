@@ -186,7 +186,10 @@ export default function DevicesPage() {
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { selectedUserId, selectedAccountId } = useAdminUser()
-  const adminScope = { userId: selectedUserId, accountId: selectedAccountId }
+  const adminScope = useMemo(
+    () => ({ userId: selectedUserId, accountId: selectedAccountId }),
+    [selectedUserId, selectedAccountId]
+  )
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const isPlatformAdmin = isSuperAdmin(currentUser)
   const isAllowed = isPlatformAdmin || hasPermission(myPermissions, 'devices.view')
@@ -726,7 +729,7 @@ export default function DevicesPage() {
     } finally {
       setIsSaving(false)
     }
-  }, [form, isCreating, editTarget, createMutation, updateMutation, canAccessDeviceType, handleCloseModal])
+  }, [form, isCreating, editTarget, createMutation, updateMutation, canAccessDeviceType, handleCloseModal, pbxExtMap])
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return

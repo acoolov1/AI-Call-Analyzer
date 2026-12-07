@@ -1006,7 +1006,7 @@ export default function AdminAccountDetailPage() {
                               </tr>
                             </thead>
                             <tbody>
-                              {Object.entries(groupedPerms).map(([mod, perms]) =>
+                              {Object.entries(groupedPerms).map(([, perms]) =>
                                 perms.map((perm, idx) => {
                                   const state = triState(perm.id)
                                   return (

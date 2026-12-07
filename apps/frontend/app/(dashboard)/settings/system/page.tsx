@@ -68,7 +68,7 @@ const getPresetRange = (preset: DatePreset) => {
 }
 
 export default function SystemMonitorPage() {
-  const { data: session, status } = useSession()
+  const { status } = useSession()
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const { data: metrics, isLoading, error } = useSystemMetrics()

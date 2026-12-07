@@ -46,8 +46,8 @@ export function useUpdateDevice() {
 
   return useMutation({
     mutationFn: async (params: UpdateDeviceParams) => {
-      const url = buildApiUrl(`/api/v1/devices/${params.deviceId}`, scope)
       const { deviceId, ...rest } = params
+      const url = buildApiUrl(`/api/v1/devices/${deviceId}`, scope)
       const { data } = await apiClient.patch(url, rest)
       return data.data
     },

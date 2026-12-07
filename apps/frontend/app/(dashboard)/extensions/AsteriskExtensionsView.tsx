@@ -239,7 +239,7 @@ export default function AsteriskExtensionsView() {
     [assignableUsers]
   )
 
-  const extensions = data?.extensions || []
+  const extensions = useMemo(() => data?.extensions || [], [data])
   const visibleExtensions = useMemo(
     () => extensions.filter((e) => canAccessExtensionType(e.type, 'view')),
     [extensions, canAccessExtensionType]
