@@ -20,7 +20,7 @@ export function useSystemMetricsHistory(params: { startDate?: string | null; end
   return useQuery<{ startDate: string; endDate: string; points: SystemMetricsHistoryPoint[] }>({
     queryKey: ['system-metrics-history', { startDate, endDate }],
     queryFn: async () => {
-      const q: any = {};
+      const q: { startDate?: string; endDate?: string } = {};
       if (startDate) q.startDate = startDate;
       if (endDate) q.endDate = endDate;
       const { data } = await apiClient.get('/api/v1/admin/system/history', { params: q });

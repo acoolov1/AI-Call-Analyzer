@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
+import { apiErrorMessage } from '@/lib/api-errors';
 import { useAdminUser } from '@/contexts/AdminUserContext';
 import { useUser } from './use-user';
 import type { User } from '@wisecall/types';
@@ -28,8 +29,8 @@ export function useSelectedUser() {
             : '/api/v1/user';
         const { data } = await apiClient.get(url);
         return data.data;
-      } catch (error: any) {
-        console.error('Error fetching selected user:', error.response?.data || error.message);
+      } catch (error) {
+        console.error('Error fetching selected user:', apiErrorMessage(error));
         throw error;
       }
     },

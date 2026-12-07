@@ -9,10 +9,7 @@ import { useAllUsers, useCreateAdminUser, useDeleteUser, useUpdateUserAccess } f
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { ArrowLeft, Shield, Trash2 } from 'lucide-react'
-
-function apiErrorMessage(error: any, fallback = 'Request failed.') {
-  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
-}
+import { apiErrorMessage } from '@/lib/api-errors'
 
 export default function PlatformStaffPage() {
   const { status } = useSession()
@@ -59,7 +56,7 @@ export default function PlatformStaffPage() {
         canUseApp: true,
       })
       setNotice('Platform admin created successfully.')
-    } catch (error: any) {
+    } catch (error) {
       setNotice(apiErrorMessage(error, 'Failed to create platform admin.'))
     }
   }
@@ -68,7 +65,7 @@ export default function PlatformStaffPage() {
     try {
       await updateAccessMutation.mutateAsync({ userId, ...patch })
       setNotice('Access updated.')
-    } catch (error: any) {
+    } catch (error) {
       setNotice(apiErrorMessage(error, 'Failed to update access.'))
     }
   }
@@ -78,7 +75,7 @@ export default function PlatformStaffPage() {
     try {
       await deleteUserMutation.mutateAsync(userId)
       setNotice(`${email} deleted.`)
-    } catch (error: any) {
+    } catch (error) {
       setNotice(apiErrorMessage(error, 'Failed to delete platform admin.'))
     }
   }

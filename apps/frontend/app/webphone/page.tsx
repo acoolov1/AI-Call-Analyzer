@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { Phone, PhoneOff, Mic, MicOff, Delete, User } from 'lucide-react'
 import apiClient from '@/lib/api-client'
+import { apiErrorMessage } from '@/lib/api-errors'
 import {
   UserAgent,
   Registerer,
@@ -13,10 +14,16 @@ import {
   Session,
   SessionState,
 } from 'sip.js'
+import type { SessionDescriptionHandler as WebSessionDescriptionHandler } from 'sip.js/lib/platform/web'
 
 // Max time (ms) SIP.js waits for ICE gathering before sending the SDP. Kept short so call
 // setup is near-instant like native SIP phones; see sessionDescriptionHandlerFactoryOptions.
 const ICE_GATHERING_TIMEOUT_MS = 1000
+
+/** The WebRTC peer connection behind a session, once SIP.js has created its media handler. */
+function peerConnectionOf(session: Session | null | undefined): RTCPeerConnection | undefined {
+  return (session?.sessionDescriptionHandler as WebSessionDescriptionHandler | undefined)?.peerConnection
+}
 
 // iPhone-style keypad: digit + the letters printed beneath it.
 const DIAL_KEYS: { k: string; sub?: string }[] = [
@@ -81,8 +88,7 @@ export default function WebphonePage() {
   }, [])
 
   const setupRemoteMedia = useCallback((session: Session) => {
-    const sdh: any = session.sessionDescriptionHandler
-    const pc: RTCPeerConnection | undefined = sdh?.peerConnection
+    const pc = peerConnectionOf(session)
     if (!pc || !audioRef.current) return
     const remoteStream = new MediaStream()
     pc.getReceivers().forEach((receiver) => {
@@ -208,10 +214,10 @@ export default function WebphonePage() {
         const { data } = await apiClient.get(`${base}${qs ? `?${qs}` : ''}`)
         if (cancelled) return
         await buildAndStart(data.data as Creds)
-      } catch (e: any) {
+      } catch (e) {
         if (cancelled) return
         setRegState('failed')
-        setStatusText(e?.response?.data?.error || e?.message || 'Failed to connect')
+        setStatusText(apiErrorMessage(e, 'Failed to connect'))
       }
     })()
     return () => {
@@ -253,8 +259,8 @@ export default function WebphonePage() {
           },
         },
       })
-    } catch (e: any) {
-      setStatusText(e?.message || 'Call failed')
+    } catch (e) {
+      setStatusText(apiErrorMessage(e, 'Call failed'))
       cleanupSession()
       setCallState('idle')
     }
@@ -302,8 +308,8 @@ export default function WebphonePage() {
     if (!session || !(session instanceof Invitation)) return
     try {
       await session.accept({ sessionDescriptionHandlerOptions: { constraints: { audio: true, video: false } } })
-    } catch (e: any) {
-      setStatusText(e?.message || 'Failed to answer')
+    } catch (e) {
+      setStatusText(apiErrorMessage(e, 'Failed to answer'))
     }
   }
 
@@ -318,7 +324,7 @@ export default function WebphonePage() {
       } else if (session instanceof Inviter) {
         await session.cancel()
       } else {
-        await (session as any).bye?.()
+        await session.bye()
       }
     } catch { /* noop */ }
     cleanupSession()
@@ -328,8 +334,7 @@ export default function WebphonePage() {
 
   const toggleMute = () => {
     const session = sessionRef.current
-    const sdh: any = session?.sessionDescriptionHandler
-    const pc: RTCPeerConnection | undefined = sdh?.peerConnection
+    const pc = peerConnectionOf(session)
     if (!pc) return
     const next = !muted
     pc.getSenders().forEach((sender) => { if (sender.track && sender.track.kind === 'audio') sender.track.enabled = !next })

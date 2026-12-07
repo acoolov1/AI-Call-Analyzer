@@ -14,10 +14,7 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { getCommonTimezones } from '@/lib/timezone'
 import { Building2, Plus, Search, Shield } from 'lucide-react'
-
-function apiErrorMessage(error: any, fallback = 'Request failed.') {
-  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
-}
+import { apiErrorMessage } from '@/lib/api-errors'
 
 export default function AdminAccountsOverviewPage() {
   const { status } = useSession()
@@ -149,7 +146,7 @@ export default function AdminAccountsOverviewPage() {
       setModalOpen(false)
       resetForm()
       router.push(`/admin/accounts/${created.id}`)
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to create account.') })
     }
   }
@@ -158,7 +155,7 @@ export default function AdminAccountsOverviewPage() {
     try {
       await updateSignupSettings.mutateAsync(signupsEnabled)
       setNotice({ type: 'success', message: signupsEnabled ? 'New sign-ups are open.' : 'New sign-ups are closed.' })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to update sign-up setting.') })
     }
   }

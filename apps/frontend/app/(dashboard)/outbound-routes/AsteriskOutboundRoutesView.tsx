@@ -26,13 +26,7 @@ import {
 import { useAsteriskTrunks } from '@/hooks/use-asterisk-trunks'
 import type { AsteriskOutboundRoute, AsteriskOutboundRoutePattern } from '@wisecall/types'
 import { SquarePen, Trash, Plus, X } from 'lucide-react'
-
-function apiErrorMessage(e: any, fallback = 'Request failed.') {
-  const v = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? null
-  if (typeof v === 'string') return v
-  if (v && typeof v === 'object' && typeof (v as any).message === 'string') return (v as any).message
-  try { return v ? JSON.stringify(v) : fallback } catch { return fallback }
-}
+import { apiErrorMessage } from '@/lib/api-errors'
 
 type PatternForm = { prepend: string; prefix: string; matchPattern: string }
 const emptyPattern: PatternForm = { prepend: '', prefix: '', matchPattern: '' }
@@ -168,7 +162,7 @@ export default function AsteriskOutboundRoutesView() {
         setNotification({ type: res.warning ? 'info' : 'success', message: res.warning || `Outbound route "${form.name}" updated.` })
       }
       handleCloseModal()
-    } catch (e: any) {
+    } catch (e) {
       setModalError(apiErrorMessage(e, 'Failed to save route.'))
     } finally {
       setIsSaving(false)
@@ -181,7 +175,7 @@ export default function AsteriskOutboundRoutesView() {
       await deleteMutation.mutateAsync(deleteTarget.id)
       setDeleteTarget(null)
       setNotification({ type: 'success', message: `Outbound route "${deleteTarget.name}" deleted.` })
-    } catch (e: any) {
+    } catch (e) {
       setNotification({ type: 'error', message: apiErrorMessage(e, 'Failed to delete route.') })
     }
   }, [deleteTarget, deleteMutation])

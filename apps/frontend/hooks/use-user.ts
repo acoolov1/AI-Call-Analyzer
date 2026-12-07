@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
+import { apiErrorMessage } from '@/lib/api-errors';
 import type { User } from '@wisecall/types';
 
 // Fetch current user information
@@ -10,8 +11,8 @@ export function useUser() {
       try {
         const { data } = await apiClient.get('/api/v1/user');
         return data.data;
-      } catch (error: any) {
-        console.error('Error fetching user:', error.response?.data || error.message);
+      } catch (error) {
+        console.error('Error fetching user:', apiErrorMessage(error));
         throw error;
       }
     },

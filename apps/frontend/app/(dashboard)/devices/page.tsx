@@ -17,8 +17,9 @@ import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { getDeviceTypePermissionKey } from '@/lib/permission-definitions'
 import { useDevicesList, useCreateDevice, useUpdateDevice, useDeleteDevice, downloadDeviceConfig } from '@/hooks/use-devices'
-import type { Device, LineKeyConfig, AtaPort } from '@wisecall/types'
+import type { AsteriskExtension, AtaPort, CreateDeviceParams, Device, LineKeyConfig } from '@wisecall/types'
 import { Download, Eye, EyeOff, SquarePen, Trash } from 'lucide-react'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 const DEVICE_MAKES: Record<string, { value: string; label: string }[]> = {
   phone: [{ value: 'Yealink', label: 'Yealink' }],
@@ -49,21 +50,6 @@ function defaultAtaPorts(): AtaPort[] {
   }))
 }
 
-function apiErrorMessage(e: any, fallback = 'Request failed.') {
-  const v =
-    e?.response?.data?.error ??
-    e?.response?.data?.message ??
-    e?.message ??
-    null
-  if (typeof v === 'string') return v
-  if (v && typeof v === 'object' && typeof (v as any).message === 'string') return (v as any).message
-  try {
-    return v ? JSON.stringify(v) : fallback
-  } catch {
-    return fallback
-  }
-}
-
 function formatMac(raw: string) {
   const hex = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase().slice(0, 12)
   const parts = hex.match(/.{1,2}/g)
@@ -76,7 +62,7 @@ function autoFormatMac(input: string) {
   return parts ? parts.join(':') : hex
 }
 
-function formatProvision(lp: any) {
+function formatProvision(lp: Device['lastProvision']) {
   if (!lp?.createdAt) return ''
   try {
     const d = new Date(lp.createdAt)
@@ -300,6 +286,7 @@ export default function DevicesPage() {
     }
     return sites.find((site) => site.isPrimary)?.id || sites[0]?.id || ''
   }, [selectedUser, sites])
+  const deviceSiteId = form.siteId || defaultDeviceSiteId
   const siteNameById = useMemo(() => {
     const map = new Map<string, string>()
     for (const site of sites) {
@@ -312,8 +299,8 @@ export default function DevicesPage() {
     queryKey: ['pbx-extensions-list', selectedUserId || null, selectedAccountId || null],
     queryFn: async () => {
       const url = buildApiUrl('/api/v1/integrations/asterisk/extensions', adminScope)
-      const { data } = await apiClient.get(url)
-      const list = (data?.data?.extensions || []).map((e: any) => ({
+      const { data } = await apiClient.get<{ data?: { extensions?: AsteriskExtension[] } }>(url)
+      const list = (data?.data?.extensions || []).map((e) => ({
         extensionId: String(e.extension ?? '').trim(),
         name: e.displayName ?? null,
       }))
@@ -419,6 +406,9 @@ export default function DevicesPage() {
     setAtaFillPw('')
     setAtaExtMode('create')
     const deviceType = d.type === 'ata' ? 'ata' : 'phone'
+    const assignedExtensions = Array.isArray(d.assignments)
+      ? [...d.assignments].sort((a, b) => a.accountIndex - b.accountIndex).map((a) => a.extNumber)
+      : (d.assignedExtensions || [])
     setForm({
       siteId: d.siteId || defaultDeviceSiteId,
       type: deviceType,
@@ -432,9 +422,7 @@ export default function DevicesPage() {
       transportType: d.transportType ?? null,
       autoDialPorts: d.autoDialPorts || '',
       webPassword: d.webPassword || '',
-      assignedExtensions: Array.isArray(d.assignments)
-        ? [...d.assignments].sort((a, b) => a.accountIndex - b.accountIndex).map((a) => a.extNumber)
-        : (d.assignedExtensions || []),
+      assignedExtensions,
       lineKeys: Array.isArray(d.lineKeys) && d.lineKeys.length
         ? DEFAULT_LINE_KEYS.map((base, i) => ({ ...base, ...(d.lineKeys[i] || {}) }))
         : DEFAULT_LINE_KEYS.map((k) => ({ ...k })),
@@ -442,7 +430,7 @@ export default function DevicesPage() {
         ? defaultAtaPorts().map((base, i) => ({ ...base, ...(d.ataPorts![i] || {}), type: d.ataPorts![i]?.type || 'room' }))
         : defaultAtaPorts(),
     })
-    setSelectedAssignedIdx(0)
+    setSelectedAssignedIdx(assignedExtensions.length > 0 ? 0 : -1)
   }, [defaultDeviceSiteId])
 
   const handleCloseModal = useCallback(() => {
@@ -531,41 +519,28 @@ export default function DevicesPage() {
     })
   }, [])
 
-  useEffect(() => {
-    if (!showModal) return
-    const len = form.assignedExtensions?.length || 0
-    if (len === 0) {
-      if (selectedAssignedIdx !== -1) setSelectedAssignedIdx(-1)
-      return
-    }
-    if (selectedAssignedIdx < 0 || selectedAssignedIdx >= len) {
-      setSelectedAssignedIdx(0)
-    }
-  }, [showModal, form.assignedExtensions, selectedAssignedIdx])
-
-  useEffect(() => {
-    if (!showModal || form.siteId || !defaultDeviceSiteId) return
-    setForm((prev) => ({ ...prev, siteId: defaultDeviceSiteId }))
-  }, [showModal, form.siteId, defaultDeviceSiteId])
-
-  useEffect(() => {
-    if (!showModal || form.type !== 'ata' || pbxExtMap.size === 0) return
-    setForm((prev) => {
-      let changed = false
-      const ports = prev.ataPorts.map((ap) => {
-        const num = ap.ext_number.trim()
-        if (!num) return ap
-        const pbxExt = pbxExtMap.get(num)
-        if (!pbxExt) return ap
-        const newName = pbxExt.name || ''
-        const newPw = pbxExt.extPassword || ''
-        if (ap.name === newName && ap.password === newPw) return ap
-        changed = true
-        return { ...ap, name: newName, password: newPw }
+  // ATA ports take their name and SIP password from the matching PBX extension.
+  const [syncedAtaSource, setSyncedAtaSource] = useState<{ map: typeof pbxExtMap; open: boolean; type: string } | null>(null)
+  if (syncedAtaSource?.map !== pbxExtMap || syncedAtaSource.open !== showModal || syncedAtaSource.type !== form.type) {
+    setSyncedAtaSource({ map: pbxExtMap, open: showModal, type: form.type })
+    if (showModal && form.type === 'ata' && pbxExtMap.size > 0) {
+      setForm((prev) => {
+        let changed = false
+        const ports = prev.ataPorts.map((ap) => {
+          const num = ap.ext_number.trim()
+          if (!num) return ap
+          const pbxExt = pbxExtMap.get(num)
+          if (!pbxExt) return ap
+          const newName = pbxExt.name || ''
+          const newPw = pbxExt.extPassword || ''
+          if (ap.name === newName && ap.password === newPw) return ap
+          changed = true
+          return { ...ap, name: newName, password: newPw }
+        })
+        return changed ? { ...prev, ataPorts: ports } : prev
       })
-      return changed ? { ...prev, ataPorts: ports } : prev
-    })
-  }, [showModal, form.type, pbxExtMap])
+    }
+  }
 
   const addSelectedExtension = useCallback(() => {
     const v = String(selectedExtToAdd || '').replace(/\D/g, '')
@@ -634,9 +609,9 @@ export default function DevicesPage() {
   }, [form.assignedExtensions])
 
   const getKeyOwnerAccount = useCallback((lk: LineKeyConfig | undefined | null) => {
-    const type = String((lk as any)?.type || 'disabled')
+    const type = lk?.type || 'disabled'
     if (type !== 'line' && type !== 'blf') return null
-    return Number((lk as any)?.account) || 1
+    return Number(lk?.account) || 1
   }, [])
 
   const getAccountBounds = useCallback((account: number | null) => {
@@ -660,7 +635,7 @@ export default function DevicesPage() {
       setModalError('You do not have permission to manage this device type.')
       return
     }
-    if (!form.siteId) {
+    if (!deviceSiteId) {
       setModalError('Site is required.')
       return
     }
@@ -694,8 +669,8 @@ export default function DevicesPage() {
 
     setIsSaving(true)
     try {
-      const payload: any = {
-        siteId: form.siteId,
+      const payload: CreateDeviceParams = {
+        siteId: deviceSiteId,
         type: form.type,
         make: form.make,
         label: form.label.trim() || '',
@@ -724,12 +699,12 @@ export default function DevicesPage() {
         setNotification({ type: 'success', message: `Device ${formatMac(rawMac)} updated.` })
       }
       handleCloseModal()
-    } catch (e: any) {
+    } catch (e) {
       setModalError(apiErrorMessage(e, 'Failed to save device.'))
     } finally {
       setIsSaving(false)
     }
-  }, [form, isCreating, editTarget, createMutation, updateMutation, canAccessDeviceType, handleCloseModal, pbxExtMap])
+  }, [form, deviceSiteId, isCreating, editTarget, createMutation, updateMutation, canAccessDeviceType, handleCloseModal, pbxExtMap])
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return
@@ -737,7 +712,7 @@ export default function DevicesPage() {
       await deleteMutation.mutateAsync(deleteTarget.id)
       setDeleteTarget(null)
       setNotification({ type: 'success', message: 'Device deleted.' })
-    } catch (e: any) {
+    } catch (e) {
       setNotification({ type: 'error', message: apiErrorMessage(e, 'Failed to delete device.') })
     }
   }, [deleteTarget, deleteMutation])
@@ -755,7 +730,7 @@ export default function DevicesPage() {
       a.download = filename
       a.click()
       URL.revokeObjectURL(a.href)
-    } catch (e: any) {
+    } catch (e) {
       setNotification({ type: 'error', message: apiErrorMessage(e, 'Failed to download config.') })
     }
   }, [adminScope])
@@ -1018,7 +993,7 @@ export default function DevicesPage() {
               <label>Site</label>
               <select
                 className="text-input"
-                value={form.siteId}
+                value={deviceSiteId}
                 onChange={(e) => setForm((p) => ({ ...p, siteId: e.target.value }))}
                 disabled={sites.length === 0}
               >

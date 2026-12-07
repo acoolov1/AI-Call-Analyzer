@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { AsteriskServer, BoxFail2banWhitelistEntry } from '@wisecall/types'
 import StatusDot from '@/components/StatusDot'
 import { useServerFail2ban, useServerFail2banUnban, useServerFail2banWhitelist, useServerFail2banSettings } from '@/hooks/use-asterisk-fail2ban'
@@ -34,12 +34,13 @@ export default function ServerFail2banCard({ server }: { server: AsteriskServer 
   const [bantime, setBantime] = useState('')
   const [findtime, setFindtime] = useState('')
   const [maxretry, setMaxretry] = useState('')
-  useEffect(() => {
-    if (!f2b) return
+  const [syncedF2b, setSyncedF2b] = useState<typeof f2b>(undefined)
+  if (f2b && f2b !== syncedF2b) {
+    setSyncedF2b(f2b)
     setBantime(f2b.settings.bantime != null ? String(f2b.settings.bantime) : '')
     setFindtime(f2b.settings.findtime != null ? String(f2b.settings.findtime) : '')
     setMaxretry(f2b.settings.maxretry != null ? String(f2b.settings.maxretry) : '')
-  }, [f2b])
+  }
 
   const busy = unbanMut.isPending || whitelistMut.isPending || settingsMut.isPending
 

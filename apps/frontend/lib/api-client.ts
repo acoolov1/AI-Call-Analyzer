@@ -31,7 +31,7 @@ apiClient.interceptors.request.use(
 // Response interceptor for error handling
 apiClient.interceptors.response.use(
   (response) => response,
-  async (error: AxiosError) => {
+  async (error: AxiosError<{ error?: string; message?: string }>) => {
     if (error.response?.status === 401) {
       // Handle unauthorized - redirect to login
       if (typeof window !== 'undefined') {
@@ -39,7 +39,7 @@ apiClient.interceptors.response.use(
       }
     }
     if (error.response?.status === 403) {
-      const data: any = error.response?.data;
+      const data = error.response?.data;
       const message = data?.error || data?.message || '';
       if (
         typeof window !== 'undefined' &&

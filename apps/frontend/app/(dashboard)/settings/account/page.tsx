@@ -22,12 +22,14 @@ import {
   useUpdateAccountSite,
 } from '@/hooks/use-account-management'
 import type { AdminMember, AdminSite } from '@wisecall/types'
+import { emptyAccountForm, toAccountForm } from '@/lib/account-form'
 
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { getCommonTimezones } from '@/lib/timezone'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 const ROLE_LABELS: Record<string, string> = {
   account_owner: 'Owner',
@@ -87,10 +89,6 @@ const emptyMemberForm: MemberFormState = {
 
 function formatRole(role: string) {
   return ROLE_LABELS[role] || role
-}
-
-function apiErrorMessage(error: any, fallback = 'Request failed.') {
-  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
 }
 
 function isPlaceholderPortalEmail(value: string) {
@@ -194,54 +192,25 @@ export default function AccountSettingsPage() {
     [user]
   )
   const [profileForm, setProfileForm] = useState(initialProfile)
-  const [accountForm, setAccountForm] = useState({
-    name: '',
-    billingEmail: '',
-    phone: '',
-    addressLine1: '',
-    addressLine2: '',
-    city: '',
-    state: '',
-    postalCode: '',
-    country: '',
-    subscriptionTier: 'free',
-  })
+  const [accountForm, setAccountForm] = useState(emptyAccountForm)
 
-  useEffect(() => {
+  const [syncedProfile, setSyncedProfile] = useState(initialProfile)
+  if (initialProfile !== syncedProfile) {
+    setSyncedProfile(initialProfile)
     setProfileForm(initialProfile)
-  }, [initialProfile])
+  }
 
-  useEffect(() => {
-    if (!account) return
-    setAccountForm({
-      name: account.name || '',
-      billingEmail: account.billingEmail || '',
-      phone: account.phone || '',
-      addressLine1: account.addressLine1 || '',
-      addressLine2: account.addressLine2 || '',
-      city: account.city || '',
-      state: account.state || '',
-      postalCode: account.postalCode || '',
-      country: account.country || '',
-      subscriptionTier: account.subscriptionTier || 'free',
-    })
-  }, [account])
+  const [syncedAccount, setSyncedAccount] = useState<typeof account>(undefined)
+  if (account && account !== syncedAccount) {
+    setSyncedAccount(account)
+    setAccountForm(toAccountForm(account))
+  }
 
   useEffect(() => {
     if (!notice) return
     const timeout = window.setTimeout(() => setNotice(null), 5000)
     return () => window.clearTimeout(timeout)
   }, [notice])
-
-  useEffect(() => {
-    if (!memberModalOpen || editingMemberId) return
-    const selectedSite = sites.find((site) => site.id === memberForm.siteId) || null
-    const nextTimezone = selectedSite?.timezone || account?.primarySite?.timezone || 'UTC'
-    setMemberForm((prev) => {
-      if (prev.timezone === nextTimezone) return prev
-      return { ...prev, timezone: nextTimezone }
-    })
-  }, [memberModalOpen, editingMemberId, memberForm.siteId, sites, account?.primarySite?.timezone])
 
   if (status === 'loading' || isUserLoading || isPermsLoading) {
     return <DashboardLayout><div /></DashboardLayout>
@@ -315,6 +284,17 @@ export default function AccountSettingsPage() {
     setSiteModalOpen(true)
   }
 
+  // New members take the timezone of the site they are placed in.
+  const handleMemberSiteChange = (siteId: string) => {
+    setMemberForm((prev) => ({
+      ...prev,
+      siteId,
+      ...(editingMemberId
+        ? {}
+        : { timezone: sites.find((site) => site.id === siteId)?.timezone || account?.primarySite?.timezone || 'UTC' }),
+    }))
+  }
+
   const openCreateMemberModal = () => {
     const defaultSite = sites.find((site) => site.isPrimary) || sites[0] || null
     setEditingMemberId('')
@@ -384,8 +364,8 @@ export default function AccountSettingsPage() {
       await queryClient.invalidateQueries({ queryKey: ['user'] })
       await queryClient.invalidateQueries({ queryKey: ['user', selectedAccountId || selectedUserId || 'current'] })
       setNotice({ type: 'success', message: 'Profile updated successfully.' })
-    } catch (err: any) {
-      setProfileError(err?.response?.data?.message || 'Failed to save profile')
+    } catch (err) {
+      setProfileError(apiErrorMessage(err, 'Failed to save profile'))
     } finally {
       setIsSavingProfile(false)
     }
@@ -407,7 +387,7 @@ export default function AccountSettingsPage() {
         subscriptionTier: accountForm.subscriptionTier,
       })
       setNotice({ type: 'success', message: 'Account settings updated.' })
-    } catch (error: any) {
+    } catch (error) {
       setAccountError(apiErrorMessage(error, 'Failed to save account settings.'))
     }
   }
@@ -435,7 +415,7 @@ export default function AccountSettingsPage() {
       }
       setSiteModalOpen(false)
       setNotice({ type: 'success', message: editingSiteId ? 'Site updated.' : 'Site created.' })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to save site.') })
     }
   }
@@ -445,7 +425,7 @@ export default function AccountSettingsPage() {
     try {
       await deleteSiteMutation.mutateAsync(site.id)
       setNotice({ type: 'success', message: `${site.name} deleted.` })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to delete site.') })
     }
   }
@@ -476,7 +456,7 @@ export default function AccountSettingsPage() {
       }
       setMemberModalOpen(false)
       setNotice({ type: 'success', message: editingMemberId ? 'User updated.' : 'User created.' })
-    } catch (error: any) {
+    } catch (error) {
       setMemberModalError(apiErrorMessage(error, 'Failed to save user.'))
     }
   }
@@ -491,7 +471,7 @@ export default function AccountSettingsPage() {
     try {
       await deleteMemberMutation.mutateAsync(member.id)
       setNotice({ type: 'success', message: `${memberLabel} deleted.` })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to delete user.') })
     }
   }
@@ -505,7 +485,7 @@ export default function AccountSettingsPage() {
           ? `Invite resent to ${member.email}.`
           : `Invite sent to ${member.email}.`,
       })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to send portal invite.') })
     }
   }
@@ -517,7 +497,7 @@ export default function AccountSettingsPage() {
       setTransferModalOpen(false)
       setTransferUserId('')
       setNotice({ type: 'success', message: 'Ownership transferred successfully.' })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to transfer ownership.') })
     }
   }
@@ -1043,7 +1023,7 @@ export default function AccountSettingsPage() {
                 </label>
                 <label className="modal-field">
                   <span>Site</span>
-                  <select value={memberForm.siteId} onChange={(event) => setMemberForm((prev) => ({ ...prev, siteId: event.target.value }))}>
+                  <select value={memberForm.siteId} onChange={(event) => handleMemberSiteChange(event.target.value)}>
                     {sites.map((site) => (
                       <option key={site.id} value={site.id}>
                         {site.name}

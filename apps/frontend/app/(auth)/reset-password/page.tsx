@@ -1,25 +1,21 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useSearchParam } from '@/hooks/use-search-param'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 type Stage = 'loading' | 'ready' | 'no_token' | 'success'
 
 export default function ResetPasswordPage() {
-  const [stage, setStage] = useState<Stage>('loading')
+  const [succeeded, setSucceeded] = useState(false)
   const [error, setError] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [saving, setSaving] = useState(false)
 
   // Self-hosted reset links look like /reset-password?token=<single-use token>.
-  const token = useMemo(() => {
-    if (typeof window === 'undefined') return ''
-    return new URL(window.location.href).searchParams.get('token') || ''
-  }, [])
-
-  useEffect(() => {
-    setStage(token ? 'ready' : 'no_token')
-  }, [token])
+  const token = useSearchParam('token')
+  const stage: Stage = succeeded ? 'success' : token === undefined ? 'loading' : token ? 'ready' : 'no_token'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -52,9 +48,9 @@ export default function ResetPasswordPage() {
         setError(json?.error || json?.message || 'This reset link is invalid or has expired.')
         return
       }
-      setStage('success')
-    } catch (err: any) {
-      setError(err?.message || 'Failed to update password')
+      setSucceeded(true)
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to update password'))
     } finally {
       setSaving(false)
     }

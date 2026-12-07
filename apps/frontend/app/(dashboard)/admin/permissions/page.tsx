@@ -10,6 +10,7 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { hasPermission, useMyPermissions, usePermissionsCatalog, useSaveRolePermissions } from '@/hooks/use-permissions'
 import { ADMIN_PERMISSION_MODULES, CLIENT_PERMISSION_MODULES } from '@/lib/permission-definitions'
 import type { PermissionModuleDef } from '@wisecall/types'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 const ROLES = ['super_admin', 'admin', 'account_owner', 'account_admin', 'user'] as const
 type Role = (typeof ROLES)[number]
@@ -30,10 +31,6 @@ function permKey(module: string, action: string) {
 
 function childPermKey(module: string, child: string, action: string) {
   return `${module}.${child}.${action}`
-}
-
-function apiErrorMessage(error: any, fallback = 'Request failed.') {
-  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
 }
 
 export default function PermissionsPage() {
@@ -65,12 +62,12 @@ export default function PermissionsPage() {
     []
   )
 
-  useEffect(() => {
-    if (!matrix?.rolePermissions) return
-    const keys = matrix.rolePermissions[selectedRole] || []
-    setLocalGranted(new Set(keys))
+  const [syncedView, setSyncedView] = useState<{ matrix: typeof matrix; role: Role } | null>(null)
+  if (matrix?.rolePermissions && (syncedView?.matrix !== matrix || syncedView.role !== selectedRole)) {
+    setSyncedView({ matrix, role: selectedRole })
+    setLocalGranted(new Set(matrix.rolePermissions[selectedRole] || []))
     setDirty(false)
-  }, [matrix, selectedRole])
+  }
 
   useEffect(() => {
     if (!notice) return
@@ -183,7 +180,7 @@ export default function PermissionsPage() {
       await saveRoleMutation.mutateAsync({ role: selectedRole, permissionIds: ids })
       setDirty(false)
       setNotice({ type: 'success', message: `Permissions saved for ${ROLE_LABELS[selectedRole]}.` })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to save permissions.') })
     }
   }

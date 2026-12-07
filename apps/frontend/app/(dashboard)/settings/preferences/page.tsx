@@ -4,13 +4,17 @@ import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import DashboardLayout from '@/components/DashboardLayout'
 import { getCommonTimezones, detectUserTimezone } from '@/lib/timezone'
-import { useState, useEffect } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import apiClient from '@/lib/api-client'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useSelectedUser } from '@/hooks/use-selected-user'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import { apiErrorMessage } from '@/lib/api-errors'
+
+// The browser timezone never changes while the page is open.
+const subscribeNever = () => () => {}
 
 export default function PreferencesPage() {
   const { status } = useSession()
@@ -22,18 +26,13 @@ export default function PreferencesPage() {
   const [selectedTimezone, setSelectedTimezone] = useState<string>('UTC')
   const [isSavingTimezone, setIsSavingTimezone] = useState(false)
   const [timezoneMessage, setTimezoneMessage] = useState<string>('')
-  const [detectedTimezone, setDetectedTimezone] = useState<string>('')
+  const detectedTimezone = useSyncExternalStore(subscribeNever, detectUserTimezone, () => '')
 
-  useEffect(() => {
-    const detected = detectUserTimezone()
-    setDetectedTimezone(detected)
-  }, [])
-
-  useEffect(() => {
-    if (user?.timezone) {
-      setSelectedTimezone(user.timezone)
-    }
-  }, [user])
+  const [syncedUser, setSyncedUser] = useState<typeof user>(undefined)
+  if (user !== syncedUser) {
+    setSyncedUser(user)
+    if (user?.timezone) setSelectedTimezone(user.timezone)
+  }
 
   if (status === 'loading' || isLoading) {
     return <DashboardLayout><div /></DashboardLayout>
@@ -80,10 +79,10 @@ export default function PreferencesPage() {
         
         setTimeout(() => setTimezoneMessage(''), 5000)
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error saving timezone:', error)
       
-      const errorMsg = error.response?.data?.message || 'Failed to save timezone. Please try again.'
+      const errorMsg = apiErrorMessage(error, 'Failed to save timezone. Please try again.')
       setTimezoneMessage(errorMsg)
       setTimeout(() => setTimezoneMessage(''), 5000)
     } finally {

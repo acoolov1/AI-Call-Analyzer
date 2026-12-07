@@ -11,6 +11,8 @@ import type { AdminUserMembership } from '@wisecall/types'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { apiErrorMessage } from '@/lib/api-errors'
+import { USERS_NOTICE_KEY, setFlashNotice } from '@/lib/flash-notice'
 
 type MembershipFormState = {
   accountId: string
@@ -24,10 +26,6 @@ const emptyMembershipForm: MembershipFormState = {
   siteId: '',
   role: 'user',
   isDefault: false,
-}
-
-function apiErrorMessage(error: any, fallback = 'Request failed.') {
-  return error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback
 }
 
 function formatName(user?: { firstName?: string; lastName?: string; email?: string }) {
@@ -68,6 +66,8 @@ export default function AdminUserDetailPage() {
   const { data: accountSites = [] } = useAdminUserAccountSites(selectedAccountIdForModal, {
     enabled: membershipModalOpen && !!selectedAccountIdForModal && canViewUsers,
   })
+  const membershipSiteId =
+    membershipForm.siteId || accountSites.find((site) => site.isPrimary)?.id || accountSites[0]?.id || ''
 
   const updateAccessMutation = useUpdateUserAccess()
   const deleteUserMutation = useDeleteUser()
@@ -91,31 +91,6 @@ export default function AdminUserDetailPage() {
       router.replace('/home')
     }
   }, [status, isUserLoading, canViewUsers, router])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const raw = window.sessionStorage.getItem('admin-users:notice')
-    if (!raw) return
-    window.sessionStorage.removeItem('admin-users:notice')
-    try {
-      const parsed = JSON.parse(raw)
-      if (parsed?.type === 'success' || parsed?.type === 'error') {
-        setNotice(parsed)
-      }
-    } catch {
-      // ignore malformed persisted notices
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!membershipModalOpen) return
-    if (!accountSites.length) return
-    if (membershipForm.siteId) return
-    const primary = accountSites.find((site) => site.isPrimary)?.id || accountSites[0]?.id || ''
-    if (primary) {
-      setMembershipForm((prev) => ({ ...prev, siteId: primary }))
-    }
-  }, [accountSites, membershipForm.siteId, membershipModalOpen])
 
   if (status === 'loading' || isUserLoading) return null
   if (status === 'unauthenticated') return null
@@ -153,7 +128,7 @@ export default function AdminUserDetailPage() {
     try {
       await updateAccessMutation.mutateAsync({ userId, canUseApp })
       setNotice({ type: 'success', message: 'User access updated.' })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to update user access.') })
     }
   }
@@ -172,7 +147,7 @@ export default function AdminUserDetailPage() {
           ? 'User deactivated. Account memberships and PBX links were kept intact.'
           : 'User reactivated. They can sign back in anywhere they still have account access.',
       })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to update user status.') })
     }
   }
@@ -182,13 +157,13 @@ export default function AdminUserDetailPage() {
     try {
       await upsertMembershipMutation.mutateAsync({
         accountId: membershipForm.accountId,
-        siteId: membershipForm.siteId || null,
+        siteId: membershipSiteId || null,
         role: membershipForm.role,
         isDefault: membershipForm.isDefault,
       })
       setMembershipModalOpen(false)
       setNotice({ type: 'success', message: editingMembershipAccountId ? 'Account access updated.' : 'Account access added.' })
-    } catch (error: any) {
+    } catch (error) {
       setMembershipModalError(apiErrorMessage(error, 'Failed to save account access.'))
     }
   }
@@ -198,7 +173,7 @@ export default function AdminUserDetailPage() {
     try {
       await removeMembershipMutation.mutateAsync(membership.accountId)
       setNotice({ type: 'success', message: 'Account access removed.' })
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to remove account access.') })
     }
   }
@@ -217,10 +192,10 @@ export default function AdminUserDetailPage() {
         const message = warningCount > 0
           ? `User deleted. ${warningCount} auth cleanup warning(s) were reported; check backend logs for details.`
           : 'User deleted permanently.'
-        window.sessionStorage.setItem('admin-users:notice', JSON.stringify({ type: 'success', message }))
+        setFlashNotice(USERS_NOTICE_KEY, { type: 'success', message })
       }
       router.push('/admin/users')
-    } catch (error: any) {
+    } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to delete user.') })
     }
   }
@@ -450,7 +425,7 @@ export default function AdminUserDetailPage() {
                 <label className="modal-field">
                   <span>Site</span>
                   <select
-                    value={membershipForm.siteId}
+                    value={membershipSiteId}
                     onChange={(event) => setMembershipForm((prev) => ({ ...prev, siteId: event.target.value }))}
                     disabled={!selectedAccountIdForModal}
                   >

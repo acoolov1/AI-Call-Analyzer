@@ -361,14 +361,14 @@ export default function SystemMonitorPage() {
                       />
                       <YAxis domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
                       <Tooltip
-                        formatter={(value: any, name: any) => [`${Number(value).toFixed(1)}%`, String(name)]}
-                        labelFormatter={(label: any) =>
+                        formatter={(value, name) => [`${Number(value).toFixed(1)}%`, String(name)]}
+                        labelFormatter={(label) =>
                           new Intl.DateTimeFormat('en-US', {
                             month: 'short',
                             day: 'numeric',
                             hour: 'numeric',
                             minute: '2-digit',
-                          }).format(new Date(label))
+                          }).format(new Date(String(label)))
                         }
                       />
                       <Line type="monotone" dataKey="cpu" name="CPU" stroke="#6D5BD0" strokeWidth={2} dot={false} />

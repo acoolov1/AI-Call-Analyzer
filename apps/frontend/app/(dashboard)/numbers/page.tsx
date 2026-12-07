@@ -13,17 +13,7 @@ import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useNumbersList, useCreateNumber, useUpdateNumber, useDeleteNumber } from '@/hooks/use-numbers'
 import type { PhoneNumberRecord, NumberDestType } from '@wisecall/types'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
-
-function apiErrorMessage(e: any, fallback = 'Request failed.') {
-  const v = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? null
-  if (typeof v === 'string') return v
-  if (v && typeof v === 'object' && typeof (v as any).message === 'string') return (v as any).message
-  try {
-    return v ? JSON.stringify(v) : fallback
-  } catch {
-    return fallback
-  }
-}
+import { apiErrorMessage } from '@/lib/api-errors'
 
 const NUMBER_TYPES = [
   { value: 'primary', label: 'Primary' },
@@ -190,7 +180,7 @@ export default function NumbersPage() {
       }
 
       handleCloseModal()
-    } catch (e: any) {
+    } catch (e) {
       setModalError(apiErrorMessage(e, 'Failed to save number.'))
     } finally {
       setIsSaving(false)
@@ -203,7 +193,7 @@ export default function NumbersPage() {
       await deleteMutation.mutateAsync(deleteTarget.id)
       setDeleteTarget(null)
       setNotification({ type: 'success', message: `Number ${deleteTarget.number} deleted.` })
-    } catch (e: any) {
+    } catch (e) {
       setNotification({ type: 'error', message: apiErrorMessage(e, 'Failed to delete number.') })
     }
   }, [deleteTarget, deleteMutation])

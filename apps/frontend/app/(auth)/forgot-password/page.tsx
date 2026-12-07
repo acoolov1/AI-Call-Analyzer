@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -32,8 +33,8 @@ export default function ForgotPasswordPage() {
       }
 
       setSuccess(true)
-    } catch (err: any) {
-      setError(err?.message || 'Failed to send reset email. Please try again.')
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to send reset email. Please try again.'))
     } finally {
       setLoading(false)
     }

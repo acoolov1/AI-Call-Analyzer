@@ -7,6 +7,7 @@ import DashboardLayout from '@/components/DashboardLayout'
 import { useAllUsers } from '@/hooks/use-admin'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
+import { USERS_NOTICE_KEY, clearFlashNotice, peekFlashNotice } from '@/lib/flash-notice'
 import { Search, Shield, UserRound } from 'lucide-react'
 
 function formatUserName(user: { firstName?: string; lastName?: string; email: string }) {
@@ -36,7 +37,7 @@ export default function AdminUsersOverviewPage() {
 
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
-  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [notice, setNotice] = useState(() => peekFlashNotice(USERS_NOTICE_KEY))
 
   const canViewUsers = isSuperAdmin(currentUser)
   const { data: allUsers = [], isLoading } = useAllUsers({ enabled: canViewUsers })
@@ -59,20 +60,7 @@ export default function AdminUsersOverviewPage() {
     }
   }, [status, isUserLoading, canViewUsers, router])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const raw = window.sessionStorage.getItem('admin-users:notice')
-    if (!raw) return
-    window.sessionStorage.removeItem('admin-users:notice')
-    try {
-      const parsed = JSON.parse(raw)
-      if (parsed?.type === 'success' || parsed?.type === 'error') {
-        setNotice(parsed)
-      }
-    } catch {
-      // ignore malformed persisted notices
-    }
-  }, [])
+  useEffect(() => clearFlashNotice(USERS_NOTICE_KEY), [])
 
   if (status === 'loading' || isUserLoading) {
     return null

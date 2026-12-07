@@ -1,25 +1,19 @@
 'use client'
 
 import { signIn } from 'next-auth/react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useSearchParam } from '@/hooks/use-search-param'
 import { useSignupStatus } from '@/hooks/use-signup-settings'
 import { hardNavigate } from '@/lib/navigation'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const { data: signupStatus } = useSignupStatus()
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('confirmed') === '1') {
-      setNotice('Your email has been confirmed. You can sign in now.')
-    }
-  }, [])
+  const notice = useSearchParam('confirmed') === '1' ? 'Your email has been confirmed. You can sign in now.' : ''
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -42,8 +36,8 @@ export default function LoginPage() {
       } else {
         setError('Login failed. Please try again.')
       }
-    } catch (err: any) {
-      setError(err?.message || 'An error occurred. Please try again.')
+    } catch (err) {
+      setError(apiErrorMessage(err, 'An error occurred. Please try again.'))
       console.error('Login error:', err)
     } finally {
       setLoading(false)

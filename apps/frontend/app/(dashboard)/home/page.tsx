@@ -23,6 +23,7 @@ import { useHomeSummary } from '@/hooks/use-home-summary'
 import type { AccountHomeMember, AccountHomeSummary, HomeRecentCall, UserHomeSummary } from '@wisecall/types'
 import { useAdminUser } from '@/contexts/AdminUserContext'
 import { canUseApp, isAdmin } from '@/lib/permissions'
+import { apiErrorMessage } from '@/lib/api-errors'
 import {
   NO_EXTENSION_BANNER_MESSAGE,
   NO_EXTENSION_MESSAGE,
@@ -372,7 +373,7 @@ export default function HomePage() {
 
         {error ? (
           <div className={`${styles.notification} ${styles.notificationError}`}>
-            {(error as any)?.response?.data?.error || (error as Error).message || 'Failed to load home summary.'}
+            {apiErrorMessage(error, 'Failed to load home summary.')}
           </div>
         ) : null}
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useSignupStatus } from '@/hooks/use-signup-settings'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 export default function SignupPage() {
   const [email, setEmail] = useState('')
@@ -96,8 +97,8 @@ export default function SignupPage() {
       }
 
       setSuccess(true)
-    } catch (err: any) {
-      setError(err?.message || 'An error occurred. Please try again.')
+    } catch (err) {
+      setError(apiErrorMessage(err, 'An error occurred. Please try again.'))
       console.error('Signup error:', err)
     } finally {
       setLoading(false)

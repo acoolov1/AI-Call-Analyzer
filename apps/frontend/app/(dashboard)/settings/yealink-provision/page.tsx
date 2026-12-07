@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
@@ -15,6 +15,7 @@ import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import type { ProvisionSettings } from '@wisecall/types'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 interface ProvisionLogEntry {
   id: string
@@ -105,23 +106,23 @@ export default function YealinkProvisionSettingsPage() {
     refetchInterval: 30000,
   })
 
-  useEffect(() => {
-    if (effectiveProvision) {
-      const ps = effectiveProvision
-      setForm({
-        enabled: ps.enabled !== false,
-        sipHost: ps.sipHost || '',
-        defaultSipPort: ps.defaultSipPort || 5060,
-        defaultTransport: ps.defaultTransport ?? 0,
-        defaultLineKeys: Array.isArray(ps.defaultLineKeys) ? ps.defaultLineKeys : [true, false, false, false],
-        defaultWebPassword: ps.defaultWebPassword || '',
-        voicemailCode: ps.voicemailCode || '*97',
-        authUsername: ps.authUsername || '',
-        authPassword: ps.authPassword || '',
-        firmwareUrl: ps.firmwareUrl || '',
-      })
-    }
-  }, [effectiveProvision])
+  const [syncedProvision, setSyncedProvision] = useState<typeof effectiveProvision>(undefined)
+  if (effectiveProvision && effectiveProvision !== syncedProvision) {
+    const ps = effectiveProvision
+    setSyncedProvision(ps)
+    setForm({
+      enabled: ps.enabled !== false,
+      sipHost: ps.sipHost || '',
+      defaultSipPort: ps.defaultSipPort || 5060,
+      defaultTransport: ps.defaultTransport ?? 0,
+      defaultLineKeys: Array.isArray(ps.defaultLineKeys) ? ps.defaultLineKeys : [true, false, false, false],
+      defaultWebPassword: ps.defaultWebPassword || '',
+      voicemailCode: ps.voicemailCode || '*97',
+      authUsername: ps.authUsername || '',
+      authPassword: ps.authPassword || '',
+      firmwareUrl: ps.firmwareUrl || '',
+    })
+  }
 
   const isResolvingPageAccess =
     status === 'loading'
@@ -148,7 +149,7 @@ export default function YealinkProvisionSettingsPage() {
     setMessage('')
 
     try {
-      const payload: any = {
+      await saveGlobalSettings.mutateAsync({
         provisionSettings: {
           enabled: form.enabled,
           sipHost: form.sipHost,
@@ -158,20 +159,17 @@ export default function YealinkProvisionSettingsPage() {
           defaultWebPassword: form.defaultWebPassword,
           voicemailCode: form.voicemailCode,
           firmwareUrl: form.firmwareUrl,
+          authUsername: form.authUsername,
+          authPassword: form.authPassword,
         },
-      }
-
-      payload.provisionSettings.authUsername = form.authUsername
-      payload.provisionSettings.authPassword = form.authPassword
-
-      await saveGlobalSettings.mutateAsync(payload)
+      })
 
       setMessage('Provision server settings saved successfully.')
       setMessageType('success')
       queryClient.invalidateQueries({ queryKey: ['user'] })
       queryClient.invalidateQueries({ queryKey: ['selected-user'] })
-    } catch (error: any) {
-      const msg = error.response?.data?.message || 'Failed to save provision settings.'
+    } catch (error) {
+      const msg = apiErrorMessage(error, 'Failed to save provision settings.')
       setMessage(msg)
       setMessageType('error')
     } finally {

@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import DashboardLayout from '@/components/DashboardLayout'
 import { useEmailIntegration, useDisconnectEmail, useTestEmail } from '@/hooks/use-email-integration'
+import { useSearchParam } from '@/hooks/use-search-param'
 import { useUser } from '@/hooks/use-user'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { isAdmin } from '@/lib/permissions'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 const GOOGLE_START_PATH = '/api/integrations/google/start'
 
@@ -55,34 +57,18 @@ export default function EmailIntegrationSettingsPage() {
   const disconnectMutation = useDisconnectEmail()
   const testEmailMutation = useTestEmail()
 
-  const [testEmail, setTestEmail] = useState('')
+  const [testEmailInput, setTestEmail] = useState<string | null>(null)
+  const testEmail = testEmailInput ?? session?.user?.email ?? ''
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState<'success' | 'error' | 'info'>('info')
 
-  useEffect(() => {
-    if (!testEmail && session?.user?.email) {
-      setTestEmail(session.user.email)
-    }
-  }, [session?.user?.email, testEmail])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    const params = new URLSearchParams(window.location.search)
-    const connected = params.get('connected')
-    const error = params.get('error')
-
-    if (connected === '1') {
-      setMessage('Google Workspace mailbox connected successfully.')
-      setMessageType('success')
-      return
-    }
-
-    if (error) {
-      setMessage(getErrorMessage(error))
-      setMessageType('error')
-    }
-  }, [])
+  // Result of the Google OAuth round trip, shown until an action on this page sets its own message.
+  const oauthConnected = useSearchParam('connected') === '1'
+  const oauthError = useSearchParam('error')
+  const shownMessage =
+    message ||
+    (oauthConnected ? 'Google Workspace mailbox connected successfully.' : oauthError ? getErrorMessage(oauthError) : '')
+  const shownMessageType = message ? messageType : oauthConnected ? 'success' : 'error'
 
   const formattedScopes = useMemo(() => integration?.scopes?.join(' ') || '', [integration?.scopes])
 
@@ -118,8 +104,8 @@ export default function EmailIntegrationSettingsPage() {
       await disconnectMutation.mutateAsync()
       setMessage('Google Workspace mailbox disconnected.')
       setMessageType('success')
-    } catch (error: any) {
-      setMessage(error?.response?.data?.error || 'Failed to disconnect the Google Workspace mailbox.')
+    } catch (error) {
+      setMessage(apiErrorMessage(error, 'Failed to disconnect the Google Workspace mailbox.'))
       setMessageType('error')
     }
   }
@@ -130,8 +116,8 @@ export default function EmailIntegrationSettingsPage() {
       await testEmailMutation.mutateAsync({ to: testEmail })
       setMessage('Test email sent successfully.')
       setMessageType('success')
-    } catch (error: any) {
-      setMessage(error?.response?.data?.error || 'Failed to send the test email.')
+    } catch (error) {
+      setMessage(apiErrorMessage(error, 'Failed to send the test email.'))
       setMessageType('error')
     }
   }
@@ -147,7 +133,7 @@ export default function EmailIntegrationSettingsPage() {
         </div>
 
         <div className="settings-sections">
-          {message && <div className={`settings-message ${messageType}`}>{message}</div>}
+          {shownMessage && <div className={`settings-message ${shownMessageType}`}>{shownMessage}</div>}
 
           {integrationError && (
             <div className="settings-message error">
