@@ -664,6 +664,22 @@ export default function AsteriskExtensionsView() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h2 className="modal-title">{editTarget ? `Edit Extension ${editTarget.extension}` : 'New Extension'}</h2>
 
+            <div className="modal-field">
+              <label>Type</label>
+              <select
+                className="text-input"
+                value={form.type}
+                onChange={(e) => handleTypeChange(e.target.value as AsteriskExtensionType)}
+                autoFocus
+              >
+                {(editTarget ? ASTERISK_EXTENSION_TYPES : editableTypes).map((t) => (
+                  <option key={t} value={t} disabled={!canAccessExtensionType(t, 'edit')}>
+                    {TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {!editTarget && (
               <div className="modal-field">
                 <label>Extension Number *</label>
@@ -674,27 +690,10 @@ export default function AsteriskExtensionsView() {
                   placeholder="e.g. 200"
                   value={form.extension}
                   onChange={(e) => setForm((p) => ({ ...p, extension: e.target.value.replace(/\D/g, '') }))}
-                  autoFocus
                 />
                 <span className="field-hint">3 to 6 digits. Registration username is {data?.tenant?.tenantIdTag}-{form.extension || '<ext>'}.</span>
               </div>
             )}
-
-            <div className="modal-field">
-              <label>Type</label>
-              <select
-                className="text-input"
-                value={form.type}
-                onChange={(e) => handleTypeChange(e.target.value as AsteriskExtensionType)}
-                autoFocus={!!editTarget}
-              >
-                {(editTarget ? ASTERISK_EXTENSION_TYPES : editableTypes).map((t) => (
-                  <option key={t} value={t} disabled={!canAccessExtensionType(t, 'edit')}>
-                    {TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </select>
-            </div>
 
             {isUserType && (
               <div className="modal-field">
