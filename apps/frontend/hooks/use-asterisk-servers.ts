@@ -46,6 +46,17 @@ export function useUpdateAsteriskServer() {
   })
 }
 
+export function useSetServerSignups() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
+      const { data } = await apiClient.put(`${BASE}/${id}/signups`, { enabled })
+      return data.data as AsteriskServer
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['asterisk-servers'] }),
+  })
+}
+
 export function useDeleteAsteriskServer() {
   const queryClient = useQueryClient()
   return useMutation({

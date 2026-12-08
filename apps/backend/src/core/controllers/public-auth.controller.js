@@ -59,7 +59,7 @@ export class PublicAuthController {
       res.status(201).json({
         success: true,
         data: result,
-        message: 'Confirmation email sent',
+        message: 'Account created',
       });
     } catch (error) {
       logger.error({ error: error.message, email: req.body?.email || null }, 'Public signup failed');

@@ -12,34 +12,6 @@ function sanitizeNonNegativeNumberOrNull(v) {
   return n;
 }
 
-function sanitizeOpenaiForFrontend(raw) {
-  if (!raw || typeof raw !== 'object') raw = {};
-
-  const parsePrice = (v) => {
-    if (v === null || v === undefined) return null;
-    const n = typeof v === 'number' ? v : Number.parseFloat(String(v));
-    if (!Number.isFinite(n) || n < 0) return null;
-    return n;
-  };
-
-  const whisperPricePerMinute = parsePrice(raw.whisper_price_per_minute ?? raw.whisperPricePerMinute ?? null);
-  const whisperOurPricePerMinute = parsePrice(raw.whisper_our_price_per_minute ?? raw.whisperOurPricePerMinute ?? null);
-  const whisperPricePerMinuteDisplay = raw.whisper_price_per_minute_display ?? raw.whisperPricePerMinuteDisplay ?? null;
-  const whisperOurPricePerMinuteDisplay = raw.whisper_our_price_per_minute_display ?? raw.whisperOurPricePerMinuteDisplay ?? null;
-
-  return {
-    enabled: Boolean(raw.enabled),
-    whisperModel: raw.whisper_model || raw.whisperModel || 'whisper-1',
-    gptModel: raw.gpt_model || raw.gptModel || 'gpt-4o-mini',
-    hasApiKey: Boolean(raw.api_key),
-    analysisPrompt: raw.analysis_prompt || raw.analysisPrompt || '',
-    whisperPricePerMinute,
-    whisperOurPricePerMinute,
-    whisperPricePerMinuteDisplay: typeof whisperPricePerMinuteDisplay === 'string' ? whisperPricePerMinuteDisplay : null,
-    whisperOurPricePerMinuteDisplay: typeof whisperOurPricePerMinuteDisplay === 'string' ? whisperOurPricePerMinuteDisplay : null,
-  };
-}
-
 function sanitizeBillingForFrontend(raw) {
   if (!raw || typeof raw !== 'object') raw = {};
   return {
@@ -72,7 +44,6 @@ function formatForFrontend(acctSettings) {
   return {
     accountId: acctSettings.accountId,
     accountName: acctSettings.accountName || '',
-    openaiSettings: sanitizeOpenaiForFrontend(acctSettings.openaiSettings),
     billingSettings: sanitizeBillingForFrontend(acctSettings.billingSettings),
     provisionSettings: sanitizeProvisionForFrontend(acctSettings.provisionSettings),
   };
@@ -96,11 +67,10 @@ export class AccountSettingsController {
         throw new NotFoundError('Account');
       }
 
-      const canViewOpenai = await hasPermission(req, 'openai_integration.view');
       const canViewBilling = await hasPermission(req, 'billing.view');
       const canViewProvision = await hasPermission(req, 'yealink_provision.view');
 
-      if (!canViewOpenai && !canViewBilling && !canViewProvision) {
+      if (!canViewBilling && !canViewProvision) {
         throw new ForbiddenError('You do not have permission to view account settings');
       }
 
@@ -109,7 +79,6 @@ export class AccountSettingsController {
         data: {
           accountId: acctSettings.accountId,
           accountName: acctSettings.accountName || '',
-          openaiSettings: canViewOpenai ? sanitizeOpenaiForFrontend(acctSettings.openaiSettings) : {},
           billingSettings: canViewBilling ? sanitizeBillingForFrontend(acctSettings.billingSettings) : {},
           provisionSettings: canViewProvision ? sanitizeProvisionForFrontend(acctSettings.provisionSettings) : {},
         },
@@ -132,9 +101,8 @@ export class AccountSettingsController {
         throw new BadRequestError('No account context available');
       }
 
-      const { openaiSettings, billingSettings, provisionSettings } = req.body;
+      const { billingSettings, provisionSettings } = req.body;
       const requestedSections = [
-        openaiSettings !== undefined,
         billingSettings !== undefined,
         provisionSettings !== undefined,
       ].filter(Boolean).length;
@@ -147,12 +115,8 @@ export class AccountSettingsController {
         throw new NotFoundError('Account');
       }
 
-      const rawOpenAISettings = current.openaiSettings || {};
       const patch = {};
 
-      if (openaiSettings !== undefined) {
-        await requirePermission(req, 'openai_integration.edit');
-      }
       if (billingSettings !== undefined) {
         await requirePermission(req, 'billing.edit');
       }
@@ -161,54 +125,6 @@ export class AccountSettingsController {
         if (!canEditProvision) {
           throw new BadRequestError('You do not have permission to update provision settings');
         }
-      }
-
-      // --- OpenAI ---
-      if (openaiSettings !== undefined) {
-        const baseOpenAI = { enabled: false, whisper_model: 'whisper-1', gpt_model: 'gpt-4o-mini', api_key: rawOpenAISettings.api_key };
-        const merged = { ...baseOpenAI, ...openaiSettings };
-
-        let resolvedApiKey = merged.api_key;
-        if (openaiSettings.api_key === '') {
-          resolvedApiKey = rawOpenAISettings.api_key;
-        } else if (openaiSettings.api_key === null || openaiSettings.api_key === undefined) {
-          resolvedApiKey = null;
-        }
-
-        const resolvePrice = (snakeKey, camelKey) => {
-          const raw = merged[snakeKey] ?? merged[camelKey];
-          if (raw === undefined) return undefined;
-          if (raw === null || (typeof raw === 'string' && raw.trim() === '')) return null;
-          const n = typeof raw === 'number' ? raw : Number.parseFloat(String(raw));
-          if (!Number.isFinite(n)) return null;
-          if (n < 0) throw new BadRequestError(`${snakeKey} must be >= 0`);
-          return n;
-        };
-
-        const whisperPricePerMinute = resolvePrice('whisper_price_per_minute', 'whisperPricePerMinute');
-        const whisperOurPricePerMinute = resolvePrice('whisper_our_price_per_minute', 'whisperOurPricePerMinute');
-
-        const resolveDisplay = (price, snakeKey, camelKey) => {
-          if (price === undefined) return undefined;
-          const raw = merged[snakeKey] ?? merged[camelKey];
-          if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
-          return price !== null ? String(price) : null;
-        };
-
-        const whisperPriceDisplay = resolveDisplay(whisperPricePerMinute, 'whisper_price_per_minute_display', 'whisperPricePerMinuteDisplay');
-        const whisperOurPriceDisplay = resolveDisplay(whisperOurPricePerMinute, 'whisper_our_price_per_minute_display', 'whisperOurPricePerMinuteDisplay');
-
-        patch.openaiSettings = {
-          enabled: Boolean(merged.enabled),
-          whisper_model: merged.whisper_model || 'whisper-1',
-          gpt_model: merged.gpt_model || 'gpt-4o-mini',
-          api_key: resolvedApiKey,
-          analysis_prompt: merged.analysis_prompt || null,
-          ...(whisperPricePerMinute !== undefined ? { whisper_price_per_minute: whisperPricePerMinute } : {}),
-          ...(whisperPriceDisplay !== undefined ? { whisper_price_per_minute_display: whisperPriceDisplay } : {}),
-          ...(whisperOurPricePerMinute !== undefined ? { whisper_our_price_per_minute: whisperOurPricePerMinute } : {}),
-          ...(whisperOurPriceDisplay !== undefined ? { whisper_our_price_per_minute_display: whisperOurPriceDisplay } : {}),
-        };
       }
 
       // --- Billing ---
@@ -269,7 +185,7 @@ export class AccountSettingsController {
         patch.provisionSettings = merged;
       }
 
-      // Write all non-billing settings via AccountSettings.upsert
+      // Billing is written above via Account.update; provisioning goes through AccountSettings.upsert
       if (Object.keys(patch).length > 0) {
         await AccountSettings.upsert(accountId, patch);
       }

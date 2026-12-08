@@ -100,6 +100,10 @@ export default function AdminUserDetailPage() {
 
   const assignedAccountIds = new Set(memberships.map((membership) => membership.accountId))
   const addableAccounts = allAccounts.filter((account) => !assignedAccountIds.has(account.id) || account.id === editingMembershipAccountId)
+  const isPlatformUser = userDetail?.role === 'super_admin' || userDetail?.role === 'admin'
+  const editingOwner = memberships.some((membership) => membership.accountId === editingMembershipAccountId && membership.role === 'account_owner')
+  const selectedAccountHasOwner = Boolean(allAccounts.find((account) => account.id === membershipForm.accountId)?.owner)
+  const canChooseOwner = editingOwner || (!editingMembershipAccountId && !selectedAccountHasOwner)
 
   const defaultMembership =
     userDetail?.defaultMembership || memberships.find((membership) => membership.isDefault) || memberships[0] || null
@@ -188,14 +192,8 @@ export default function AdminUserDetailPage() {
     }
 
     try {
-      const result = await deleteUserMutation.mutateAsync(userId)
-      if (typeof window !== 'undefined') {
-        const warningCount = result?.authWarnings?.length || 0
-        const message = warningCount > 0
-          ? `User deleted. ${warningCount} auth cleanup warning(s) were reported; check backend logs for details.`
-          : 'User deleted permanently.'
-        setFlashNotice(USERS_NOTICE_KEY, { type: 'success', message })
-      }
+      await deleteUserMutation.mutateAsync(userId)
+      setFlashNotice(USERS_NOTICE_KEY, { type: 'success', message: 'User deleted permanently.' })
       router.push('/console/users')
     } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to delete user.') })
@@ -215,7 +213,7 @@ export default function AdminUserDetailPage() {
             <p className="page-subtitle">Manage account access, per-account roles, and user capabilities.</p>
           </div>
           <div className="header-actions">
-            {canEditUsers && (
+            {canEditUsers && !isPlatformUser && (
               <button type="button" className="primary-btn" onClick={openCreateMembershipModal}>
                 <Plus size={16} />
                 Add Account Access
@@ -399,7 +397,12 @@ export default function AdminUserDetailPage() {
                   <span>Account</span>
                   <select
                     value={membershipForm.accountId}
-                    onChange={(event) => setMembershipForm((prev) => ({ ...prev, accountId: event.target.value, siteId: '' }))}
+                    onChange={(event) => setMembershipForm((prev) => ({
+                      ...prev,
+                      accountId: event.target.value,
+                      siteId: '',
+                      role: prev.role === 'account_owner' ? 'user' : prev.role,
+                    }))}
                     disabled={Boolean(editingMembershipAccountId)}
                   >
                     <option value="">Select an account</option>
@@ -414,12 +417,14 @@ export default function AdminUserDetailPage() {
                   <span>Role</span>
                   <select
                     value={membershipForm.role}
+                    disabled={editingOwner}
+                    title={editingOwner ? 'Transfer ownership from the account settings to change the owner' : undefined}
                     onChange={(event) => setMembershipForm((prev) => ({
                       ...prev,
                       role: event.target.value as MembershipFormState['role'],
                     }))}
                   >
-                    <option value="account_owner">account_owner</option>
+                    {canChooseOwner && <option value="account_owner">account_owner</option>}
                     <option value="account_admin">account_admin</option>
                     <option value="user">user</option>
                   </select>

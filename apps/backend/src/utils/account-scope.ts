@@ -3,23 +3,19 @@ import { ForbiddenError } from './errors.ts';
 import { logger } from './logger.ts';
 import { isPlatformRole } from './roles.ts';
 import { User } from '../core/models/User.js';
-import { UserAccountMembership } from '../core/models/UserAccountMembership.js';
-
 export async function resolveTargetAccountId(
   req: Request,
   { allowAdminOverride = true }: { allowAdminOverride?: boolean } = {}
 ): Promise<string | null> {
   if (!allowAdminOverride || !isPlatformRole(req.user?.role)) {
+    // Account members act in their active account only: their role and overrides come from
+    // it, so another account must be switched to first.
+    const activeAccountId = req.user?.accountId || null;
     const requestedAccountId = String(req.query?.accountId || req.body?.accountId || '').trim() || null;
-    if (!requestedAccountId) {
-      return req.user?.accountId || null;
+    if (requestedAccountId && requestedAccountId !== activeAccountId) {
+      throw new ForbiddenError('Switch to that account first');
     }
-
-    const membership = await UserAccountMembership.findByUserAndAccount(req.user?.id, requestedAccountId);
-    if (!membership) {
-      throw new ForbiddenError('You do not have access to that account');
-    }
-    return requestedAccountId;
+    return activeAccountId;
   }
 
   const requestedAccountId = String(req.query?.accountId || '').trim() || null;

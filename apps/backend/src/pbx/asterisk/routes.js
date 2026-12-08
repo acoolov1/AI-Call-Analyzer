@@ -90,6 +90,7 @@ router.post('/servers', requirePerm('asterisk_servers.manage'), AsteriskServersC
 router.get('/servers/:id', requirePerm('asterisk_servers.manage'), AsteriskServersController.get);
 router.patch('/servers/:id', requirePerm('asterisk_servers.manage'), AsteriskServersController.update);
 router.delete('/servers/:id', requirePerm('asterisk_servers.manage'), AsteriskServersController.remove);
+router.put('/servers/:id/signups', requirePerm('asterisk_servers.manage'), AsteriskServersController.setSignups);
 router.get('/servers/:id/health', requirePerm('asterisk_servers.manage'), AsteriskServersController.health);
 router.post('/servers/:id/provision', requirePerm('asterisk_servers.manage'), AsteriskServersController.provision);
 router.post('/servers/:id/tls/verify-dns', requirePerm('asterisk_servers.manage'), AsteriskServersController.verifyDns);

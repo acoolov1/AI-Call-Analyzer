@@ -49,23 +49,22 @@ export class AdminAccountsController {
   static async createAccount(req, res, next) {
     try {
       ensureValid(req);
-      const { accountId } = await AccountProvisioningService.createManualAccount(req.body || {});
+      const { accountId, inviteWarning } = await AccountProvisioningService.createAccountWithOwner({
+        ...(req.body || {}),
+        createdByUserId: req.user.id,
+      });
 
-      // New accounts provision their tenant immediately. provisionTenant first does a quick
-      // SSH liveness probe of the target box, so an offline server fails fast. If provisioning
-      // fails, keep the account and surface a warning — the Integration page shows the account
-      // has no tenant yet.
-      let warning;
+      // The tenant is provisioned right away; provisionTenant probes the server over SSH
+      // first, so an offline box fails fast. A failure keeps the account (it shows
+      // "No tenant") and comes back as a warning.
+      const warnings = inviteWarning ? [inviteWarning] : [];
       try {
         const { provisionTenant } = await import(
           '../../pbx/asterisk/tenant/tenant-provisioning.service.js'
         );
-        await provisionTenant({
-          accountId,
-          preferredServerId: req.body?.serverId || null,
-        });
+        await provisionTenant({ accountId, preferredServerId: req.body?.serverId || null });
       } catch (provisionError) {
-        warning = `Account created, but provisioning its tenant failed: ${provisionError.message}.`;
+        warnings.push(`Provisioning its tenant failed: ${provisionError.message}.`);
       }
 
       const account = await Account.findAdminById(accountId);
@@ -73,7 +72,7 @@ export class AdminAccountsController {
         success: true,
         data: account,
         message: 'Account created successfully',
-        ...(warning ? { warning } : {}),
+        ...(warnings.length ? { warning: `Account created. ${warnings.join(' ')}` } : {}),
       });
     } catch (error) {
       next(error);
@@ -145,9 +144,7 @@ export class AdminAccountsController {
       res.json({
         success: true,
         data: result,
-        message: result.authWarnings.length
-          ? 'Account deleted. Some auth users could not be removed automatically.'
-          : 'Account deleted successfully',
+        message: 'Account deleted successfully',
       });
     } catch (error) {
       next(error);

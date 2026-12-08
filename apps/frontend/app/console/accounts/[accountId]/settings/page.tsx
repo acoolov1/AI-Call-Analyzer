@@ -17,7 +17,7 @@ import type { AdminSite, AdminMember, PermissionEntry } from '@wisecall/types'
 import { emptyAccountForm, toAccountForm } from '@/lib/account-form'
 import { useAdminMembers, useCreateAdminMember, useDeleteAdminMember, useSendAdminMemberPortalInvite, useTransferAdminOwnership, useUpdateAdminMember } from '@/hooks/use-admin-members'
 import { SquarePen, Trash2, SquareCheck, Square, ChevronDown } from 'lucide-react'
-import { usePermissionsCatalog, useUserOverrides, useSaveUserOverrides, useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import { usePermissionsCatalog, useMemberOverrides, useSaveMemberOverrides, useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { getPermissionDisplayLabel, getPermissionModuleLabel } from '@/lib/permission-definitions'
 import { getCommonTimezones } from '@/lib/timezone'
 import { apiErrorMessage } from '@/lib/api-errors'
@@ -137,10 +137,10 @@ export default function AdminAccountDetailPage() {
   const [localOverrides, setLocalOverrides] = useState<Record<string, boolean | null>>({})
 
   const { data: permMatrix } = usePermissionsCatalog({ enabled: canViewPermissionsAdmin })
-  const { data: userOverrides } = useUserOverrides(editingMemberId || null, {
+  const { data: userOverrides } = useMemberOverrides(accountId, editingMemberId || null, {
     enabled: canViewPermissionsAdmin && !!editingMemberId && memberModalOpen,
   })
-  const saveOverridesMutation = useSaveUserOverrides()
+  const saveOverridesMutation = useSaveMemberOverrides(accountId)
 
   const [syncedOverrides, setSyncedOverrides] = useState<typeof userOverrides>(undefined)
   if (editingMemberId && memberModalOpen && userOverrides !== syncedOverrides) {
@@ -414,12 +414,8 @@ export default function AdminAccountDetailPage() {
     }
 
     try {
-      const result = await deleteAccountMutation.mutateAsync()
+      await deleteAccountMutation.mutateAsync()
       router.push('/console/accounts')
-      const authWarningCount = result.authWarnings?.length || 0
-      if (authWarningCount > 0) {
-        window.alert(`Account deleted, but ${authWarningCount} auth user cleanup warning(s) were reported. Check backend logs for details.`)
-      }
     } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to delete account.') })
     }

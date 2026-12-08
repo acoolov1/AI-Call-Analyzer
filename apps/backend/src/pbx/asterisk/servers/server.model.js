@@ -51,6 +51,7 @@ function toPublic(row) {
     lastHealth: row.last_health || {},
     lastHealthAt: row.last_health_at,
     logAlertBytes: row.log_alert_bytes != null ? Number(row.log_alert_bytes) : null,
+    acceptsSignups: row.accepts_signups === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -60,7 +61,7 @@ const COLUMNS = `id, name, ssh_host, ssh_port, ssh_username, ssh_private_key, ss
   ami_host, ami_port, ami_username, ami_secret, ari_port, ari_username, ari_password,
   base_domain, asterisk_version, target_version, max_tenants, status,
   tls_fqdn, tls_status, tls_issued_at, tls_expires_at, tls_last_error,
-  last_health, last_health_at, log_alert_bytes, created_at, updated_at`;
+  last_health, last_health_at, log_alert_bytes, accepts_signups, created_at, updated_at`;
 
 export class AsteriskServer {
   static async list() {
@@ -183,6 +184,15 @@ export class AsteriskServer {
     const res = await asteriskQuery(
       `UPDATE servers SET log_alert_bytes=$2, updated_at=NOW() WHERE id=$1 RETURNING ${COLUMNS}`,
       [id, bytes == null ? null : Math.round(Number(bytes))]
+    );
+    return res.rows.length ? toPublic(res.rows[0]) : null;
+  }
+
+  /** Mark whether new self-service sign-ups may be placed on this server. */
+  static async setAcceptsSignups(id, enabled) {
+    const res = await asteriskQuery(
+      `UPDATE servers SET accepts_signups=$2, updated_at=NOW() WHERE id=$1 RETURNING ${COLUMNS}`,
+      [id, Boolean(enabled)]
     );
     return res.rows.length ? toPublic(res.rows[0]) : null;
   }

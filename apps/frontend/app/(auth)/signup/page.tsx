@@ -136,15 +136,10 @@ export default function SignupPage() {
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="max-w-md w-full space-y-6 p-8 bg-white rounded-lg shadow">
           <div>
-            <h2 className="text-3xl font-bold text-center">Check your email</h2>
+            <h2 className="text-3xl font-bold text-center">Your account is ready</h2>
             <p className="mt-2 text-center text-sm text-gray-600">
-              We sent a WiseCall confirmation email to <span className="font-medium text-gray-900">{email}</span>.
+              Log in with <span className="font-medium text-gray-900">{email}</span> and the password you just chose.
             </p>
-          </div>
-
-          <div className="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded text-sm">
-            Please click the verification link to activate your account. If you don&apos;t see it within a few minutes,
-            check your spam/junk folder as well.
           </div>
 
           <a
@@ -153,12 +148,6 @@ export default function SignupPage() {
           >
             Go to login
           </a>
-
-          <div className="text-center">
-            <a href="/signup" className="text-sm text-gray-600 hover:text-gray-900 underline">
-              Use a different email
-            </a>
-          </div>
         </div>
       </div>
     )

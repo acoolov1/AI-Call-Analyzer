@@ -65,6 +65,8 @@ export interface AsteriskServer {
   tlsLastError: string | null
   lastHealth: AsteriskHealthSnapshot | Record<string, never>
   lastHealthAt: string | null
+  /** New self-service sign-ups may be placed on this server. */
+  acceptsSignups: boolean
   tenantCount?: number
   createdAt: string
   updatedAt: string

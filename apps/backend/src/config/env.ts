@@ -4,7 +4,6 @@ dotenv.config();
 
 const requiredEnvVars = [
   'DATABASE_URL',
-  'OPENAI_API_KEY',
 ];
 
 const optionalEnvVars = {
@@ -77,9 +76,6 @@ export const config = {
     // Contact email used when registering Let's Encrypt certs on provisioned boxes
     // (expiry notices + ACME ToS). Not tied to validation.
     letsencryptEmail: process.env.ASTERISK_LETSENCRYPT_EMAIL || 'admin@wisecall.co',
-  },
-  openai: {
-    apiKey: process.env.OPENAI_API_KEY,
   },
   google: {
     oauthClientId: process.env.GOOGLE_OAUTH_CLIENT_ID || '',

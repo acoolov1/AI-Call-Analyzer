@@ -5,7 +5,6 @@ function mapRow(row) {
   return {
     accountId: row.id,
     accountName: row.name || '',
-    openaiSettings: row.openai_settings || {},
     provisionSettings: row.provision_settings || {},
     billingSettings: row.billing_settings || {},
   };
@@ -15,7 +14,7 @@ export class AccountSettings {
   static async getByAccountId(accountId) {
     if (!accountId) return null;
     const result = await query(
-      `SELECT id, name, openai_settings, provision_settings, billing_settings
+      `SELECT id, name, provision_settings, billing_settings
        FROM accounts WHERE id = $1 LIMIT 1`,
       [accountId]
     );
@@ -32,34 +31,17 @@ export class AccountSettings {
     return settings?.billingSettings || {};
   }
 
-  static async getOpenaiSettings(accountId) {
-    const settings = await this.getByAccountId(accountId);
-    return settings?.openaiSettings || {};
-  }
-
   static async upsert(accountId, patch = {}) {
     if (!accountId) return null;
-    const current = await this.getByAccountId(accountId);
-
-    const nextOpenaiSettings = patch.openaiSettings !== undefined
-      ? (patch.openaiSettings || {})
-      : (current?.openaiSettings || {});
-    const nextProvisionSettings = patch.provisionSettings !== undefined
-      ? (patch.provisionSettings || {})
-      : (current?.provisionSettings || {});
+    if (patch.provisionSettings === undefined) return this.getByAccountId(accountId);
 
     const result = await query(
       `UPDATE accounts
-       SET openai_settings    = $2::jsonb,
-           provision_settings = $3::jsonb,
+       SET provision_settings = $2::jsonb,
            updated_at         = NOW()
        WHERE id = $1
-       RETURNING id, openai_settings, provision_settings`,
-      [
-        accountId,
-        JSON.stringify(nextOpenaiSettings),
-        JSON.stringify(nextProvisionSettings),
-      ]
+       RETURNING id, name, provision_settings, billing_settings`,
+      [accountId, JSON.stringify(patch.provisionSettings || {})]
     );
     return result.rows.length ? mapRow(result.rows[0]) : null;
   }

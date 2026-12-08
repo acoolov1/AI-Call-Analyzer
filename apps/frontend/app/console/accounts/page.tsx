@@ -39,6 +39,10 @@ export default function AdminAccountsOverviewPage() {
     serverId: '',
     siteName: '',
     timezone: 'UTC',
+    ownerFirstName: '',
+    ownerLastName: '',
+    ownerEmail: '',
+    ownerPortalAccess: false,
   })
 
   const { data: accounts = [], isLoading } = useAdminAccounts(searchQuery, { enabled: isAdmin(currentUser) })
@@ -104,8 +108,19 @@ export default function AdminAccountsOverviewPage() {
       serverId: '',
       siteName: '',
       timezone: 'UTC',
+      ownerFirstName: '',
+      ownerLastName: '',
+      ownerEmail: '',
+      ownerPortalAccess: false,
     })
   }
+
+  const canSubmitAccount = Boolean(
+    form.accountName.trim()
+    && form.ownerFirstName.trim()
+    && form.ownerLastName.trim()
+    && (!form.ownerPortalAccess || form.ownerEmail.trim())
+  )
 
   const handleCreateAccount = async () => {
     try {
@@ -131,6 +146,12 @@ export default function AdminAccountsOverviewPage() {
           state: form.state.trim() || undefined,
           postalCode: form.postalCode.trim() || undefined,
           country: form.country.trim() || undefined,
+        },
+        owner: {
+          firstName: form.ownerFirstName.trim(),
+          lastName: form.ownerLastName.trim(),
+          email: form.ownerEmail.trim() || undefined,
+          canUseApp: form.ownerPortalAccess,
         },
         serverId: form.serverId || null,
       })
@@ -399,6 +420,27 @@ export default function AdminAccountsOverviewPage() {
                     ))}
                   </select>
                 </label>
+                <div className="modal-section">Owner</div>
+                <label className="modal-field">
+                  <span>First name</span>
+                  <input value={form.ownerFirstName} onChange={(event) => setForm((prev) => ({ ...prev, ownerFirstName: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Last name</span>
+                  <input value={form.ownerLastName} onChange={(event) => setForm((prev) => ({ ...prev, ownerLastName: event.target.value }))} />
+                </label>
+                <label className="modal-field">
+                  <span>Email{form.ownerPortalAccess ? '' : ' (optional)'}</span>
+                  <input type="email" value={form.ownerEmail} onChange={(event) => setForm((prev) => ({ ...prev, ownerEmail: event.target.value }))} />
+                </label>
+                <div className="modal-field owner-access">
+                  <Toggle
+                    checked={form.ownerPortalAccess}
+                    onChange={(checked) => setForm((prev) => ({ ...prev, ownerPortalAccess: checked }))}
+                    label="Portal access"
+                    title="Email the owner an invite to set their password"
+                  />
+                </div>
               </div>
               <div className="modal-actions">
                 <button type="button" className="ghost-btn" onClick={() => setModalOpen(false)}>
@@ -407,7 +449,7 @@ export default function AdminAccountsOverviewPage() {
                 <button
                   type="button"
                   className="primary-btn"
-                  disabled={createAccountMutation.isPending || !form.accountName.trim()}
+                  disabled={createAccountMutation.isPending || !canSubmitAccount}
                   onClick={handleCreateAccount}
                 >
                   {createAccountMutation.isPending ? 'Creating...' : 'Create Account'}
@@ -707,6 +749,20 @@ export default function AdminAccountsOverviewPage() {
           padding: 0 6px;
         }
         .modal-field.full { grid-column: 1 / -1; }
+        .modal-section {
+          grid-column: 1 / -1;
+          margin: 4px 6px 14px;
+          padding-top: 14px;
+          border-top: 1px solid #f1f1ef;
+          font-size: 13px;
+          font-weight: 600;
+          color: #37352f;
+        }
+        .owner-access {
+          display: flex;
+          align-items: flex-end;
+          padding-bottom: 8px;
+        }
         .modal-field span {
           display: block;
           font-size: 12px;

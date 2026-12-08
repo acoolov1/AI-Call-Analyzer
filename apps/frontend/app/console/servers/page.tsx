@@ -19,10 +19,11 @@ import {
   useDeleteAsteriskServer,
   useCheckAsteriskServerHealth,
   useProvisionAsteriskServer,
+  useSetServerSignups,
 } from '@/hooks/use-asterisk-servers'
 import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 import type { AsteriskServer, AsteriskServerInput, AsteriskServerStatus, AsteriskHealthSnapshot } from '@wisecall/types'
-import { Plus, RefreshCw, Rocket, Trash, Server as ServerIcon } from 'lucide-react'
+import { Plus, RefreshCw, Rocket, Trash, UserPlus, Server as ServerIcon } from 'lucide-react'
 
 /**
  * Live server timezone, shown at the start of the server's subtle meta line. Sourced from the
@@ -68,6 +69,7 @@ export default function AsteriskServersPage() {
   const deleteMutation = useDeleteAsteriskServer()
   const healthMutation = useCheckAsteriskServerHealth()
   const provisionMutation = useProvisionAsteriskServer()
+  const signupsMutation = useSetServerSignups()
 
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<AsteriskServerInput>(emptyForm)
@@ -132,6 +134,19 @@ export default function AsteriskServersPage() {
     } catch (e: unknown) {
       const err = e as { response?: { data?: { message?: string } } }
       setMessage({ text: err.response?.data?.message || 'Could not start provisioning.', type: 'error' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleSignups = async (server: AsteriskServer) => {
+    setBusyId(server.id)
+    setMessage(null)
+    try {
+      await signupsMutation.mutateAsync({ id: server.id, enabled: !server.acceptsSignups })
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { message?: string } } }
+      setMessage({ text: err.response?.data?.message || 'Failed to update sign-ups.', type: 'error' })
     } finally {
       setBusyId(null)
     }
@@ -310,6 +325,11 @@ export default function AsteriskServersPage() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
                           <ServerIcon size={16} /> {server.name}
                           <StatusDot on={server.status === 'online'} title={STATUS_LABELS[server.status] || 'Unknown'} />
+                          {server.acceptsSignups && (
+                            <span className="signups-badge" title="New sign-ups from the public sign-up form are placed on this server">
+                              New sign-ups
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
                           <ServerTimezoneInfo server={server} />
@@ -328,6 +348,15 @@ export default function AsteriskServersPage() {
                         </button>
                         <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleProvision(server.id)} disabled={busyId === server.id || isProvisioning}>
                           <Rocket size={14} /> {isProvisioning ? 'Provisioning…' : 'Provision'}
+                        </button>
+                        <button
+                          className="ghost-btn"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                          onClick={() => handleSignups(server)}
+                          disabled={busyId === server.id}
+                          title={server.acceptsSignups ? 'Stop placing new sign-ups on this server' : 'Place new sign-ups on this server'}
+                        >
+                          <UserPlus size={14} /> {server.acceptsSignups ? 'Stop Sign-ups' : 'Take Sign-ups'}
                         </button>
                         <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#b91c1c' }} onClick={() => { setConfirmDelete(server.id); setConfirmText('') }} disabled={busyId === server.id || isProvisioning}>
                           <Trash size={14} /> Delete
@@ -428,6 +457,7 @@ export default function AsteriskServersPage() {
         .ghost-btn { padding: 8px 14px; border: 1px solid #d7d5d1; background: #fff; border-radius: 6px; font-size: 13px; color: #37352f; cursor: pointer; text-align: center; text-decoration: none; }
         .ghost-btn:hover { background: #fcfcfb; }
         .ghost-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .signups-badge { font-size: 11px; font-weight: 500; color: var(--app-accent); background: var(--app-accent-soft-bg); border-radius: 999px; padding: 2px 8px; }
         .info-card { padding: 16px; background-color: #ffffff; border-radius: 8px; border: 1px solid #e9e9e7; }
 
         /* Delete confirmation — match the Accounts "Delete Account" modal */

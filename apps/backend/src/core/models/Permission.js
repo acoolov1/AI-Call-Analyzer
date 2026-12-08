@@ -79,14 +79,14 @@ export class Permission {
     );
   }
 
-  static async listUserOverrides(userId) {
+  static async listUserOverrides(userId, accountId) {
     const result = await query(
       `SELECT p.id AS permission_id, p.key, p.description, p.category, uo.granted
        FROM user_permission_overrides uo
        JOIN permissions p ON p.id = uo.permission_id
-       WHERE uo.user_id = $1
+       WHERE uo.user_id = $1 AND uo.account_id = $2
        ORDER BY p.category, p.key`,
-      [userId]
+      [userId, accountId]
     );
     return result.rows.map((row) => ({
       permissionId: row.permission_id,
@@ -98,78 +98,63 @@ export class Permission {
   }
 
   /**
-   * Upsert/delete user overrides.
+   * Upsert/delete a member's overrides in one account.
    * overrides = [{ permissionId, granted }]
    * If granted is null, the override is removed (inherit from role).
    */
-  static async setUserOverrides(userId, overrides) {
+  static async setUserOverrides(userId, accountId, overrides) {
     const toRemove = overrides.filter((o) => o.granted === null || o.granted === undefined);
     const toUpsert = overrides.filter((o) => o.granted !== null && o.granted !== undefined);
 
     if (toRemove.length > 0) {
-      const ids = toRemove.map((o) => o.permissionId);
-      const placeholders = ids.map((_, i) => `$${i + 2}`).join(', ');
       await query(
         `DELETE FROM user_permission_overrides
-         WHERE user_id = $1 AND permission_id IN (${placeholders})`,
-        [userId, ...ids]
+         WHERE user_id = $1 AND account_id = $2 AND permission_id = ANY($3::uuid[])`,
+        [userId, accountId, toRemove.map((o) => o.permissionId)]
       );
     }
 
     for (const override of toUpsert) {
       await query(
-        `INSERT INTO user_permission_overrides (user_id, permission_id, granted, updated_at)
-         VALUES ($1, $2, $3, NOW())
-         ON CONFLICT (user_id, permission_id)
-         DO UPDATE SET granted = $3, updated_at = NOW()`,
-        [userId, override.permissionId, override.granted]
+        `INSERT INTO user_permission_overrides (user_id, account_id, permission_id, granted, updated_at)
+         VALUES ($1, $2, $3, $4, NOW())
+         ON CONFLICT (user_id, account_id, permission_id)
+         DO UPDATE SET granted = EXCLUDED.granted, updated_at = NOW()`,
+        [userId, accountId, override.permissionId, override.granted]
       );
     }
   }
 
   /**
-   * Get effective permissions for a user: role defaults + user overrides merged.
-   * `activeRole` is the role resolved for the request (the platform role, or the role in the
-   * active account); without it the stored users.role is used.
-   * Returns an array of permission keys the user effectively has.
-   * @param {string} userId
-   * @param {string | null} [activeRole]
+   * Effective permission keys: the role's grants, plus the user's overrides in `accountId`.
+   * Platform staff pass no account and get their role's grants only.
+   * @param {string} role
+   * @param {{ userId?: string | null, accountId?: string | null }} [scope]
    */
-  static async getEffectivePermissions(userId, activeRole = null) {
-    let role = activeRole;
-    if (!role) {
-      const result = await query(
-        `SELECT role FROM users WHERE id = $1`,
-        [userId]
-      );
-      if (result.rows.length === 0) return [];
-      role = result.rows[0].role || 'user';
-    }
+  static async getEffectivePermissions(role, { userId = null, accountId = null } = {}) {
+    const rolePerms = await query(
+      `SELECT p.key
+       FROM role_permissions rp
+       JOIN permissions p ON p.id = rp.permission_id
+       WHERE rp.role = $1`,
+      [role]
+    );
+    const permSet = new Set(rolePerms.rows.map((r) => r.key));
 
-    const [rolePerms, overrides] = await Promise.all([
-      query(
-        `SELECT p.key
-         FROM role_permissions rp
-         JOIN permissions p ON p.id = rp.permission_id
-         WHERE rp.role = $1`,
-        [role]
-      ),
-      query(
+    if (userId && accountId) {
+      const overrides = await query(
         `SELECT p.key, uo.granted
          FROM user_permission_overrides uo
          JOIN permissions p ON p.id = uo.permission_id
-         WHERE uo.user_id = $1`,
-        [userId]
-      ),
-    ]);
-
-    const permSet = new Set(rolePerms.rows.map((r) => r.key));
-
-    for (const override of overrides.rows) {
-      if (override.granted) {
-        permSet.add(override.key);
-      } else {
-        permSet.delete(override.key);
+         WHERE uo.user_id = $1 AND uo.account_id = $2`,
+        [userId, accountId]
+      );
+      for (const override of overrides.rows) {
+        if (override.granted) {
+          permSet.add(override.key);
+        } else {
+          permSet.delete(override.key);
+        }
       }
     }
 

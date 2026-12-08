@@ -3,7 +3,6 @@ import { UserController } from '../core/controllers/user.controller.js';
 import { YealinkProvisionController } from '../core/controllers/yealink-provision.controller.js';
 import { GlobalSettingsController } from '../core/controllers/global-settings.controller.js';
 import { DevicesController } from '../core/controllers/devices.controller.js';
-import { OpenAIController } from '../core/controllers/openai.controller.js';
 import { EmailIntegrationController } from '../core/controllers/email-integration.controller.js';
 import { AccountSettingsController } from '../core/controllers/account-settings.controller.js';
 import { AccountProfileController } from '../core/controllers/account-profile.controller.js';
@@ -15,6 +14,7 @@ import asteriskRoutes from '../pbx/asterisk/routes.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { requireAppAccess } from '../middleware/app-access.middleware.js';
 import { apiRateLimiter } from '../middleware/rate-limit.middleware.js';
+import { computeEffectivePermissions } from '../utils/require-permission.ts';
 
 const router = express.Router();
 
@@ -39,8 +39,7 @@ router.get('/user', UserController.getCurrentUser);
 router.post('/user/switch-account', requireAppAccess, UserController.switchAccount);
 router.get('/user/permissions', async (req, res, next) => {
   try {
-    const { Permission } = await import('../core/models/Permission.js');
-    const permissions = await Permission.getEffectivePermissions(req.user.id, req.user.role);
+    const permissions = await computeEffectivePermissions(req);
     res.json({ success: true, data: permissions });
   } catch (err) {
     next(err);
@@ -86,9 +85,6 @@ router.get('/yealink/provision-logs', YealinkProvisionController.listLogs);
 // Global (instance-wide) provisioning settings — used by the Asterisk side
 router.get('/yealink/global-provision-settings', GlobalSettingsController.getProvisionSettings);
 router.patch('/yealink/global-provision-settings', GlobalSettingsController.saveProvisionSettings);
-
-// OpenAI routes
-router.post('/integrations/openai/test', OpenAIController.testConnection);
 
 // Google Workspace email integration routes
 router.get('/integrations/email', EmailIntegrationController.getStatus);

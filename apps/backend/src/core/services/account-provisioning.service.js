@@ -3,11 +3,11 @@ import { getPool } from '../../config/database.ts';
 import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
 import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
 import { EmailIntegrationService } from './email-integration.service.js';
-import { hashPassword, createPasswordResetToken } from './auth.service.js';
+import { createPasswordResetToken } from './auth.service.js';
 import { config } from '../../config/env.ts';
+import { logger } from '../../utils/logger.ts';
 
-const TENANT_MEMBER_ROLES = new Set(['account_owner', 'account_admin', 'user']);
-const ASSIGNABLE_MEMBER_ROLES = new Set(['account_owner', 'account_admin', 'user']);
+const ACCOUNT_MEMBER_ROLES = new Set(['account_owner', 'account_admin', 'user']);
 const PLACEHOLDER_EMAIL_DOMAIN = 'portal-disabled.wisecall.invalid';
 
 function normalizeEmail(value) {
@@ -115,16 +115,6 @@ async function generateUniqueSiteSlug(client, accountId, base, excludeId = null)
   }
 }
 
-function resolveTenantAccess(role, requestedAccess = {}) {
-  if (!TENANT_MEMBER_ROLES.has(role)) {
-    throw new BadRequestError('Invalid tenant role');
-  }
-
-  return {
-    canUseApp: typeof requestedAccess.canUseApp === 'boolean' ? requestedAccess.canUseApp : true,
-  };
-}
-
 async function getAccountContext(client, accountId) {
   const result = await client.query(
     `SELECT a.id, a.name, primary_site.id AS primary_site_id, primary_site.timezone AS primary_site_timezone
@@ -162,35 +152,17 @@ async function assertSiteInAccount(client, accountId, siteId) {
   return result.rows[0];
 }
 
-async function getOwnerMemberCount(client, accountId) {
+async function emailInUse(email) {
+  const result = await getPool().query('SELECT 1 FROM users WHERE lower(email) = lower($1) LIMIT 1', [email]);
+  return result.rows.length > 0;
+}
+
+async function hasOwner(client, accountId) {
   const result = await client.query(
-    `WITH explicit_memberships AS (
-       SELECT m.user_id
-       FROM user_account_memberships m
-       WHERE m.account_id = $1
-         AND m.role = 'account_owner'
-     ),
-     fallback_memberships AS (
-       SELECT u.id AS user_id
-       FROM users u
-       WHERE u.account_id = $1
-         AND u.role = 'account_owner'
-         AND NOT EXISTS (
-           SELECT 1
-           FROM user_account_memberships m
-           WHERE m.user_id = u.id
-         )
-     ),
-     owners AS (
-       SELECT user_id FROM explicit_memberships
-       UNION
-       SELECT user_id FROM fallback_memberships
-     )
-     SELECT COUNT(*)::int AS count
-     FROM owners`,
+    `SELECT 1 FROM user_account_memberships WHERE account_id = $1 AND role = 'account_owner' LIMIT 1`,
     [accountId]
   );
-  return result.rows[0]?.count || 0;
+  return result.rows.length > 0;
 }
 
 async function upsertUserRow(client, payload) {
@@ -389,31 +361,23 @@ async function provisionAccountShell(client, payload) {
 }
 
 async function provisionAccountWithOwner(client, payload) {
-  const ownerEmail = normalizeEmail(payload.owner?.email);
-  const ownerFirstName = String(payload.owner?.firstName || '').trim();
-  const ownerLastName = String(payload.owner?.lastName || '').trim();
-  const ownerId = String(payload.owner?.id || '').trim();
-
-  if (!ownerEmail) throw new BadRequestError('Owner email is required');
-  if (!ownerId) throw new BadRequestError('Owner id is required');
-
+  const { owner } = payload;
   const shell = await provisionAccountShell(client, payload);
 
   await upsertUserRow(client, {
-    id: ownerId,
-    email: ownerEmail,
+    id: owner.id,
+    email: owner.email,
     role: 'account_owner',
-    firstName: ownerFirstName,
-    lastName: ownerLastName,
-    companyName: shell.accountName,
+    firstName: owner.firstName,
+    lastName: owner.lastName,
     accountId: shell.accountId,
     siteId: shell.siteId,
-    canUseApp: true,
-    passwordHash: payload.owner?.passwordHash || null,
+    canUseApp: owner.canUseApp,
+    passwordHash: owner.passwordHash || null,
     timezone: shell.siteTimezone || 'UTC',
   });
   await upsertMembershipRow(client, {
-    userId: ownerId,
+    userId: owner.id,
     accountId: shell.accountId,
     siteId: shell.siteId,
     role: 'account_owner',
@@ -423,8 +387,24 @@ async function provisionAccountWithOwner(client, payload) {
   return {
     accountId: shell.accountId,
     siteId: shell.siteId,
-    ownerId,
+    accountName: shell.accountName,
+    ownerId: owner.id,
   };
+}
+
+async function withTransaction(work) {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function buildInviteActionLink(userId) {
@@ -460,222 +440,156 @@ async function sendPortalInvite({ userId, email, firstName, accountId, accountNa
   });
 }
 
-export class AccountProvisioningService {
-  static async createManualAccount(payload = {}) {
-    const accountName = String(payload.account?.name || '').trim();
-    const siteName = String(payload.site?.name || '').trim() || 'Main';
-
-    if (!accountName) throw new BadRequestError('Account name is required');
-
-    const pool = getPool();
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const { accountId, siteId } = await provisionAccountShell(client, {
-        account: {
-          ...payload.account,
-          name: accountName,
-        },
-        site: {
-          ...payload.site,
-          name: siteName,
-        },
-      });
-      await client.query('COMMIT');
-      return { accountId, siteId };
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+/**
+ * Send a portal invite after the user has been committed. Email trouble doesn't undo the
+ * user: it comes back as a warning so the invite can be resent from the member list.
+ */
+async function trySendPortalInvite(invite) {
+  try {
+    await sendPortalInvite(invite);
+    return null;
+  } catch (error) {
+    logger.warn({ error: error.message, userId: invite.userId }, 'Portal invite email failed');
+    return `The portal invite email could not be sent (${error.message}). Resend it from the user list.`;
   }
+}
 
+export class AccountProvisioningService {
+  /**
+   * Console: create an account with its owner. Owners without portal access may have no
+   * email (an internal placeholder is stored); with portal access they get an invite to set
+   * their password.
+   */
   static async createAccountWithOwner(payload = {}) {
     const accountName = String(payload.account?.name || '').trim();
-    const ownerEmail = normalizeEmail(payload.owner?.email);
-    const ownerPassword = String(payload.owner?.password || '');
-
-    if (!accountName) throw new BadRequestError('Account name is required');
-    if (!ownerEmail) throw new BadRequestError('Owner email is required');
-    if (ownerPassword.length < 8) throw new BadRequestError('Owner password must be at least 8 characters');
-
     const ownerFirstName = String(payload.owner?.firstName || '').trim();
     const ownerLastName = String(payload.owner?.lastName || '').trim();
-    const siteName = String(payload.site?.name || '').trim() || 'Main';
+    const ownerEmail = normalizeEmail(payload.owner?.email);
+    const canUseApp = payload.owner?.canUseApp === true;
+
+    if (!accountName) throw new BadRequestError('Account name is required');
+    if (!ownerFirstName || !ownerLastName) throw new BadRequestError('Owner first and last name are required');
+    if (canUseApp && !ownerEmail) throw new BadRequestError('Owner email is required for portal access');
+    if (ownerEmail && await emailInUse(ownerEmail)) {
+      throw new BadRequestError('A user with this email already exists');
+    }
 
     const ownerId = randomUUID();
-    const passwordHash = await hashPassword(ownerPassword);
+    const created = await withTransaction((client) => provisionAccountWithOwner(client, {
+      account: { ...payload.account, name: accountName },
+      site: { ...payload.site, name: String(payload.site?.name || '').trim() || 'Main' },
+      owner: {
+        id: ownerId,
+        email: ownerEmail || buildPlaceholderEmail(ownerId),
+        firstName: ownerFirstName,
+        lastName: ownerLastName,
+        canUseApp,
+      },
+    }));
 
-    const pool = getPool();
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const { accountId, siteId } = await provisionAccountWithOwner(client, {
-        account: {
-          ...payload.account,
-          name: accountName,
-        },
-        site: {
-          ...payload.site,
-          name: siteName,
-        },
-        owner: {
-          id: ownerId,
+    const inviteWarning = canUseApp
+      ? await trySendPortalInvite({
+          userId: ownerId,
           email: ownerEmail,
           firstName: ownerFirstName,
-          lastName: ownerLastName,
-          passwordHash,
-        },
-      });
+          accountId: created.accountId,
+          accountName: created.accountName,
+          createdByUserId: payload.createdByUserId || null,
+        })
+      : null;
 
-      await client.query('COMMIT');
-
-      return { accountId, siteId, ownerId };
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    return { accountId: created.accountId, siteId: created.siteId, ownerId, inviteWarning };
   }
 
+  /** Public sign-up: the owner chose a password, so they can log in right away. */
   static async createSelfServiceAccountWithOwner(payload = {}) {
-    const authUserId = String(payload.owner?.id || '').trim();
+    const ownerId = String(payload.owner?.id || '').trim();
     const accountName = String(payload.account?.name || '').trim();
     const ownerEmail = normalizeEmail(payload.owner?.email);
-    const ownerFirstName = String(payload.owner?.firstName || '').trim();
-    const ownerLastName = String(payload.owner?.lastName || '').trim();
-    const siteName = String(payload.site?.name || '').trim() || 'Main';
 
-    if (!authUserId) throw new BadRequestError('Owner id is required');
+    if (!ownerId) throw new BadRequestError('Owner id is required');
     if (!accountName) throw new BadRequestError('Account name is required');
     if (!ownerEmail) throw new BadRequestError('Owner email is required');
 
-    const pool = getPool();
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
+    const created = await withTransaction((client) => provisionAccountWithOwner(client, {
+      account: { ...payload.account, name: accountName },
+      site: { ...payload.site, name: String(payload.site?.name || '').trim() || 'Main' },
+      owner: {
+        id: ownerId,
+        email: ownerEmail,
+        firstName: String(payload.owner?.firstName || '').trim(),
+        lastName: String(payload.owner?.lastName || '').trim(),
+        canUseApp: true,
+        passwordHash: payload.owner?.passwordHash || null,
+      },
+    }));
 
-      const { accountId, siteId } = await provisionAccountWithOwner(client, {
-        account: {
-          ...payload.account,
-          name: accountName,
-        },
-        site: {
-          ...payload.site,
-          name: siteName,
-        },
-        owner: {
-          id: authUserId,
-          email: ownerEmail,
-          firstName: ownerFirstName,
-          lastName: ownerLastName,
-          passwordHash: payload.owner?.passwordHash || null,
-        },
-      });
-
-      await client.query('COMMIT');
-
-      return {
-        accountId,
-        siteId,
-        ownerId: authUserId,
-      };
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    return { accountId: created.accountId, siteId: created.siteId, ownerId };
   }
 
+  /**
+   * Add a person to an account. Without portal access the email is optional (an internal
+   * placeholder is stored); with it they're emailed an invite to set their password.
+   */
   static async createMember(payload = {}) {
     const accountId = String(payload.accountId || '').trim();
     const email = normalizeEmail(payload.email);
     const role = String(payload.role || 'user').trim();
-    if (!ASSIGNABLE_MEMBER_ROLES.has(role)) {
-      throw new BadRequestError('Invalid tenant role');
-    }
-
+    const canUseApp = typeof payload.canUseApp === 'boolean' ? payload.canUseApp : true;
     const firstName = String(payload.firstName || '').trim();
     const lastName = String(payload.lastName || '').trim();
-    const access = resolveTenantAccess(role, payload);
 
     if (!accountId) throw new BadRequestError('accountId is required');
-    if (access.canUseApp && !email) {
+    if (!ACCOUNT_MEMBER_ROLES.has(role)) throw new BadRequestError('Invalid account role');
+    if (canUseApp && !email) {
       throw new BadRequestError('Email is required when App access is enabled');
     }
+    if (email && await emailInUse(email)) {
+      throw new BadRequestError('A user with this email already exists');
+    }
 
-    const authEmail = email || buildPlaceholderEmail();
-    // Self-hosted: generate the id locally. No initial password - members with app access set
-    // theirs via the emailed reset link (sendPortalInvite); members without app access never log in.
+    // No initial password: members with portal access set theirs from the invite link.
     const userId = randomUUID();
-
-    const pool = getPool();
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      const account = await getAccountContext(client, accountId);
-      const existingOwnerCount = await getOwnerMemberCount(client, accountId);
-      if (role === 'account_owner' && existingOwnerCount > 0) {
+    const account = await withTransaction(async (client) => {
+      const context = await getAccountContext(client, accountId);
+      if (role === 'account_owner' && await hasOwner(client, accountId)) {
         throw new BadRequestError('This account already has an owner. Use transfer ownership instead.');
       }
       const selectedSite = await assertSiteInAccount(client, accountId, payload.siteId || null);
-      const siteId = selectedSite?.id || account.primary_site_id;
-      const timezone = normalizeTimezone(
-        payload.timezone,
-        selectedSite?.timezone || account.primary_site_timezone || 'UTC'
-      );
-
+      const siteId = selectedSite?.id || context.primary_site_id;
       if (!siteId) {
         throw new BadRequestError('This account does not have a site yet');
       }
 
       await upsertUserRow(client, {
         id: userId,
-        email: authEmail,
+        email: email || buildPlaceholderEmail(userId),
         role,
         firstName,
         lastName,
-        companyName: account.name,
         accountId,
         siteId,
-        canUseApp: access.canUseApp,
-        timezone,
+        canUseApp,
+        timezone: normalizeTimezone(payload.timezone, selectedSite?.timezone || context.primary_site_timezone || 'UTC'),
       });
-      await upsertMembershipRow(client, {
-        userId,
-        accountId,
-        siteId,
-        role,
-        isDefault: true,
-      });
+      await upsertMembershipRow(client, { userId, accountId, siteId, role, isDefault: true });
+      return context;
+    });
 
-      await client.query('COMMIT');
-      let invitation = null;
-      if (access.canUseApp) {
-        invitation = await sendPortalInvite({
+    const inviteWarning = canUseApp
+      ? await trySendPortalInvite({
           userId,
-          email: authEmail,
+          email,
           firstName,
           accountId,
           accountName: account.name,
           createdByUserId: payload.createdByUserId || null,
-        });
-      } else {
-        await UserPortalInvitation.deleteByUserId(userId);
-      }
-      return { userId, invitation };
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+        })
+      : null;
+    return { userId, inviteWarning };
   }
 
+  /** Make another member the owner; the previous owner becomes an account admin. */
   static async transferOwnership(payload = {}) {
     const accountId = String(payload.accountId || '').trim();
     const newOwnerUserId = String(payload.newOwnerUserId || '').trim();
@@ -683,126 +597,52 @@ export class AccountProvisioningService {
     if (!accountId) throw new BadRequestError('accountId is required');
     if (!newOwnerUserId) throw new BadRequestError('newOwnerUserId is required');
 
-    const pool = getPool();
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      const currentOwnerResult = await client.query(
-        `WITH explicit_memberships AS (
-           SELECT m.user_id AS id, m.site_id, m.role
-           FROM user_account_memberships m
-           WHERE m.account_id = $1
-         ),
-         fallback_memberships AS (
-           SELECT u.id, u.site_id, u.role
-           FROM users u
-           WHERE u.account_id = $1
-             AND u.role IN ('account_owner', 'account_admin', 'user')
-             AND NOT EXISTS (
-               SELECT 1
-               FROM explicit_memberships em
-               WHERE em.id = u.id
-             )
-         ),
-         memberships AS (
-           SELECT * FROM explicit_memberships
-           UNION ALL
-           SELECT * FROM fallback_memberships
-         )
-         SELECT id, site_id
-         FROM memberships
-         WHERE role = 'account_owner'
-         LIMIT 1`,
-        [accountId]
+    return withTransaction(async (client) => {
+      const members = await client.query(
+        `SELECT user_id, role
+         FROM user_account_memberships
+         WHERE account_id = $1
+           AND (role = 'account_owner' OR user_id = $2)`,
+        [accountId, newOwnerUserId]
       );
+      const currentOwner = members.rows.find((row) => row.role === 'account_owner');
+      const newOwner = members.rows.find((row) => row.user_id === newOwnerUserId);
 
-      if (currentOwnerResult.rows.length === 0) {
+      if (!currentOwner) {
         throw new BadRequestError('This account does not have a current owner');
       }
-
-      const newOwnerResult = await client.query(
-        `WITH explicit_memberships AS (
-           SELECT m.user_id AS id, m.site_id, m.role
-           FROM user_account_memberships m
-           WHERE m.account_id = $2
-         ),
-         fallback_memberships AS (
-           SELECT u.id, u.site_id, u.role
-           FROM users u
-           WHERE u.account_id = $2
-             AND u.role IN ('account_owner', 'account_admin', 'user')
-             AND NOT EXISTS (
-               SELECT 1
-               FROM explicit_memberships em
-               WHERE em.id = u.id
-             )
-         ),
-         memberships AS (
-           SELECT * FROM explicit_memberships
-           UNION ALL
-           SELECT * FROM fallback_memberships
-         )
-         SELECT id, role, site_id
-         FROM memberships
-         WHERE id = $1
-         LIMIT 1`,
-        [newOwnerUserId, accountId]
-      );
-
-      if (newOwnerResult.rows.length === 0) {
+      if (!newOwner) {
         throw new BadRequestError('New owner must already be a member of this account');
       }
-
-      const newOwner = newOwnerResult.rows[0];
-      if (!TENANT_MEMBER_ROLES.has(newOwner.role)) {
-        throw new BadRequestError('New owner must be an account member');
+      if (currentOwner.user_id === newOwnerUserId) {
+        return { currentOwnerId: currentOwner.user_id, newOwnerId: newOwnerUserId };
       }
 
-      const currentOwnerId = currentOwnerResult.rows[0].id;
-      const currentOwnerSiteId = currentOwnerResult.rows[0].site_id || null;
-      const newOwnerSiteId = newOwner.site_id || null;
-      if (currentOwnerId === newOwnerUserId) {
-        await client.query('COMMIT');
-        return { currentOwnerId, newOwnerId: newOwnerUserId };
-      }
-
-      await upsertMembershipRow(client, {
-        userId: newOwnerUserId,
-        accountId,
-        siteId: newOwnerSiteId,
-        role: 'account_owner',
-        isDefault: false,
-      });
-      await upsertMembershipRow(client, {
-        userId: currentOwnerId,
-        accountId,
-        siteId: currentOwnerSiteId,
-        role: 'account_admin',
-        isDefault: false,
-      });
-
+      // Demote first: an account can hold only one owner at a time.
+      await client.query(
+        `UPDATE user_account_memberships
+         SET role = 'account_admin', updated_at = NOW()
+         WHERE account_id = $1 AND user_id = $2`,
+        [accountId, currentOwner.user_id]
+      );
+      await client.query(
+        `UPDATE user_account_memberships
+         SET role = 'account_owner', updated_at = NOW()
+         WHERE account_id = $1 AND user_id = $2`,
+        [accountId, newOwnerUserId]
+      );
+      // users.role mirrors the role in the account each user is working in.
       await client.query(
         `UPDATE users
-         SET role = CASE
-           WHEN id = $2 THEN 'account_owner'
-           WHEN id = $3 THEN 'account_admin'
-           ELSE role
-         END,
-         updated_at = NOW()
+         SET role = CASE WHEN id = $2 THEN 'account_owner' ELSE 'account_admin' END,
+             updated_at = NOW()
          WHERE account_id = $1
            AND id IN ($2, $3)`,
-        [accountId, newOwnerUserId, currentOwnerId]
+        [accountId, newOwnerUserId, currentOwner.user_id]
       );
 
-      await client.query('COMMIT');
-      return { currentOwnerId, newOwnerId: newOwnerUserId };
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+      return { currentOwnerId: currentOwner.user_id, newOwnerId: newOwnerUserId };
+    });
   }
 
   static async sendMemberPortalInvite(payload = {}) {
@@ -811,66 +651,43 @@ export class AccountProvisioningService {
     if (!accountId) throw new BadRequestError('accountId is required');
     if (!userId) throw new BadRequestError('userId is required');
 
-    const pool = getPool();
-    const client = await pool.connect();
+    const client = await getPool().connect();
+    let account;
+    let member;
     try {
-      const account = await getAccountContext(client, accountId);
-      const memberResult = await client.query(
-        `WITH explicit_memberships AS (
-           SELECT m.user_id, m.role
-           FROM user_account_memberships m
-           WHERE m.account_id = $1
-             AND m.user_id = $2
-         ),
-         fallback_memberships AS (
-           SELECT u.id AS user_id, u.role
-           FROM users u
-           WHERE u.account_id = $1
-             AND u.id = $2
-             AND u.role IN ('account_owner', 'account_admin', 'user')
-             AND NOT EXISTS (
-               SELECT 1
-               FROM explicit_memberships em
-               WHERE em.user_id = u.id
-             )
-         ),
-         memberships AS (
-           SELECT * FROM explicit_memberships
-           UNION ALL
-           SELECT * FROM fallback_memberships
-         )
-         SELECT u.id, u.email, u.first_name, u.can_use_app, memberships.role
-         FROM memberships
-         JOIN users u ON u.id = memberships.user_id
+      account = await getAccountContext(client, accountId);
+      const result = await client.query(
+        `SELECT u.id, u.email, u.first_name, u.can_use_app
+         FROM user_account_memberships m
+         JOIN users u ON u.id = m.user_id
+         WHERE m.account_id = $1 AND m.user_id = $2
          LIMIT 1`,
         [accountId, userId]
       );
-
-      if (memberResult.rows.length === 0) {
-        throw new BadRequestError('User is not a member of this account');
-      }
-
-      const member = memberResult.rows[0];
-      if (member.can_use_app === false) {
-        throw new BadRequestError('Enable app access before sending a portal invite');
-      }
-
-      const invitation = await sendPortalInvite({
-        userId,
-        email: member.email,
-        firstName: member.first_name || '',
-        accountId,
-        accountName: account.name,
-        createdByUserId: payload.createdByUserId || null,
-      });
-
-      return {
-        userId,
-        invitation,
-      };
+      member = result.rows[0];
     } finally {
       client.release();
     }
+
+    if (!member) {
+      throw new BadRequestError('User is not a member of this account');
+    }
+    if (member.can_use_app === false) {
+      throw new BadRequestError('Enable app access before sending a portal invite');
+    }
+    if (isPlaceholderEmail(member.email)) {
+      throw new BadRequestError('Add an email address before sending a portal invite');
+    }
+
+    const invitation = await sendPortalInvite({
+      userId,
+      email: member.email,
+      firstName: member.first_name || '',
+      accountId,
+      accountName: account.name,
+      createdByUserId: payload.createdByUserId || null,
+    });
+    return { userId, invitation };
   }
 }
 

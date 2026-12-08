@@ -1,11 +1,22 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ForbiddenError } from './errors.ts';
 import { Permission } from '../core/models/Permission.js';
+import { isPlatformRole } from './roles.ts';
+
+/**
+ * Permission keys for the request's user: platform staff get their role's grants; account
+ * members get their role's grants plus their overrides in the active account.
+ */
+export async function computeEffectivePermissions(req: Request): Promise<string[]> {
+  const role = req.user!.role;
+  if (isPlatformRole(role)) return Permission.getEffectivePermissions(role);
+  return Permission.getEffectivePermissions(role, { userId: req.user!.id, accountId: req.user!.accountId });
+}
 
 /**
  * Check that the authenticated user has a specific permission.
  * Super admins always pass. For everyone else the effective permission
- * set (role defaults + user overrides) is looked up from the database.
+ * set (role defaults + overrides in the active account) is looked up from the database.
  *
  * Usage inside a controller method:
  *   await requirePermission(req, 'extensions.view');
@@ -23,7 +34,7 @@ export async function getRequestPermissions(req: Request): Promise<string[]> {
     return req._effectivePermissions;
   }
 
-  const effective = await Permission.getEffectivePermissions(req.user.id, req.user.role);
+  const effective = await computeEffectivePermissions(req);
   req._effectivePermissions = effective;
   return effective;
 }

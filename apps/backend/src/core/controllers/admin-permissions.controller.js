@@ -1,8 +1,24 @@
+import { validationResult } from 'express-validator';
 import { Permission } from '../models/Permission.js';
 import { USER_ROLE_VALUES } from '../models/User.js';
+import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { BadRequestError } from '../../utils/errors.ts';
 
 const EDITABLE_ROLES = USER_ROLE_VALUES.filter((r) => r !== 'super_admin');
+
+function ensureValid(req) {
+  const result = validationResult(req);
+  if (!result.isEmpty()) {
+    throw new BadRequestError(result.array().map((entry) => entry.msg).join(', '));
+  }
+}
+
+async function requireMembership(userId, accountId) {
+  const membership = await UserAccountMembership.findByUserAndAccount(userId, accountId);
+  if (!membership) {
+    throw new BadRequestError('User is not a member of this account');
+  }
+}
 
 export class AdminPermissionsController {
   static async getFullMatrix(req, res, next) {
@@ -40,34 +56,34 @@ export class AdminPermissionsController {
     }
   }
 
-  static async getUserOverrides(req, res, next) {
+  static async getMemberOverrides(req, res, next) {
     try {
-      const { userId } = req.params;
-      if (!userId) throw new BadRequestError('userId is required');
-
-      const overrides = await Permission.listUserOverrides(userId);
+      ensureValid(req);
+      const { accountId, userId } = req.params;
+      await requireMembership(userId, accountId);
+      const overrides = await Permission.listUserOverrides(userId, accountId);
       res.json({ success: true, data: overrides });
     } catch (error) {
       next(error);
     }
   }
 
-  static async saveUserOverrides(req, res, next) {
+  static async saveMemberOverrides(req, res, next) {
     try {
-      const { userId } = req.params;
-      if (!userId) throw new BadRequestError('userId is required');
-
+      ensureValid(req);
+      const { accountId, userId } = req.params;
       const { overrides } = req.body;
       if (!Array.isArray(overrides)) {
         throw new BadRequestError('overrides must be an array of { permissionId, granted }');
       }
+      await requireMembership(userId, accountId);
 
-      await Permission.setUserOverrides(userId, overrides);
-      const updated = await Permission.listUserOverrides(userId);
+      await Permission.setUserOverrides(userId, accountId, overrides);
+      const updated = await Permission.listUserOverrides(userId, accountId);
       res.json({
         success: true,
         data: updated,
-        message: 'User permission overrides updated',
+        message: 'Permission overrides updated',
       });
     } catch (error) {
       next(error);

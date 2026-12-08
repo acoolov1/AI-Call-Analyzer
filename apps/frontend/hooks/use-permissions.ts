@@ -3,7 +3,7 @@ import apiClient from '@/lib/api-client'
 import type { PermissionMatrix, UserOverride } from '@wisecall/types'
 
 /**
- * Fetch the current authenticated user's effective permissions (role defaults + user overrides merged).
+ * Fetch the current user's effective permissions (role defaults + their overrides in the active account).
  * Returns an array of permission key strings, e.g. ['home.view', 'interactions.view', ...].
  */
 export function useMyPermissions(options?: { enabled?: boolean }) {
@@ -56,20 +56,20 @@ export function useSaveRolePermissions() {
   })
 }
 
-export function useUserOverrides(userId: string | null, options?: { enabled?: boolean }) {
+/** A member's permission overrides in one account. */
+export function useMemberOverrides(accountId: string, userId: string | null, options?: { enabled?: boolean }) {
   return useQuery<UserOverride[]>({
-    queryKey: ['admin', 'permissions', 'user-overrides', userId],
+    queryKey: ['admin', 'permissions', 'member-overrides', accountId, userId],
     queryFn: async () => {
-      if (!userId) throw new Error('userId is required')
-      const { data } = await apiClient.get(`/api/v1/admin/permissions/users/${userId}/overrides`)
+      const { data } = await apiClient.get(`/api/v1/admin/accounts/${accountId}/members/${userId}/overrides`)
       return data.data
     },
-    enabled: (options?.enabled ?? true) && !!userId,
+    enabled: (options?.enabled ?? true) && !!accountId && !!userId,
     retry: 1,
   })
 }
 
-export function useSaveUserOverrides() {
+export function useSaveMemberOverrides(accountId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
@@ -81,14 +81,14 @@ export function useSaveUserOverrides() {
       overrides: Array<{ permissionId: string; granted: boolean | null }>
     }) => {
       const { data } = await apiClient.put(
-        `/api/v1/admin/permissions/users/${userId}/overrides`,
+        `/api/v1/admin/accounts/${accountId}/members/${userId}/overrides`,
         { overrides }
       )
       return data.data
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({
-        queryKey: ['admin', 'permissions', 'user-overrides', variables.userId],
+        queryKey: ['admin', 'permissions', 'member-overrides', accountId, variables.userId],
       })
     },
   })

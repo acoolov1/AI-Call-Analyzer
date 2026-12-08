@@ -23,7 +23,6 @@ router.use(authenticate);
 router.get('/users', requirePerm('accounts.view'), AdminUsersController.listUsers);
 router.get('/users/:userId', requirePerm('accounts.view'), AdminUsersController.getUser);
 router.post('/users', requirePerm('accounts.edit'), AdminUsersController.createUser);
-router.patch('/users/:userId/role', requirePerm('accounts.edit'), AdminUsersController.updateUserRole);
 router.patch('/users/:userId/access', requirePerm('accounts.edit'), AdminUsersController.updateUserAccess);
 router.delete('/users/:userId', requirePerm('accounts.delete'), AdminUsersController.deleteUser);
 router.get('/users/:userId/memberships', requirePerm('accounts.view'), AdminUsersController.listUserMemberships);
@@ -63,6 +62,19 @@ router.post(
     body('account.name').isString().trim().notEmpty().withMessage('Account name is required'),
     body('site.name').optional().isString().trim().notEmpty().withMessage('Primary site name cannot be empty'),
     body('serverId').optional({ nullable: true }).isUUID().withMessage('Invalid server id'),
+    body('owner.firstName', 'Owner first name is required').isString().bail().trim().notEmpty(),
+    body('owner.lastName', 'Owner last name is required').isString().bail().trim().notEmpty(),
+    body('owner.canUseApp').optional().isBoolean().withMessage('Owner portal access must be true or false'),
+    body('owner.email')
+      .optional({ values: 'falsy' })
+      .isEmail()
+      .withMessage('Owner email must be a valid email address'),
+    body('owner.email').custom((value, { req }) => {
+      if (req.body?.owner?.canUseApp === true && !String(value || '').trim()) {
+        throw new Error('Owner email is required for portal access');
+      }
+      return true;
+    }),
   ],
   AdminAccountsController.createAccount
 );
@@ -230,8 +242,18 @@ router.patch('/signup-settings', requireSuperAdmin, GlobalSettingsController.upd
 // Permission management routes
 router.get('/permissions', requirePerm('permissions.view'), AdminPermissionsController.getFullMatrix);
 router.put('/permissions/roles/:role', requirePerm('permissions.edit'), AdminPermissionsController.saveRolePermissions);
-router.get('/permissions/users/:userId/overrides', requirePerm('permissions.view'), AdminPermissionsController.getUserOverrides);
-router.put('/permissions/users/:userId/overrides', requirePerm('permissions.edit'), AdminPermissionsController.saveUserOverrides);
+router.get(
+  '/accounts/:accountId/members/:userId/overrides',
+  requirePerm('permissions.view'),
+  [param('accountId').isUUID().withMessage('Invalid account id'), param('userId').isUUID().withMessage('Invalid user id')],
+  AdminPermissionsController.getMemberOverrides
+);
+router.put(
+  '/accounts/:accountId/members/:userId/overrides',
+  requirePerm('permissions.edit'),
+  [param('accountId').isUUID().withMessage('Invalid account id'), param('userId').isUUID().withMessage('Invalid user id')],
+  AdminPermissionsController.saveMemberOverrides
+);
 
 // System monitoring routes
 router.get('/system', requirePerm('system_monitor.view'), AdminSystemController.getSystemMetrics);

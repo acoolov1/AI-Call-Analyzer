@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { User, USER_ROLE_VALUES } from '../models/User.js';
+import { User } from '../models/User.js';
 import { query } from '../../config/database.ts';
 import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
 import { logger } from '../../utils/logger.ts';
@@ -19,209 +19,93 @@ function ensureCanManageRole(req, role) {
 export class AdminUsersController {
   /**
    * GET /api/v1/admin/users
-   * List all users with their settings status
+   * Every user, with the accounts they belong to.
    */
   static async listUsers(req, res, next) {
     try {
-      console.log('\n👥 Admin fetching all users...');
-      
       const users = await User.findAll();
-      
-      // Enhance user data with additional info
-      const enhancedUsers = await Promise.all(users.map(async (user) => {
-        // Get settings status
-        const userDetail = await User.findById(user.id);
-        
-        return {
+      res.json({
+        success: true,
+        data: users.map((user) => ({
           ...user,
-          hasOpenAISettings: userDetail.openaiSettings?.hasApiKey || false,
-          accounts: (userDetail.accessibleAccounts || []).map((account) => ({
+          accounts: (user.accessibleAccounts || []).map((account) => ({
             accountId: account.accountId,
             accountName: account.accountName,
             role: account.role,
             isDefault: account.isDefault,
           })),
-        };
-      }));
-
-      console.log(`✅ Found ${enhancedUsers.length} users`);
-      
-      res.json({
-        success: true,
-        data: enhancedUsers,
+        })),
       });
     } catch (error) {
-      console.error('❌ Error fetching users:', error.message);
-      logger.error({ error: error.message }, 'Error fetching users');
       next(error);
     }
   }
 
   /**
    * GET /api/v1/admin/users/:userId
-   * Get specific user details
    */
   static async getUser(req, res, next) {
     try {
-      const { userId } = req.params;
-      
-      console.log(`\n👤 Admin fetching user: ${userId}`);
-      
-      const user = await User.findById(userId);
-      
-      const enhancedUser = {
-        ...user,
-        accountMemberships: user.accessibleAccounts || [],
-      };
-      
-      console.log(`✅ Found user: ${user.email}`);
-      
+      const user = await User.findById(req.params.userId);
       res.json({
         success: true,
-        data: enhancedUser,
+        data: { ...user, accountMemberships: user.accessibleAccounts || [] },
       });
     } catch (error) {
-      console.error('❌ Error fetching user:', error.message);
-      logger.error({ error: error.message, userId: req.params.userId }, 'Error fetching user');
-      next(error);
-    }
-  }
-
-  /**
-   * PATCH /api/v1/admin/users/:userId/role
-   * Update user role
-   */
-  static async updateUserRole(req, res, next) {
-    try {
-      const { userId } = req.params;
-      const { role } = req.body;
-      
-      console.log(`\n🔧 Admin updating role for user: ${userId} to ${role}`);
-      
-      if (!role || !USER_ROLE_VALUES.includes(role)) {
-        throw new BadRequestError(`Invalid role. Must be one of: ${USER_ROLE_VALUES.join(', ')}`);
-      }
-      
-      // Prevent admin from demoting themselves
-      if (userId === req.user.id) {
-        throw new BadRequestError('You cannot change your own role');
-      }
-
-      // Prevent changing super admin role
-      const targetUser = await User.findById(userId);
-      if (targetUser.role === 'super_admin') {
-        throw new BadRequestError('You cannot change the role of a Super Admin');
-      }
-      ensureCanManageRole(req, targetUser.role);
-      ensureCanManageRole(req, role);
-      
-      const user = await User.updateRole(userId, role);
-      
-      console.log(`✅ Updated user role: ${user.email} -> ${role}`);
-      logger.info({ 
-        adminId: req.user.id, 
-        targetUserId: userId, 
-        newRole: role 
-      }, 'Admin updated user role');
-      
-      res.json({
-        success: true,
-        data: user,
-        message: `User role updated to ${role}`,
-      });
-    } catch (error) {
-      console.error('❌ Error updating user role:', error.message);
-      logger.error({ 
-        error: error.message, 
-        userId: req.params.userId, 
-        adminId: req.user?.id 
-      }, 'Error updating user role');
       next(error);
     }
   }
 
   /**
    * DELETE /api/v1/admin/users/:userId
-   * Delete a user (removes from the database)
    */
   static async deleteUser(req, res, next) {
     try {
       const { userId } = req.params;
-      
-      console.log(`\n🗑️  Admin deleting user: ${userId}`);
-      
-      // Prevent admin from deleting themselves
       if (userId === req.user.id) {
         throw new BadRequestError('You cannot delete your own account');
       }
       ensureCanManageRole(req, (await User.findById(userId)).role);
 
       const result = await UserLifecycleService.deleteUser(userId, { deletedByUserId: req.user.id });
-
-      console.log(`✅ Deleted user: ${result.email}`);
-      logger.info({
-        adminId: req.user.id,
-        deletedUserId: userId,
-        deletedUserEmail: result.email,
-      }, 'Admin deleted user');
-      
       res.json({
         success: true,
         data: result,
         message: `User ${result.email} has been deleted`,
       });
     } catch (error) {
-      console.error('❌ Error deleting user:', error.message);
-      logger.error({ 
-        error: error.message, 
-        userId: req.params.userId,
-        adminId: req.user?.id 
-      }, 'Error deleting user');
       next(error);
     }
   }
 
   /**
    * POST /api/v1/admin/users
-   * Create a new user (public.users)
+   * Create platform staff. Customer users are created inside their account.
    *
-   * Body:
-   *  - email
-   *  - password
-   *  - role: 'admin' | 'user'
-   *  - canUseApp: boolean
+   * Body: email, password, role ('admin' | 'super_admin'), canUseApp
    */
   static async createUser(req, res, next) {
     try {
       const { email, password, role, canUseApp } = req.body || {};
 
+      if (!isPlatformRole(role)) {
+        throw new BadRequestError('role must be admin or super_admin');
+      }
+      ensureCanManageRole(req, role);
       if (!email || typeof email !== 'string') {
         throw new BadRequestError('email is required');
       }
       if (!password || typeof password !== 'string' || password.length < 8) {
         throw new BadRequestError('password is required (min 8 chars)');
       }
-      if (!role || !USER_ROLE_VALUES.includes(role)) {
-        throw new BadRequestError(`role must be one of: ${USER_ROLE_VALUES.join(', ')}`);
-      }
-      ensureCanManageRole(req, role);
-
-      const resolvedCanUseApp =
-        typeof canUseApp === 'boolean'
-          ? canUseApp
-          : role !== 'admin';
 
       const normalizedEmail = email.trim().toLowerCase();
-      const existing = await User.findAuthByEmail(normalizedEmail);
-      if (existing) {
+      if (await User.findAuthByEmail(normalizedEmail)) {
         throw new BadRequestError('A user with this email already exists');
       }
 
+      // Admin-created staff are considered email-confirmed.
       const userId = randomUUID();
-      const passwordHash = await hashPassword(password);
-
-      // Self-hosted auth: the user row in public.users is the source of truth, including the
-      // bcrypt password hash. Admin-created users are considered email-confirmed.
       await query(
         `INSERT INTO users (
           id,
@@ -234,14 +118,13 @@ export class AdminUsersController {
           created_at,
           updated_at
         ) VALUES ($1, $2, $3, $4, $5, NOW(), 'UTC', NOW(), NOW())`,
-        [userId, normalizedEmail, role, resolvedCanUseApp, passwordHash]
+        [userId, normalizedEmail, role, canUseApp === true, await hashPassword(password)]
       );
 
-      const user = await User.findById(userId);
-
+      logger.info({ adminId: req.user.id, userId, role }, 'Platform user created');
       res.status(201).json({
         success: true,
-        data: user,
+        data: await User.findById(userId),
         message: 'User created successfully',
       });
     } catch (error) {

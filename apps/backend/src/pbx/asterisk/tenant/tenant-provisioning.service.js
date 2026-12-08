@@ -30,13 +30,14 @@ async function assertServerReachable(serverWithSecrets) {
 /**
  * Create a new Asterisk tenant for a wisecall account:
  *   1. ensure the account isn't already an Asterisk tenant
- *   2. pick a server with capacity (or honor preferredServerId)
+ *   2. pick a server with capacity (or honor preferredServerId; sign-ups only use servers
+ *      marked to take them)
  *   3. mint a globally-unique tenant code + derive its domain identity
  *   4. persist the tenant row (status=provisioning)
  *   5. push the on-server config skeleton + include chain, then reload
  *   6. mark the tenant active
  */
-export async function provisionTenant({ accountId, preferredServerId = null, limits = {} }) {
+export async function provisionTenant({ accountId, preferredServerId = null, forSignup = false, limits = {} }) {
   const existing = await AsteriskTenant.findByAccountId(accountId);
   if (existing && existing.status !== 'disabled') {
     const err = new Error('Account is already connected to an Asterisk tenant');
@@ -44,7 +45,7 @@ export async function provisionTenant({ accountId, preferredServerId = null, lim
     throw err;
   }
 
-  const server = await pickServerForNewTenant(preferredServerId);
+  const server = await pickServerForNewTenant(preferredServerId, { forSignup });
 
   // Preflight: the target box must answer over SSH before we create any tenant state.
   const serverWithSecrets = await AsteriskServer.getByIdWithSecrets(server.id);

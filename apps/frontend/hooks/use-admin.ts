@@ -94,24 +94,6 @@ export function useAdminUserAccountSites(accountId: string | null, options?: { e
   });
 }
 
-// Update user role (admin only)
-export function useUpdateUserRole() {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: async ({ userId, role }: { userId: string; role: AdminUser['role'] }) => {
-      const { data } = await apiClient.patch(
-        `/api/v1/admin/users/${userId}/role`,
-        { role }
-      );
-      return data.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
-    },
-  });
-}
-
 export function useUpdateUserAccess() {
   const queryClient = useQueryClient();
 
@@ -144,7 +126,7 @@ export function useCreateAdminUser() {
     mutationFn: async (payload: {
       email: string;
       password: string;
-      role: AdminUser['role'];
+      role: 'admin' | 'super_admin';
       canUseApp: boolean;
     }) => {
       const { data } = await apiClient.post('/api/v1/admin/users', payload);
@@ -174,24 +156,3 @@ export function useDeleteUser() {
     },
   });
 }
-
-// Fetch user calls (admin only)
-export function useUserCalls(userId: string | null, options?: { limit?: number; offset?: number }) {
-  return useQuery({
-    queryKey: ['admin', 'users', userId, 'calls', options],
-    queryFn: async () => {
-      if (!userId) throw new Error('User ID required');
-      const params = new URLSearchParams();
-      if (options?.limit) params.append('limit', String(options.limit));
-      if (options?.offset) params.append('offset', String(options.offset));
-      
-      const { data } = await apiClient.get(
-        `/api/v1/admin/users/${userId}/interactions?${params.toString()}`
-      );
-      return data;
-    },
-    enabled: !!userId,
-    retry: 1,
-  });
-}
-

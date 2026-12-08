@@ -78,6 +78,19 @@ export class AsteriskServersController {
     }
   }
 
+  /** PUT /servers/:id/signups { enabled } — whether new sign-ups may be placed here. */
+  static async setSignups(req, res, next) {
+    try {
+      ensureConfigured();
+      if (typeof req.body?.enabled !== 'boolean') throw new BadRequestError('enabled must be true or false');
+      const server = await AsteriskServer.setAcceptsSignups(req.params.id, req.body.enabled);
+      if (!server) throw new NotFoundError('Asterisk server');
+      res.json({ success: true, data: server });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async remove(req, res, next) {
     try {
       ensureConfigured();

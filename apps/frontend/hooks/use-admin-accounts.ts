@@ -104,8 +104,6 @@ export function useDeleteAdminAccount(accountId: string) {
         accountId: string
         accountName: string
         deletedCounts: Record<string, number>
-        deletedMemberCount: number
-        authWarnings: Array<{ userId: string; email: string; message: string }>
       }
     },
     onSuccess: () => {

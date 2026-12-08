@@ -71,6 +71,37 @@ async function generateUniqueSlug(base, excludeId = null) {
   }
 }
 
+// Admin list/detail: the account plus its owner, primary site and counts. Owners without
+// portal access store a placeholder email, which is shown as blank.
+const SUMMARY_SELECT = `
+  SELECT
+    a.*,
+    owner.id AS owner_id,
+    CASE WHEN owner.email LIKE '%@portal-disabled.wisecall.invalid' THEN '' ELSE owner.email END AS owner_email,
+    owner.first_name AS owner_first_name,
+    owner.last_name AS owner_last_name,
+    primary_site.id AS primary_site_id,
+    primary_site.name AS primary_site_name,
+    primary_site.timezone AS primary_site_timezone,
+    (SELECT COUNT(*)::int FROM user_account_memberships m WHERE m.account_id = a.id) AS member_count,
+    (SELECT COUNT(*)::int FROM sites s WHERE s.account_id = a.id) AS site_count,
+    0 AS call_count
+  FROM accounts a
+  LEFT JOIN LATERAL (
+    SELECT u.id, u.email, u.first_name, u.last_name
+    FROM user_account_memberships m
+    JOIN users u ON u.id = m.user_id
+    WHERE m.account_id = a.id AND m.role = 'account_owner'
+    LIMIT 1
+  ) owner ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT s.id, s.name, s.timezone
+    FROM sites s
+    WHERE s.account_id = a.id
+    ORDER BY s.is_primary DESC, s.created_at ASC
+    LIMIT 1
+  ) primary_site ON TRUE`;
+
 export class Account {
   static mapRow(row) {
     return mapRow(row);
@@ -100,82 +131,7 @@ export class Account {
     }
 
     const result = await query(
-      `SELECT
-        a.*,
-        owner.id AS owner_id,
-        owner.email AS owner_email,
-        owner.first_name AS owner_first_name,
-        owner.last_name AS owner_last_name,
-        primary_site.id AS primary_site_id,
-        primary_site.name AS primary_site_name,
-        primary_site.timezone AS primary_site_timezone,
-        counts.member_count,
-        counts.site_count,
-        counts.call_count
-       FROM accounts a
-       LEFT JOIN LATERAL (
-         WITH explicit_memberships AS (
-           SELECT m.user_id, m.role
-           FROM user_account_memberships m
-           WHERE m.account_id = a.id
-         ),
-         fallback_memberships AS (
-           SELECT u.id AS user_id, u.role
-           FROM users u
-           WHERE u.account_id = a.id
-             AND u.role IN ('account_owner', 'account_admin', 'user')
-             AND NOT EXISTS (
-               SELECT 1
-               FROM explicit_memberships em
-               WHERE em.user_id = u.id
-             )
-         ),
-         memberships AS (
-           SELECT * FROM explicit_memberships
-           UNION ALL
-           SELECT * FROM fallback_memberships
-         )
-         SELECT u.id, u.email, u.first_name, u.last_name
-         FROM memberships m
-         JOIN users u ON u.id = m.user_id
-         WHERE m.role = 'account_owner'
-         ORDER BY u.updated_at DESC, u.created_at ASC
-         LIMIT 1
-       ) owner ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT s.id, s.name, s.timezone
-         FROM sites s
-         WHERE s.account_id = a.id
-         ORDER BY s.is_primary DESC, s.created_at ASC
-         LIMIT 1
-       ) primary_site ON TRUE
-       LEFT JOIN LATERAL (
-         WITH explicit_memberships AS (
-           SELECT m.user_id, m.account_id
-           FROM user_account_memberships m
-           WHERE m.account_id = a.id
-         ),
-         fallback_memberships AS (
-           SELECT u.id AS user_id, u.account_id
-           FROM users u
-           WHERE u.account_id = a.id
-             AND u.role IN ('account_owner', 'account_admin', 'user')
-             AND NOT EXISTS (
-               SELECT 1
-               FROM explicit_memberships em
-               WHERE em.user_id = u.id
-             )
-         ),
-         memberships AS (
-           SELECT * FROM explicit_memberships
-           UNION ALL
-           SELECT * FROM fallback_memberships
-         )
-         SELECT
-          (SELECT COUNT(DISTINCT memberships.user_id)::int FROM memberships) AS member_count,
-          (SELECT COUNT(*)::int FROM sites s WHERE s.account_id = a.id) AS site_count,
-          0 AS call_count
-       ) counts ON TRUE
+      `${SUMMARY_SELECT}
        ${whereClause}
        ORDER BY a.name ASC`,
       params
@@ -186,82 +142,7 @@ export class Account {
 
   static async findAdminById(id) {
     const result = await query(
-      `SELECT
-        a.*,
-        owner.id AS owner_id,
-        owner.email AS owner_email,
-        owner.first_name AS owner_first_name,
-        owner.last_name AS owner_last_name,
-        primary_site.id AS primary_site_id,
-        primary_site.name AS primary_site_name,
-        primary_site.timezone AS primary_site_timezone,
-        counts.member_count,
-        counts.site_count,
-        counts.call_count
-       FROM accounts a
-       LEFT JOIN LATERAL (
-         WITH explicit_memberships AS (
-           SELECT m.user_id, m.role
-           FROM user_account_memberships m
-           WHERE m.account_id = a.id
-         ),
-         fallback_memberships AS (
-           SELECT u.id AS user_id, u.role
-           FROM users u
-           WHERE u.account_id = a.id
-             AND u.role IN ('account_owner', 'account_admin', 'user')
-             AND NOT EXISTS (
-               SELECT 1
-               FROM explicit_memberships em
-               WHERE em.user_id = u.id
-             )
-         ),
-         memberships AS (
-           SELECT * FROM explicit_memberships
-           UNION ALL
-           SELECT * FROM fallback_memberships
-         )
-         SELECT u.id, u.email, u.first_name, u.last_name
-         FROM memberships m
-         JOIN users u ON u.id = m.user_id
-         WHERE m.role = 'account_owner'
-         ORDER BY u.updated_at DESC, u.created_at ASC
-         LIMIT 1
-       ) owner ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT s.id, s.name, s.timezone
-         FROM sites s
-         WHERE s.account_id = a.id
-         ORDER BY s.is_primary DESC, s.created_at ASC
-         LIMIT 1
-       ) primary_site ON TRUE
-       LEFT JOIN LATERAL (
-         WITH explicit_memberships AS (
-           SELECT m.user_id, m.account_id
-           FROM user_account_memberships m
-           WHERE m.account_id = a.id
-         ),
-         fallback_memberships AS (
-           SELECT u.id AS user_id, u.account_id
-           FROM users u
-           WHERE u.account_id = a.id
-             AND u.role IN ('account_owner', 'account_admin', 'user')
-             AND NOT EXISTS (
-               SELECT 1
-               FROM explicit_memberships em
-               WHERE em.user_id = u.id
-             )
-         ),
-         memberships AS (
-           SELECT * FROM explicit_memberships
-           UNION ALL
-           SELECT * FROM fallback_memberships
-         )
-         SELECT
-          (SELECT COUNT(DISTINCT memberships.user_id)::int FROM memberships) AS member_count,
-          (SELECT COUNT(*)::int FROM sites s WHERE s.account_id = a.id) AS site_count,
-          0 AS call_count
-       ) counts ON TRUE
+      `${SUMMARY_SELECT}
        WHERE a.id = $1
        LIMIT 1`,
       [id]

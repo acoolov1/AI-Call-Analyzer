@@ -6,8 +6,6 @@ The WiseCall API server (Node + Express), served at `api.wisecall.co` and run by
 - Serves the REST API the frontend uses (`/api/v1/...`).
 - Serves phone provisioning configs to Yealink, Adtran and AudioCodes devices (`/provision/<mac>.cfg`).
 - Manages Asterisk servers: sets up new ones, places tenants on them, pushes config over SSH and reads live status over AMI.
-- Runs AI call analysis through OpenAI.
-
 ## Layout
 - `src/core/` – accounts, users, devices, provisioning, integrations
 - `src/pbx/asterisk/` – everything Asterisk: extensions, trunks, routing, tenants, servers

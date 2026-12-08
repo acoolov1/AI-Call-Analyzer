@@ -6,6 +6,7 @@ import { hashPassword, createPasswordResetToken } from './auth.service.js';
 import { User } from '../models/User.js';
 import { BadRequestError } from '../../utils/errors.ts';
 import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
+import { logger } from '../../utils/logger.ts';
 
 function normalizeText(value) {
   return String(value || '').trim();
@@ -63,6 +64,16 @@ function buildResetEmail({ actionLink }) {
   `;
 }
 
+/** Place a new sign-up's tenant on a server that takes sign-ups. */
+async function provisionSignupTenant(accountId) {
+  try {
+    const { provisionTenant } = await import('../../pbx/asterisk/tenant/tenant-provisioning.service.js');
+    await provisionTenant({ accountId, forSignup: true });
+  } catch (error) {
+    logger.warn({ error: error.message, accountId }, 'Sign-up tenant was not provisioned');
+  }
+}
+
 async function assertEmailDeliveryReady() {
   const status = await EmailIntegrationService.getStatus();
   if (!status.configured) {
@@ -103,8 +114,6 @@ export class PublicAuthService {
     if (!postalCode) throw new BadRequestError('ZIP / Postal is required');
     if (!country) throw new BadRequestError('Country is required');
 
-    await assertEmailDeliveryReady();
-
     const existing = await User.findAuthByEmail(email);
     if (existing) {
       throw new BadRequestError('An account with this email already exists');
@@ -116,7 +125,7 @@ export class PublicAuthService {
     const passwordHash = await hashPassword(password);
     const acceptedAt = new Date();
 
-    await AccountProvisioningService.createSelfServiceAccountWithOwner({
+    const { accountId } = await AccountProvisioningService.createSelfServiceAccountWithOwner({
       account: {
         name: companyName,
         billingEmail: email,
@@ -145,17 +154,22 @@ export class PublicAuthService {
       },
     });
 
-    // Welcome / confirmation email. (Email verification can later be enforced with a dedicated
-    // token + endpoint; for now self-service signups can log in immediately.)
-    const actionLink = buildFrontendUrl('/login?confirmed=1');
-    await EmailIntegrationService.sendEmail({
-      to: email,
-      subject: 'Welcome to WiseCall',
-      htmlBody: buildConfirmationEmail({
-        firstName,
-        actionLink,
-      }),
-    });
+    // The account exists from here on: tenant or email trouble is logged, not returned, so
+    // the person can log in and an admin can finish setup (the account shows "No tenant").
+    await provisionSignupTenant(accountId);
+
+    try {
+      await EmailIntegrationService.sendEmail({
+        to: email,
+        subject: 'Welcome to WiseCall',
+        htmlBody: buildConfirmationEmail({
+          firstName,
+          actionLink: buildFrontendUrl('/login?confirmed=1'),
+        }),
+      });
+    } catch (error) {
+      logger.warn({ error: error.message, accountId }, 'Sign-up welcome email failed');
+    }
 
     return {
       email,

@@ -2,14 +2,6 @@
 
 import type { ProvisionSettings } from './devices';
 
-export interface OpenAISettings {
-  enabled: boolean;
-  whisperModel: string;
-  gptModel: string;
-  hasApiKey?: boolean;
-  analysisPrompt?: string;
-}
-
 // User type matching backend response
 export interface User {
   id: string;
@@ -42,7 +34,6 @@ export interface User {
   privacyAcceptedAt?: string | null;
   tosVersion?: string;
   privacyVersion?: string;
-  openaiSettings?: OpenAISettings;
   billingSettings?: {
     basePlanMonthlyChargeUsd?: number | null;
     basePlanIncludedAudioHours?: number | null;
@@ -106,7 +97,6 @@ export interface AdminUser {
   createdAt: string;
   updatedAt: string;
   callCount: number;
-  hasOpenAISettings: boolean;
   defaultAccountId?: string | null;
   defaultAccountName?: string;
   defaultRole?: 'account_owner' | 'account_admin' | 'user' | 'admin' | 'super_admin';
@@ -218,6 +208,14 @@ export interface CreateAdminAccountPayload {
     state?: string
     postalCode?: string
     country?: string
+  }
+  // Every account starts with its owner. Without portal access the email is optional and
+  // nothing is sent; with it the owner is emailed an invite to set their password.
+  owner: {
+    firstName: string
+    lastName: string
+    email?: string
+    canUseApp: boolean
   }
   // Optionally pin the Asterisk server to provision the tenant on.
   // Omit to let the backend auto-pick a server with capacity.
@@ -337,7 +335,6 @@ export interface AdminSitePayload {
 export interface AccountSettings {
   accountId: string;
   accountName: string;
-  openaiSettings: OpenAISettings;
   billingSettings: {
     basePlanMonthlyChargeUsd?: number | null;
     basePlanIncludedAudioHours?: number | null;
