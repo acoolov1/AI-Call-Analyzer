@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Extensions page — native Asterisk backend.
 //
-// Rendered by app/(dashboard)/extensions/page.tsx. It presents the Extensions UI (grouped-by-type
+// Rendered by app/console/accounts/[accountId]/extensions/page.tsx. It presents the Extensions UI (grouped-by-type
 // table, per-type permission gating, create/edit/delete modal with a clear field order,
 // labels, hints and checkbox look) and talks to the per-account Asterisk tenant. The code is
 // written fresh for our data model: no GraphQL, no physical-device/ATA provisioning, no
@@ -289,7 +289,8 @@ export default function AsteriskExtensionsView() {
 
   const handleTypeChange = (next: AsteriskExtensionType) => {
     setForm((prev) => {
-      const updates: Partial<ExtForm> = { type: next }
+      // The webphone is per user, so only user extensions can have one.
+      const updates: Partial<ExtForm> = { type: next, webphoneEnabled: next === 'user' && prev.webphoneEnabled }
       if (next === 'user') {
         const u = assignableUsers.find((m) => m.id === prev.assignedUserId)
         updates.name = u?.fullName || ''
@@ -385,6 +386,7 @@ export default function AsteriskExtensionsView() {
           : form.name.trim()
     // Voicemail destination: user → assigned user's email; others → the editable field.
     const email = form.type === 'user' ? (assigned?.email || null) : (form.voicemailToEmail.trim() || null)
+    const webphoneEnabled = form.type === 'user' && form.webphoneEnabled
 
     setSaving(true)
     try {
@@ -403,7 +405,7 @@ export default function AsteriskExtensionsView() {
           voicemailEnabled: form.vmEnable,
           voicemailPin: form.vmEnable ? form.vmPassword : undefined,
         })
-        if (form.webphoneEnabled && res.data?.id) {
+        if (webphoneEnabled && res.data?.id) {
           await enableWebphoneMutation.mutateAsync(res.data.id)
         }
         notify(res.warning ? 'info' : 'success', res.warning || `Extension ${form.extension} created.`)
@@ -424,8 +426,8 @@ export default function AsteriskExtensionsView() {
           },
         })
         // Reconcile webphone toggle.
-        if (form.webphoneEnabled !== editTarget.webphoneEnabled) {
-          if (form.webphoneEnabled) await enableWebphoneMutation.mutateAsync(editTarget.id)
+        if (webphoneEnabled !== editTarget.webphoneEnabled) {
+          if (webphoneEnabled) await enableWebphoneMutation.mutateAsync(editTarget.id)
           else await disableWebphoneMutation.mutateAsync(editTarget.id)
         }
         notify(res.warning ? 'info' : 'success', res.warning || 'Extension updated.')
@@ -861,12 +863,14 @@ export default function AsteriskExtensionsView() {
               </div>
             )}
 
-            <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, webphoneEnabled: !p.webphoneEnabled }))}>
-              <button type="button" className={`icon-action bulk-check ${form.webphoneEnabled ? 'bulk-check-selected' : ''}`}>
-                {form.webphoneEnabled ? <SquareCheck size={15} /> : <Square size={15} />}
-              </button>
-              <span>Enable Webphone</span>
-            </div>
+            {isUserType && (
+              <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, webphoneEnabled: !p.webphoneEnabled }))}>
+                <button type="button" className={`icon-action bulk-check ${form.webphoneEnabled ? 'bulk-check-selected' : ''}`}>
+                  {form.webphoneEnabled ? <SquareCheck size={15} /> : <Square size={15} />}
+                </button>
+                <span>Enable Webphone</span>
+              </div>
+            )}
 
             {/* Devices. Primary shows first; each row can reveal/regenerate its SIP password,
                 extra devices can be removed, and new SIP devices can be added (edit mode). */}
@@ -986,7 +990,7 @@ export default function AsteriskExtensionsView() {
                   </>
                 )
               })()}
-              <span className="field-hint">Each device is a separate SIP login that rings with this extension. The browser webphone is managed by the checkbox above.</span>
+              <span className="field-hint">Each device is a separate SIP login that rings with this extension. The browser webphone (user extensions only) is managed by the Enable Webphone checkbox.</span>
             </div>
 
             <div className="modal-actions">

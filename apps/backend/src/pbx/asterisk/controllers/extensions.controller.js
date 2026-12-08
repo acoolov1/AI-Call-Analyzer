@@ -40,6 +40,11 @@ async function resolveCosId(tenantId, rawCosId) {
   return cos.id;
 }
 
+/** The webphone belongs to the extension's assigned user, so only user extensions get one. */
+function ensureWebphoneAllowed(ext) {
+  if (ext.type !== 'user') throw new BadRequestError('Webphone is only available on user extensions.');
+}
+
 /** Per-type permission key. */
 function getExtensionTypePermission(type, action) {
   const segment =
@@ -371,9 +376,13 @@ export class AsteriskExtensionController {
 
       const updated = await AsteriskExtension.update(ext.id, patch);
       if (newSecret) await AsteriskExtension.setSecret(ext.id, newSecret);
+      // Leaving the 'user' type drops the webphone device along with the assigned user.
+      const webphoneRemoved = patch.type !== undefined && patch.type !== 'user'
+        ? await AsteriskExtension.removeWebphoneDevice(ext.id)
+        : false;
 
       // Only reload Asterisk when the change affects generated config.
-      const needsApply = Boolean(newSecret) ||
+      const needsApply = Boolean(newSecret) || webphoneRemoved ||
         ['displayName', 'email', 'outboundCid', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
           .some((k) => k in patch);
       if (needsApply) {
@@ -581,6 +590,7 @@ export class AsteriskExtensionController {
       const ext = await AsteriskExtension.getById(req.params.id);
       if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
       await requireExtensionTypePermission(req, ext.type, 'edit');
+      ensureWebphoneAllowed(ext);
       const device = await enableWebphone(tenant, ext.id);
       res.json({ success: true, data: { webphoneEnabled: true, device: { sipUsername: device.sipUsername } } });
     } catch (error) {
@@ -613,6 +623,7 @@ export class AsteriskExtensionController {
       const ext = await AsteriskExtension.getById(req.params.id);
       if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
       await requireExtensionTypePermission(req, ext.type, 'edit');
+      ensureWebphoneAllowed(ext);
       const creds = await buildWebphoneCredentials(tenant, ext.id);
       res.json({ success: true, data: creds });
     } catch (error) {
