@@ -183,8 +183,16 @@ export interface AdminAccount {
     name: string
     timezone: string
   } | null
+  /** Present on the console accounts list only. */
+  tenant?: AdminAccountTenant | null
   createdAt: string | null
   updatedAt: string | null
+}
+
+export interface AdminAccountTenant {
+  tenantCode: string
+  status: string
+  serverName: string | null
 }
 
 export interface CreateAdminAccountPayload {

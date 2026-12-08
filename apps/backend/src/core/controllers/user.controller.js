@@ -6,6 +6,7 @@ import { AccountSettings } from '../models/AccountSettings.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { resolveTargetUserId } from '../../utils/account-scope.ts';
 import { requirePermission } from '../../utils/require-permission.ts';
+import { isPlatformRole } from '../../utils/roles.ts';
 
 export class UserController {
   static getTargetUserId(req) {
@@ -35,7 +36,7 @@ export class UserController {
   static async getCurrentUser(req, res, next) {
     try {
       const userId = await resolveTargetUserId(req);
-      const requestedAccountId = req.user?.role === 'super_admin'
+      const requestedAccountId = isPlatformRole(req.user?.role)
         ? null
         : (String(req.query?.accountId || '').trim() || null);
 
@@ -62,8 +63,8 @@ export class UserController {
         return res.status(400).json({ success: false, message: 'accountId is required' });
       }
 
-      if (req.user?.role === 'super_admin') {
-        throw new ForbiddenError('Super admin account switching should continue using impersonation');
+      if (isPlatformRole(req.user?.role)) {
+        throw new ForbiddenError('Platform admins open customer accounts from the console');
       }
 
       await UserAccountMembership.switchActiveAccount(req.user.id, accountId, { persistDefault: false });

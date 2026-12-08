@@ -1,12 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { User, USER_ROLE_VALUES } from '../models/User.js';
 import { query } from '../../config/database.ts';
-import { BadRequestError } from '../../utils/errors.ts';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
 import { logger } from '../../utils/logger.ts';
 import { hashPassword } from '../services/auth.service.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { Site } from '../models/Site.js';
 import { UserLifecycleService } from '../services/user-lifecycle.service.js';
+import { isPlatformRole } from '../../utils/roles.ts';
+
+/** Only a super admin may create, change or remove platform staff (super_admin/admin). */
+function ensureCanManageRole(req, role) {
+  if (isPlatformRole(role) && req.user?.role !== 'super_admin') {
+    throw new ForbiddenError('Super Admin access required to manage platform admins');
+  }
+}
 
 export class AdminUsersController {
   /**
@@ -104,6 +112,8 @@ export class AdminUsersController {
       if (targetUser.role === 'super_admin') {
         throw new BadRequestError('You cannot change the role of a Super Admin');
       }
+      ensureCanManageRole(req, targetUser.role);
+      ensureCanManageRole(req, role);
       
       const user = await User.updateRole(userId, role);
       
@@ -144,6 +154,7 @@ export class AdminUsersController {
       if (userId === req.user.id) {
         throw new BadRequestError('You cannot delete your own account');
       }
+      ensureCanManageRole(req, (await User.findById(userId)).role);
 
       const result = await UserLifecycleService.deleteUser(userId, { deletedByUserId: req.user.id });
 
@@ -193,6 +204,7 @@ export class AdminUsersController {
       if (!role || !USER_ROLE_VALUES.includes(role)) {
         throw new BadRequestError(`role must be one of: ${USER_ROLE_VALUES.join(', ')}`);
       }
+      ensureCanManageRole(req, role);
 
       const resolvedCanUseApp =
         typeof canUseApp === 'boolean'
@@ -239,7 +251,7 @@ export class AdminUsersController {
 
   /**
    * PATCH /api/v1/admin/users/:userId/access
-   * Update capability flags (Super Admin only).
+   * Update capability flags.
    */
   static async updateUserAccess(req, res, next) {
     try {
@@ -254,6 +266,7 @@ export class AdminUsersController {
       if (targetUser.role === 'super_admin') {
         throw new BadRequestError('You cannot change access flags for a Super Admin');
       }
+      ensureCanManageRole(req, targetUser.role);
 
       const updates = {};
       if (typeof canUseApp === 'boolean') updates.canUseApp = canUseApp;

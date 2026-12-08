@@ -23,7 +23,7 @@ export async function getRequestPermissions(req: Request): Promise<string[]> {
     return req._effectivePermissions;
   }
 
-  const effective = await Permission.getEffectivePermissions(req.user.id);
+  const effective = await Permission.getEffectivePermissions(req.user.id, req.user.role);
   req._effectivePermissions = effective;
   return effective;
 }

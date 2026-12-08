@@ -19,17 +19,17 @@ const router = express.Router();
 // All admin routes require authentication
 router.use(authenticate);
 
-// User management routes
-router.get('/users', requireSuperAdmin, AdminUsersController.listUsers);
-router.get('/users/:userId', requireSuperAdmin, AdminUsersController.getUser);
-router.post('/users', requireSuperAdmin, AdminUsersController.createUser);
-router.patch('/users/:userId/role', requireSuperAdmin, AdminUsersController.updateUserRole);
-router.patch('/users/:userId/access', requireSuperAdmin, AdminUsersController.updateUserAccess);
-router.delete('/users/:userId', requireSuperAdmin, AdminUsersController.deleteUser);
-router.get('/users/:userId/memberships', requireSuperAdmin, AdminUsersController.listUserMemberships);
+// User management routes (managing platform staff is limited to super admins in the controller)
+router.get('/users', requirePerm('accounts.view'), AdminUsersController.listUsers);
+router.get('/users/:userId', requirePerm('accounts.view'), AdminUsersController.getUser);
+router.post('/users', requirePerm('accounts.edit'), AdminUsersController.createUser);
+router.patch('/users/:userId/role', requirePerm('accounts.edit'), AdminUsersController.updateUserRole);
+router.patch('/users/:userId/access', requirePerm('accounts.edit'), AdminUsersController.updateUserAccess);
+router.delete('/users/:userId', requirePerm('accounts.delete'), AdminUsersController.deleteUser);
+router.get('/users/:userId/memberships', requirePerm('accounts.view'), AdminUsersController.listUserMemberships);
 router.put(
   '/users/:userId/memberships',
-  requireSuperAdmin,
+  requirePerm('accounts.edit'),
   [
     param('userId').isUUID().withMessage('Invalid user id'),
     body('accountId').isUUID().withMessage('Valid account id is required'),
@@ -40,7 +40,7 @@ router.put(
 );
 router.delete(
   '/users/:userId/memberships/:accountId',
-  requireSuperAdmin,
+  requirePerm('accounts.edit'),
   [
     param('userId').isUUID().withMessage('Invalid user id'),
     param('accountId').isUUID().withMessage('Invalid account id'),
@@ -49,7 +49,7 @@ router.delete(
 );
 router.get(
   '/accounts/:accountId/sites-for-users',
-  requireSuperAdmin,
+  requirePerm('accounts.view'),
   [param('accountId').isUUID().withMessage('Invalid account id')],
   AdminUsersController.listAccountSites
 );

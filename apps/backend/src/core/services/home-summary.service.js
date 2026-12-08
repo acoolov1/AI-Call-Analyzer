@@ -1,6 +1,7 @@
 import { User } from '../models/User.js';
 import { Account } from '../models/Account.js';
 import { Site } from '../models/Site.js';
+import { isPlatformRole } from '../../utils/roles.ts';
 
 // Home summary.
 //
@@ -14,13 +15,13 @@ export class HomeSummaryService {
     const requestedUserId = String(req.query?.userId || '').trim() || null;
     const requestedAccountId = String(req.query?.accountId || '').trim() || null;
 
-    if (req.user?.role === 'super_admin') {
+    if (isPlatformRole(req.user?.role)) {
       if (!requestedUserId && !requestedAccountId) {
         return {
           viewType: 'empty',
-          role: 'super_admin',
+          role: req.user.role,
           context: null,
-          message: 'Select an account from the sidebar to preview the new client home page.',
+          message: 'Open an account from the console to see its home page.',
           warnings: [],
         };
       }
@@ -106,7 +107,7 @@ export class HomeSummaryService {
       timeZone,
     };
 
-    const isAccountView = req.user?.role === 'super_admin'
+    const isAccountView = isPlatformRole(req.user?.role)
       || targetUser.role === 'account_owner'
       || targetUser.role === 'account_admin';
 

@@ -43,6 +43,24 @@ export class AsteriskTenant {
     return res.rows.length ? toPublic(res.rows[0]) : null;
   }
 
+  /** Tenant code, status and server name per account, for the console accounts list. */
+  static async listSummariesByAccountIds(accountIds) {
+    if (!accountIds.length) return [];
+    const res = await asteriskQuery(
+      `SELECT t.account_id, t.tenant_code, t.status, s.name AS server_name
+       FROM tenants t
+       LEFT JOIN servers s ON s.id = t.server_id
+       WHERE t.account_id = ANY($1::uuid[])`,
+      [accountIds]
+    );
+    return res.rows.map((row) => ({
+      accountId: row.account_id,
+      tenantCode: row.tenant_code,
+      status: row.status,
+      serverName: row.server_name || null,
+    }));
+  }
+
   static async listByServer(serverId) {
     const res = await asteriskQuery(
       `SELECT ${COLUMNS} FROM tenants WHERE server_id = $1 ORDER BY tenant_code ASC`,

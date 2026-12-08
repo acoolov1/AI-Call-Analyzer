@@ -129,15 +129,22 @@ export class Permission {
 
   /**
    * Get effective permissions for a user: role defaults + user overrides merged.
+   * `activeRole` is the role resolved for the request (the platform role, or the role in the
+   * active account); without it the stored users.role is used.
    * Returns an array of permission keys the user effectively has.
+   * @param {string} userId
+   * @param {string | null} [activeRole]
    */
-  static async getEffectivePermissions(userId) {
-    const result = await query(
-      `SELECT role FROM users WHERE id = $1`,
-      [userId]
-    );
-    if (result.rows.length === 0) return [];
-    const role = result.rows[0].role || 'user';
+  static async getEffectivePermissions(userId, activeRole = null) {
+    let role = activeRole;
+    if (!role) {
+      const result = await query(
+        `SELECT role FROM users WHERE id = $1`,
+        [userId]
+      );
+      if (result.rows.length === 0) return [];
+      role = result.rows[0].role || 'user';
+    }
 
     const [rolePerms, overrides] = await Promise.all([
       query(

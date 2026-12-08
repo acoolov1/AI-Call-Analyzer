@@ -40,7 +40,7 @@ router.post('/user/switch-account', requireAppAccess, UserController.switchAccou
 router.get('/user/permissions', async (req, res, next) => {
   try {
     const { Permission } = await import('../core/models/Permission.js');
-    const permissions = await Permission.getEffectivePermissions(req.user.id);
+    const permissions = await Permission.getEffectivePermissions(req.user.id, req.user.role);
     res.json({ success: true, data: permissions });
   } catch (err) {
     next(err);

@@ -86,7 +86,7 @@ export class User {
       siteId: row.site_id || null,
       role: row.role || 'user',
     });
-    const role = relationship.activeRole || 'user';
+    const role = PLATFORM_ADMIN_ROLES.has(row.role) ? row.role : (relationship.activeRole || 'user');
     return {
       id: row.id,
       role,

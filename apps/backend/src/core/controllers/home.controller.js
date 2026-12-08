@@ -1,9 +1,10 @@
 import { ForbiddenError } from '../../utils/errors.ts';
 import { HomeSummaryService } from '../services/home-summary.service.js';
+import { isPlatformRole } from '../../utils/roles.ts';
 
 function ensureHomeAccess(req) {
   const role = req.user?.role;
-  if (role === 'super_admin' || role === 'account_owner' || role === 'account_admin' || role === 'user') {
+  if (isPlatformRole(role) || role === 'account_owner' || role === 'account_admin' || role === 'user') {
     return;
   }
   throw new ForbiddenError('Home summary is not available for this user.');
