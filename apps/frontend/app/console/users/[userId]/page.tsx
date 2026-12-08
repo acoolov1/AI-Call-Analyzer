@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
-import Toggle from '@/components/Toggle'
+import Toggle from '@/components/ui/Toggle'
 import { useAdminAccounts } from '@/hooks/use-admin-accounts'
 import { useAdminUserAccountSites, useDeleteUser, useRemoveUserMembership, useUpdateUserAccess, useUpsertUserMembership, useUserDetails, useUserMemberships } from '@/hooks/use-admin'
 import type { AdminUserMembership } from '@wisecall/types'

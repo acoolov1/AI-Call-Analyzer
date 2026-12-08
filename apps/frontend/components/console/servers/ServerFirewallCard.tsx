@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { AsteriskServer, BoxFirewallWhitelistEntry } from '@wisecall/types'
-import StatusDot from '@/components/StatusDot'
+import StatusDot from '@/components/ui/StatusDot'
 import { useServerFirewall, useServerFirewallWhitelist, useServerFirewallPort, useServerListeningPorts } from '@/hooks/use-asterisk-firewall'
 import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 

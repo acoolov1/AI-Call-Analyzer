@@ -12,7 +12,11 @@ The WiseCall web app (Next.js 16, App Router), served at `app.wisecall.co` and r
 - `app/webphone/` – the per-user webphone popup
 - `app/api/` – NextAuth login and Google OAuth routes
 - `components/shell/` – the app and console layouts and their sidebars
-- `components/`, `hooks/`, `contexts/`, `lib/` – UI pieces, data fetching, shared state, helpers
+- `components/ui/` – small pieces any page can use (toggle, status dot, coming soon)
+- `components/home/` – the home dashboard, shared by `/home` and an account's console home
+- `components/console/` – console-only pieces: `servers/` (server cards), `system/` (System Monitor
+  cards), `trunks/` (trunk form shared by server and account trunks)
+- `hooks/`, `contexts/`, `lib/` – data fetching, shared state, helpers
 - Data shapes shared with the backend come from [`@wisecall/types`](../../packages/types)
 
 Inside `app/console/accounts/[accountId]/`, `useTenantScope()` adds `?accountId=` to API calls, so the

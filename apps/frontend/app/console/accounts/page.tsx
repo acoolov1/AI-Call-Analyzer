@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import Toggle from '@/components/Toggle'
+import Toggle from '@/components/ui/Toggle'
 import { useAdminAccounts, useCreateAdminAccount } from '@/hooks/use-admin-accounts'
 import { useSignupSettings, useUpdateSignupSettings } from '@/hooks/use-signup-settings'
 import { useAsteriskAvailableServers } from '@/hooks/use-asterisk-tenant'

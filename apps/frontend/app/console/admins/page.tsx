@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
-import Toggle from '@/components/Toggle'
+import Toggle from '@/components/ui/Toggle'
 import { useAllUsers, useCreateAdminUser, useDeleteUser, useUpdateUserAccess } from '@/hooks/use-admin'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'

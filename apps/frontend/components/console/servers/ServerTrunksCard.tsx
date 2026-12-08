@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import type { AsteriskServer, AsteriskTrunk, AsteriskTrunkInput, AsteriskTrunkStatus } from '@wisecall/types'
-import StatusDot from '@/components/StatusDot'
-import TrunkFormModal from '@/components/TrunkFormModal'
+import StatusDot from '@/components/ui/StatusDot'
+import TrunkFormModal from '@/components/console/trunks/TrunkFormModal'
 import {
   useServerTrunks,
   useServerTrunkStatuses,

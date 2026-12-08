@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { AsteriskServer, BoxFail2banWhitelistEntry } from '@wisecall/types'
-import StatusDot from '@/components/StatusDot'
+import StatusDot from '@/components/ui/StatusDot'
 import { useServerFail2ban, useServerFail2banUnban, useServerFail2banWhitelist, useServerFail2banSettings } from '@/hooks/use-asterisk-fail2ban'
 import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 
