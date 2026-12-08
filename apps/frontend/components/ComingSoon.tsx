@@ -1,6 +1,5 @@
 'use client'
 
-import DashboardLayout from '@/components/DashboardLayout'
 
 /**
  * Placeholder for sections that are provisioned in the navigation and permissions model
@@ -9,7 +8,7 @@ import DashboardLayout from '@/components/DashboardLayout'
  */
 export default function ComingSoon({ title, description }: { title: string; description?: string }) {
   return (
-    <DashboardLayout>
+    <>
       <div className="coming-soon">
         <h1 className="cs-title">{title}</h1>
         <p className="cs-text">{description || 'This section is coming soon.'}</p>
@@ -39,6 +38,6 @@ export default function ComingSoon({ title, description }: { title: string; desc
           }
         `}</style>
       </div>
-    </DashboardLayout>
+    </>
   )
 }

@@ -44,6 +44,32 @@ wisecall/
 
 ---
 
+## Frontend routes
+The frontend has two separate areas, each with its own layout and sidebar (`components/shell/`).
+
+**User app** (`app/(app)/`, `AppShell`): for customers and their users.
+- `/home`, `/call-history`, `/interactions`, `/voicemail`, `/settings/account` (profile, timezone, account,
+  sites, users)
+- `/webphone` opens in its own window from the sidebar's Webphone button.
+- Customers who belong to several accounts switch accounts from the sidebar footer.
+
+**Console** (`app/console/`, `ConsoleShell`): platform staff only (`super_admin`, `admin`).
+- Platform pages: `/console/accounts`, `/console/users` (customer users), `/console/admins` (platform
+  staff), `/console/permissions`, `/console/servers`, `/console/system`, `/console/email`,
+  `/console/yealink`, `/console/webphone`, `/console/openai`
+- One customer account: `/console/accounts/[accountId]` is that account's home. Its pages sit under
+  it: `users`, `extensions`, `devices`, `numbers`, `inbound-routes`, `outbound-routes`,
+  `class-of-service`, `trunks`, `ivr`, `ring-groups`, `recordings`, `announcements`, `music-on-hold`,
+  `wakeup-calls`, `billing`, `settings`, `tenant`.
+- Inside an account, `TenantScopeProvider` supplies the account id and `useAdminScope()` adds
+  `?accountId=` to every API call. The URL is the only thing that selects the account.
+
+`/` sends platform staff to `/console/accounts` and everyone else to `/home`. Old URLs (`/admin/...`,
+`/settings/asterisk`, `/settings/system`, `/pbx-call-history`, `/extensions`, ...) redirect from
+`next.config.js`.
+
+---
+
 ## Roadmap — planned folders
 
 | Folder | Purpose | Create it when |

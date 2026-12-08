@@ -137,11 +137,6 @@ export const CLIENT_PERMISSION_MODULES: PermissionModuleDef[] = [
       { key: 'users', label: 'Users', actions: ['view', 'edit', 'delete'] },
     ],
   },
-  {
-    key: 'preferences',
-    label: 'Preferences',
-    actions: ['view', 'edit'],
-  },
 ]
 
 export const ADMIN_PERMISSION_MODULES: PermissionModuleDef[] = [

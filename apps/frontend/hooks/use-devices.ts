@@ -1,15 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import { useAdminUser } from '@/contexts/AdminUserContext'
+import { useAdminScope } from './use-admin-scope'
 import { buildApiUrl } from '@/lib/api-helpers'
 import type { DevicesListResponse, CreateDeviceParams, UpdateDeviceParams } from '@wisecall/types'
 
 export function useDevicesList(options?: { enabled?: boolean }) {
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useQuery<DevicesListResponse>({
-    queryKey: ['devices-list', selectedUserId || null, selectedAccountId || null],
+    queryKey: ['devices-list', scope.accountId || null],
     queryFn: async () => {
       const url = buildApiUrl('/api/v1/devices', scope)
       const { data } = await apiClient.get(url)
@@ -23,8 +22,7 @@ export function useDevicesList(options?: { enabled?: boolean }) {
 
 export function useCreateDevice() {
   const queryClient = useQueryClient()
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useMutation({
     mutationFn: async (params: CreateDeviceParams) => {
@@ -41,8 +39,7 @@ export function useCreateDevice() {
 
 export function useUpdateDevice() {
   const queryClient = useQueryClient()
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useMutation({
     mutationFn: async (params: UpdateDeviceParams) => {
@@ -60,8 +57,7 @@ export function useUpdateDevice() {
 
 export function useDeleteDevice() {
   const queryClient = useQueryClient()
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useMutation({
     mutationFn: async (deviceId: string) => {

@@ -22,7 +22,7 @@ function getPublicAppUrl(request: Request | string) {
 
 function buildSettingsRedirect(request: Request | string, params: Record<string, string>) {
   const baseUrl = getPublicAppUrl(request)
-  const url = new URL('/settings/email', baseUrl)
+  const url = new URL('/console/email', baseUrl)
   Object.entries(params).forEach(([key, value]) => {
     url.searchParams.set(key, value)
   })

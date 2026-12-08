@@ -32,7 +32,7 @@ export default function LoginPage() {
           ? 'Invalid email or password' 
           : result.error)
       } else if (result?.ok) {
-        hardNavigate('/home')
+        hardNavigate('/')
       } else {
         setError('Login failed. Please try again.')
       }

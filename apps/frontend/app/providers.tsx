@@ -2,8 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SessionProvider } from 'next-auth/react'
-import { useState } from 'react'
-import { AdminUserProvider } from '@/contexts/AdminUserContext'
+import { useEffect, useState } from 'react'
 import { CompanyProvider } from '@/contexts/CompanyContext'
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -16,14 +15,21 @@ export function Providers({ children }: { children: React.ReactNode }) {
     },
   }))
 
+  // The old sidebar "view as" selector kept its choice here; the console uses URLs instead.
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem('wisecall:selectedAccountView')
+    } catch {
+      // Storage unavailable; nothing to clean up.
+    }
+  }, [])
+
   return (
     <SessionProvider>
       <QueryClientProvider client={queryClient}>
-        <AdminUserProvider>
-          <CompanyProvider>
-            {children}
-          </CompanyProvider>
-        </AdminUserProvider>
+        <CompanyProvider>
+          {children}
+        </CompanyProvider>
       </QueryClientProvider>
     </SessionProvider>
   )

@@ -1,33 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/api-errors';
-import { useAdminUser } from '@/contexts/AdminUserContext';
-import { useUser } from './use-user';
+import { buildApiUrl } from '@/lib/api-helpers';
+import { useAdminScope } from './use-admin-scope';
 import type { User } from '@wisecall/types';
-import { isSuperAdmin } from '@/lib/permissions';
 
 /**
- * Hook that fetches the currently selected user's data
- * If admin has selected another user, fetches that user's data
- * Otherwise, fetches the current logged-in user's data
+ * The user whose data the page shows: in the console's tenant view, the managed account's
+ * primary user; everywhere else, the logged-in user.
  */
 export function useSelectedUser() {
-  const { selectedUserId, selectedAccountId } = useAdminUser();
-  const { data: currentUser } = useUser();
-  const canImpersonate = isSuperAdmin(currentUser);
-  const effectiveSelectedUserId = canImpersonate ? selectedUserId : null;
-  const effectiveSelectedAccountId = canImpersonate ? selectedAccountId : null;
-  
+  const scope = useAdminScope();
+
   return useQuery<User>({
-    queryKey: ['user', effectiveSelectedAccountId || effectiveSelectedUserId || 'current'],
+    queryKey: ['user', scope.accountId || 'current'],
     queryFn: async () => {
       try {
-        const url = effectiveSelectedAccountId
-          ? `/api/v1/user?accountId=${effectiveSelectedAccountId}`
-          : effectiveSelectedUserId
-            ? `/api/v1/user?userId=${effectiveSelectedUserId}`
-            : '/api/v1/user';
-        const { data } = await apiClient.get(url);
+        const { data } = await apiClient.get(buildApiUrl('/api/v1/user', scope));
         return data.data;
       } catch (error) {
         console.error('Error fetching selected user:', apiErrorMessage(error));
@@ -38,4 +27,3 @@ export function useSelectedUser() {
     retryDelay: 1000,
   });
 }
-

@@ -2,18 +2,17 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import { useAdminUser } from '@/contexts/AdminUserContext'
+import { useAdminScope } from './use-admin-scope'
 import { buildApiUrl } from '@/lib/api-helpers'
 import type { NumbersListResponse, SaveNumberParams } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/numbers'
 
 export function useNumbersList() {
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useQuery<NumbersListResponse>({
-    queryKey: ['numbers-list', selectedUserId || null, selectedAccountId || null],
+    queryKey: ['numbers-list', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl(BASE, scope))
       return data.data
@@ -25,8 +24,7 @@ export function useNumbersList() {
 
 export function useCreateNumber() {
   const queryClient = useQueryClient()
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useMutation({
     mutationFn: async (params: SaveNumberParams) => {
@@ -42,8 +40,7 @@ export function useCreateNumber() {
 
 export function useUpdateNumber() {
   const queryClient = useQueryClient()
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useMutation({
     mutationFn: async ({ id, params }: { id: string; params: SaveNumberParams }) => {
@@ -59,8 +56,7 @@ export function useUpdateNumber() {
 
 export function useDeleteNumber() {
   const queryClient = useQueryClient()
-  const { selectedUserId, selectedAccountId } = useAdminUser()
-  const scope = { userId: selectedUserId, accountId: selectedAccountId }
+  const scope = useAdminScope()
 
   return useMutation({
     mutationFn: async (id: string) => {

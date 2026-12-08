@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID
   if (!clientId) {
-    return NextResponse.redirect(new URL('/settings/email?error=missing_google_oauth_config', request.url))
+    return NextResponse.redirect(new URL('/console/email?error=missing_google_oauth_config', request.url))
   }
 
   const state = crypto.randomBytes(16).toString('hex')
