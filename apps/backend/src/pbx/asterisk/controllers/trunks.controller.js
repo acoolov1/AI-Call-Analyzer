@@ -1,13 +1,13 @@
 import { AsteriskTrunk } from '../trunks/trunk.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import {
-  applyTrunks,
   getTrunkStatuses,
   listTenantTrunks,
   listAvailableSystemTrunks,
   connectSystemTrunk,
   disconnectSystemTrunk,
 } from '../trunks/trunk.service.js';
+import { applyTenantConfig } from '../apply.service.js';
 import { parseTrunkBody, validateCoherence } from '../trunks/trunk.input.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
@@ -86,6 +86,13 @@ export class AsteriskTrunkController {
       ensureConfigured();
       const tenant = await resolveTenant(req);
       await disconnectSystemTrunk(tenant, req.params.trunkId);
+      // Routes may still dial this trunk; re-render them without it.
+      try {
+        await applyTenantConfig(tenant.id);
+      } catch (applyErr) {
+        logger.error({ tenantId: tenant.id, trunkId: req.params.trunkId, error: applyErr.message }, 'Trunk disconnect apply failed');
+        return res.json({ success: true, warning: `Disconnected but applying to Asterisk failed: ${applyErr.message}` });
+      }
       res.json({ success: true });
     } catch (error) {
       next(error);
@@ -125,7 +132,7 @@ export class AsteriskTrunkController {
       const created = await AsteriskTrunk.create({ tenantId: tenant.id, ...input });
 
       try {
-        await applyTrunks(tenant.id);
+        await applyTenantConfig(tenant.id);
       } catch (applyErr) {
         logger.error({ tenantId: tenant.id, trunk: input.name, error: applyErr.message }, 'Trunk apply failed');
         return res.status(201).json({
@@ -170,7 +177,7 @@ export class AsteriskTrunkController {
 
       const updated = await AsteriskTrunk.update(existing.id, input);
       try {
-        await applyTrunks(tenant.id);
+        await applyTenantConfig(tenant.id);
       } catch (applyErr) {
         logger.error({ tenantId: tenant.id, trunkId: existing.id, error: applyErr.message }, 'Trunk update apply failed');
         return res.json({
@@ -206,7 +213,7 @@ export class AsteriskTrunkController {
       const trunk = await AsteriskTrunk.getById(req.params.id);
       if (!trunk || trunk.tenantId !== tenant.id) throw new NotFoundError('Trunk');
       await AsteriskTrunk.remove(trunk.id);
-      await applyTrunks(tenant.id);
+      await applyTenantConfig(tenant.id);
       res.json({ success: true });
     } catch (error) {
       next(error);

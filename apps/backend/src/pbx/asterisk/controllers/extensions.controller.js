@@ -2,7 +2,8 @@ import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
-import { applyExtensions, getExtensionStatuses } from '../extensions/extension.service.js';
+import { getExtensionStatuses } from '../extensions/extension.service.js';
+import { applyTenantConfig } from '../apply.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { query } from '../../../config/database.ts';
@@ -279,7 +280,7 @@ export class AsteriskExtensionController {
       // Push config + reload. If this fails, surface it but keep the DB row (it can be
       // re-applied); report the apply error so the operator knows registration won't work.
       try {
-        await applyExtensions(tenant.id);
+        await applyTenantConfig(tenant.id);
       } catch (applyErr) {
         logger.error({ tenantId: tenant.id, extension, error: applyErr.message }, 'Extension apply failed');
         return res.status(201).json({
@@ -387,7 +388,7 @@ export class AsteriskExtensionController {
           .some((k) => k in patch);
       if (needsApply) {
         try {
-          await applyExtensions(tenant.id);
+          await applyTenantConfig(tenant.id);
         } catch (applyErr) {
           logger.error({ tenantId: tenant.id, extId: ext.id, error: applyErr.message }, 'Update apply failed');
           return res.json({
@@ -438,7 +439,7 @@ export class AsteriskExtensionController {
       const newSecret = generateStrongPassword(28);
       await AsteriskExtension.setSecret(ext.id, newSecret);
       try {
-        await applyExtensions(tenant.id);
+        await applyTenantConfig(tenant.id);
       } catch (applyErr) {
         logger.error({ tenantId: tenant.id, extId: ext.id, error: applyErr.message }, 'Regenerate apply failed');
         return res.json({
@@ -496,7 +497,7 @@ export class AsteriskExtensionController {
       });
 
       try {
-        await applyExtensions(tenant.id);
+        await applyTenantConfig(tenant.id);
       } catch (applyErr) {
         logger.error({ tenantId: tenant.id, extId: ext.id, sipUsername, error: applyErr.message }, 'Add device apply failed');
         return res.status(201).json({
@@ -528,7 +529,7 @@ export class AsteriskExtensionController {
         throw new BadRequestError('Cannot remove the primary device. Delete the extension instead.');
       }
       await AsteriskExtension.removeDevice(device.id);
-      await applyExtensions(tenant.id);
+      await applyTenantConfig(tenant.id);
       res.json({ success: true });
     } catch (error) {
       next(error);
@@ -566,7 +567,7 @@ export class AsteriskExtensionController {
       const newSecret = generateStrongPassword(28);
       await AsteriskExtension.setDeviceSecret(device.id, newSecret);
       try {
-        await applyExtensions(tenant.id);
+        await applyTenantConfig(tenant.id);
       } catch (applyErr) {
         logger.error({ tenantId: tenant.id, deviceId: device.id, error: applyErr.message }, 'Regenerate device apply failed');
         return res.json({
@@ -624,7 +625,7 @@ export class AsteriskExtensionController {
       if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
       await requireExtensionTypePermission(req, ext.type, 'delete');
       await AsteriskExtension.remove(ext.id);
-      await applyExtensions(tenant.id);
+      await applyTenantConfig(tenant.id);
       res.json({ success: true });
     } catch (error) {
       next(error);

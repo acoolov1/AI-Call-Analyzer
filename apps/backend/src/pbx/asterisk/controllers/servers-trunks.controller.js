@@ -1,6 +1,8 @@
 import { AsteriskTrunk } from '../trunks/trunk.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
-import { applySystemTrunks, getSystemTrunkStatuses } from '../trunks/trunk.service.js';
+import { getSystemTrunkStatuses } from '../trunks/trunk.service.js';
+import { TenantTrunkAccess } from '../trunks/trunk-access.model.js';
+import { applySystemConfig } from '../apply.service.js';
 import { parseTrunkBody, validateCoherence } from '../trunks/trunk.input.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
@@ -79,7 +81,7 @@ export class AsteriskServerTrunkController {
       const created = await AsteriskTrunk.create({ scope: 'system', serverId: server.id, ...input });
 
       try {
-        await applySystemTrunks(server.id);
+        await applySystemConfig(server.id);
       } catch (applyErr) {
         logger.error({ serverId: server.id, trunk: input.name, error: applyErr.message }, 'System trunk apply failed');
         return res.status(201).json({
@@ -121,8 +123,10 @@ export class AsteriskServerTrunkController {
       });
 
       const updated = await AsteriskTrunk.update(existing.id, input);
+      // Connected tenants' routes dial the trunk by name, so they follow a rename.
+      const tenantIds = await TenantTrunkAccess.listTenantIds(existing.id);
       try {
-        await applySystemTrunks(server.id);
+        await applySystemConfig(server.id, { tenantIds });
       } catch (applyErr) {
         logger.error({ serverId: server.id, trunkId: existing.id, error: applyErr.message }, 'System trunk update apply failed');
         return res.json({
@@ -153,8 +157,10 @@ export class AsteriskServerTrunkController {
     try {
       const server = await resolveServer(req);
       const trunk = await getOwnedTrunk(server.id, req.params.trunkId);
+      // Read the connected tenants first: removing the trunk cascades their access rows.
+      const tenantIds = await TenantTrunkAccess.listTenantIds(trunk.id);
       await AsteriskTrunk.remove(trunk.id);
-      await applySystemTrunks(server.id);
+      await applySystemConfig(server.id, { tenantIds });
       res.json({ success: true });
     } catch (error) {
       next(error);

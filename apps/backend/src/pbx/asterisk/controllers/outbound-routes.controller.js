@@ -1,6 +1,6 @@
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
-import { applyRouting } from '../routing/route.service.js';
+import { applyTenantConfig } from '../apply.service.js';
 import { listTenantTrunks } from '../trunks/trunk.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
@@ -156,7 +156,7 @@ export class AsteriskOutboundRouteController {
 /** Apply routing after a write; return a warning string (not throw) if the reload fails. */
 async function applyAndWarn(tenantId, ctx) {
   try {
-    await applyRouting(tenantId);
+    await applyTenantConfig(tenantId);
     return null;
   } catch (applyErr) {
     logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Outbound route apply failed');

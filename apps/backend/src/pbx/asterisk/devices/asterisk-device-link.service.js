@@ -1,7 +1,7 @@
 import { query } from '../../../config/database.ts';
 import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { AsteriskExtension } from '../extensions/extension.model.js';
-import { applyExtensions } from '../extensions/extension.service.js';
+import { applyTenantConfig } from '../apply.service.js';
 import { logger } from '../../../utils/logger.ts';
 
 /**
@@ -13,7 +13,7 @@ import { logger } from '../../../utils/logger.ts';
  *    reuses the extension's PRIMARY device; additional phones on the SAME extension get a
  *    dedicated "<base>-N" device minted on the fly.
  *  - syncAtaPortsToAsterisk: create-or-link an extension (+ primary device) for each ATA
- *    port in ONE transaction, then a SINGLE applyExtensions (one reload).
+ *    port in ONE transaction, then a SINGLE applyTenantConfig (one reload).
  *
  * Both only trigger an Asterisk reload when they actually change config on the box
  * (minting a new device / creating a new extension); binding to something that already
@@ -137,13 +137,13 @@ export async function bindPhoneAssignmentsToAsterisk({ tenant, accountId, device
     createdAny = createdAny || created;
     out.push({ ...a, asteriskDeviceUsername: username });
   }
-  if (createdAny) await applyExtensions(tenant.id);
+  if (createdAny) await applyTenantConfig(tenant.id);
   return { assignments: out, createdAny };
 }
 
 /**
  * Create-or-link an Asterisk extension (+ primary device) for each populated ATA port.
- * New extensions are created in ONE transaction, then a SINGLE applyExtensions runs.
+ * New extensions are created in ONE transaction, then a SINGLE applyTenantConfig runs.
  * Existing extensions are left untouched (their secret stays the source of truth), so a
  * link-only save does not reload the box.
  * @returns {{ created: number }}
@@ -186,7 +186,7 @@ export async function syncAtaPortsToAsterisk({ tenant, ataPorts }) {
 
   if (toCreate.length > 0) {
     await AsteriskExtension.createManyWithPrimaryDevices(toCreate);
-    await applyExtensions(tenant.id);
+    await applyTenantConfig(tenant.id);
     logger.info({ tenantId: tenant.id, created: toCreate.length }, 'ATA ports created as Asterisk extensions (single reload)');
   }
 

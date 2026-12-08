@@ -1,8 +1,7 @@
 import { AsteriskCos } from '../routing/cos.model.js';
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
-import { applyRouting } from '../routing/route.service.js';
-import { applyExtensions } from '../extensions/extension.service.js';
+import { applyTenantConfig } from '../apply.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
@@ -102,10 +101,7 @@ export class AsteriskCosController {
       }
 
       const updated = await AsteriskCos.update(existing.id, input);
-      // Renaming a custom class changes its slug (= its context name), so any endpoints on it
-      // must be re-pointed; regenerate extensions too in that case.
-      const slugChanged = Boolean(updated && updated.slug !== existing.slug);
-      const warning = await applyAndWarn(tenant.id, { cosId: existing.id }, { alsoExtensions: slugChanged });
+      const warning = await applyAndWarn(tenant.id, { cosId: existing.id });
       res.json({ success: true, data: updated, ...(warning ? { warning } : {}) });
     } catch (error) {
       next(error);
@@ -121,10 +117,9 @@ export class AsteriskCosController {
       if (!existing || existing.tenantId !== tenant.id) throw new NotFoundError('Class of Service');
       if (existing.isDefault) throw new BadRequestError('The default class of service cannot be deleted.');
 
+      // Extensions on this class fall back to the default (cos_id -> NULL via FK).
       await AsteriskCos.remove(existing.id);
-      // Extensions on this class fall back to the default (cos_id -> NULL via FK); regenerate
-      // routing (drops the class context) AND extensions (re-points those endpoints).
-      const warning = await applyAndWarn(tenant.id, { cosId: existing.id }, { alsoExtensions: true });
+      const warning = await applyAndWarn(tenant.id, { cosId: existing.id });
       res.json({ success: true, ...(warning ? { warning } : {}) });
     } catch (error) {
       next(error);
@@ -132,10 +127,9 @@ export class AsteriskCosController {
   }
 }
 
-async function applyAndWarn(tenantId, ctx, { alsoExtensions = false } = {}) {
+async function applyAndWarn(tenantId, ctx) {
   try {
-    await applyRouting(tenantId);
-    if (alsoExtensions) await applyExtensions(tenantId);
+    await applyTenantConfig(tenantId);
     return null;
   } catch (applyErr) {
     logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Class of Service apply failed');

@@ -97,6 +97,30 @@ export async function execSequence(server, steps, onProgress) {
   }
 }
 
+/**
+ * Run a batch of work over ONE SSH connection: `work` receives a session with
+ *   exec(command, timeoutMs)            -> { stdout, stderr, code }
+ *   writeFile(remotePath, content, mode) over the same connection's SFTP channel
+ * The connection is closed when `work` settles.
+ */
+export async function withSession(server, work) {
+  const conn = await connect(server);
+  try {
+    const sftp = await new Promise((resolve, reject) => {
+      conn.sftp((err, channel) => (err ? reject(err) : resolve(channel)));
+    });
+    const session = {
+      exec: (command, timeoutMs) => exec(conn, command, timeoutMs),
+      writeFile: (remotePath, content, mode) => new Promise((resolve, reject) => {
+        sftp.writeFile(remotePath, Buffer.from(content, 'utf8'), { mode }, (err) => (err ? reject(err) : resolve()));
+      }),
+    };
+    return await work(session);
+  } finally {
+    conn.end();
+  }
+}
+
 /** Upload a string to a remote path over SFTP (creates parent dirs). */
 export async function putFile(server, remotePath, content) {
   const sftp = new SftpClient(`ast-${Date.now()}`);

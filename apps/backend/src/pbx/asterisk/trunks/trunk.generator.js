@@ -198,8 +198,3 @@ export function generateTrunkFiles(owner, trunks, dir) {
     { path: `${dir}/extensions.trunks.conf`, content: buildTrunkDialplan(owner, trunks) },
   ];
 }
-
-/** Back-compat wrapper: build the trunk files for a tenant. `tenantDir` is the folder. */
-export function generateTenantTrunkFiles(tenant, trunks, tenantDir) {
-  return generateTrunkFiles(tenantOwner(tenant), trunks, tenantDir);
-}

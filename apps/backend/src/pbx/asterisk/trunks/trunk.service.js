@@ -1,75 +1,10 @@
 import { AsteriskTrunk } from './trunk.model.js';
 import { TenantTrunkAccess } from './trunk-access.model.js';
-import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
-import { generateTrunkFiles, trunkObjectName, tenantOwner, systemOwner } from './trunk.generator.js';
-import { tenantDir, systemDir, ensureIncludeChain, reloadAsterisk } from '../apply.service.js';
-import { putFile } from '../connection/ssh.client.js';
+import { trunkObjectName, tenantOwner, systemOwner } from './trunk.generator.js';
 import { amiListAction } from '../connection/ami.client.js';
-import { getVersionProfile } from '../version-profiles/index.js';
 import { NotFoundError } from '../../../utils/errors.ts';
 import { logger } from '../../../utils/logger.ts';
-
-/**
- * Regenerate and apply ALL of a tenant's trunk config to its Asterisk server: generate the
- * object-type PJSIP files + the inbound landing context, push them via SFTP, ensure the
- * include chain, then reload. DB is the source of truth; files are derived. Mirrors
- * applyExtensions exactly so both share the same apply mechanics.
- */
-export async function applyTrunks(tenantId) {
-  const tenant = await AsteriskTenant.getById(tenantId);
-  if (!tenant) {
-    const err = new Error('Tenant not found');
-    err.code = 'NOT_FOUND';
-    throw err;
-  }
-  const server = await AsteriskServer.getByIdWithSecrets(tenant.serverId);
-  if (!server) {
-    const err = new Error('Tenant server not found');
-    err.code = 'NOT_FOUND';
-    throw err;
-  }
-
-  const trunks = await AsteriskTrunk.listByTenantWithSecrets(tenantId);
-  const profile = getVersionProfile(server.asterisk_version || server.target_version);
-  const dir = tenantDir(profile, tenant);
-
-  const files = generateTrunkFiles(tenantOwner(tenant), trunks, dir);
-  for (const file of files) {
-    await putFile(server, file.path, file.content);
-  }
-  await ensureIncludeChain(server, profile);
-  const result = await reloadAsterisk(server);
-  logger.info({ tenantId, count: trunks.length }, 'Applied tenant trunks');
-  return result;
-}
-
-/**
- * Regenerate and apply ALL of a box's SYSTEM trunk config. Same mechanics as applyTrunks, but
- * scoped to the server (not a tenant): generated into the shared `_system` folder with the
- * "sys-" object prefix and the box-level `from-system-trunk` landing context.
- */
-export async function applySystemTrunks(serverId) {
-  const server = await AsteriskServer.getByIdWithSecrets(serverId);
-  if (!server) {
-    const err = new Error('Server not found');
-    err.code = 'NOT_FOUND';
-    throw err;
-  }
-
-  const trunks = await AsteriskTrunk.listBySystemWithSecrets(serverId);
-  const profile = getVersionProfile(server.asterisk_version || server.target_version);
-  const dir = systemDir(profile);
-
-  const files = generateTrunkFiles(systemOwner(), trunks, dir);
-  for (const file of files) {
-    await putFile(server, file.path, file.content);
-  }
-  await ensureIncludeChain(server, profile);
-  const result = await reloadAsterisk(server);
-  logger.info({ serverId, count: trunks.length }, 'Applied system trunks');
-  return result;
-}
 
 // --- Tenant trunk listing (owned + connected system) and system-trunk connection ---
 
@@ -117,7 +52,7 @@ export async function connectSystemTrunk(tenant, trunkId) {
   return trunk;
 }
 
-/** Revoke a tenant's access to a system trunk. Pure association (no config change). */
+/** Revoke a tenant's access to a system trunk. The caller re-applies the tenant's config. */
 export async function disconnectSystemTrunk(tenant, trunkId) {
   // Validate ownership when the trunk still exists; if it was deleted, the access row is gone
   // via ON DELETE CASCADE, so revoke is a harmless no-op.

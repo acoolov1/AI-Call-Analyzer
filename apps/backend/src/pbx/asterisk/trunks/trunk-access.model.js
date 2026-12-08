@@ -2,10 +2,10 @@ import { asteriskQuery } from '../db.js';
 
 /**
  * Association layer over `tenant_trunk_access` — records which SYSTEM (box-level) trunks a
- * tenant is allowed to use. This is a pure grant table: granting/revoking does NOT touch
- * Asterisk config (system trunks already live in the box's global PJSIP namespace as
- * `sys-<name>`). Actual call routing that consumes these grants comes later with Outbound
- * Routes. One row = (tenant_id, trunk_id).
+ * tenant is allowed to use. System trunks already live in the box's global PJSIP namespace
+ * as `sys-<name>`; a grant only lets the tenant's outbound routes dial one, so revoking a
+ * grant (or renaming/removing the trunk) means re-applying the tenant's config.
+ * One row = (tenant_id, trunk_id).
  */
 export class TenantTrunkAccess {
   /** Grant a tenant access to a system trunk (idempotent). */
@@ -32,6 +32,15 @@ export class TenantTrunkAccess {
       [tenantId, trunkId]
     );
     return res.rows.length > 0;
+  }
+
+  /** The tenants connected to a system trunk. */
+  static async listTenantIds(trunkId) {
+    const res = await asteriskQuery(
+      `SELECT tenant_id FROM tenant_trunk_access WHERE trunk_id = $1`,
+      [trunkId]
+    );
+    return res.rows.map((r) => r.tenant_id);
   }
 
   /** The system trunk ids this tenant is connected to. */

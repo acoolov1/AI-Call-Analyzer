@@ -106,6 +106,10 @@ grep -qsF "${PJSIP_INC}" "${ASTERISK_ETC}/pjsip.conf" 2>/dev/null || printf '\n%
 grep -qsF "${EXT_INC}" "${ASTERISK_ETC}/extensions.conf" 2>/dev/null || printf '\n%s\n' "${EXT_INC}" >> "${ASTERISK_ETC}/extensions.conf"
 grep -qsF "${VM_INC}" "${ASTERISK_ETC}/voicemail.conf" 2>/dev/null || printf '\n%s\n' "${VM_INC}" >> "${ASTERISK_ETC}/voicemail.conf"
 chown -R "${RUN_USER}:${RUN_USER}" "${WISECALL_ROOT}" || true
+# Tenant files hold SIP and trunk credentials: readable by Asterisk only (same modes the
+# apply layer enforces).
+find "${WISECALL_ROOT}" -type d -exec chmod 750 {} + || true
+find "${WISECALL_ROOT}" -type f -exec chmod 640 {} + || true
 
 log "Enabling and starting Asterisk"
 systemctl enable asterisk >/dev/null 2>&1 || true

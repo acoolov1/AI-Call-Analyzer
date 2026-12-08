@@ -2,7 +2,7 @@ import { PhoneNumber } from '../../../core/models/Number.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
-import { applyRouting } from '../routing/route.service.js';
+import { applyTenantConfig } from '../apply.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
@@ -130,7 +130,7 @@ async function syncNumberRoute(tenant, { numberRecord, destType, destValue, desc
 
 async function applyAndWarn(tenantId, ctx) {
   try {
-    await applyRouting(tenantId);
+    await applyTenantConfig(tenantId);
     return null;
   } catch (applyErr) {
     logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Number route apply failed');

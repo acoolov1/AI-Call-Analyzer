@@ -1,7 +1,7 @@
 import { config } from '../../../config/env.ts';
 import { signWebphoneToken } from '../../../core/services/webphone-signaling.service.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
-import { applyExtensions } from '../extensions/extension.service.js';
+import { applyTenantConfig } from '../apply.service.js';
 import { logger } from '../../../utils/logger.ts';
 
 // --------------------------------------------------------------------------------------
@@ -57,7 +57,7 @@ export async function enableWebphone(tenant, extensionId) {
     err.code = 'NOT_FOUND';
     throw err;
   }
-  await applyExtensions(tenant.id);
+  await applyTenantConfig(tenant.id);
   logger.info({ tenantId: tenant.id, extensionId, sipUsername: device.sipUsername }, 'Webphone enabled');
   return device;
 }
@@ -65,7 +65,7 @@ export async function enableWebphone(tenant, extensionId) {
 /** Disable the webphone on an extension: remove the "<base>-wp" device, then apply. */
 export async function disableWebphone(tenant, extensionId) {
   const removed = await AsteriskExtension.removeWebphoneDevice(extensionId);
-  if (removed) await applyExtensions(tenant.id);
+  if (removed) await applyTenantConfig(tenant.id);
   logger.info({ tenantId: tenant.id, extensionId, removed }, 'Webphone disabled');
   return removed;
 }
@@ -89,7 +89,7 @@ export async function buildWebphoneCredentials(tenant, extensionId) {
   let device = await AsteriskExtension.getDeviceByUsername(tenant.id, webphoneUsername, { internal: true });
   if (!device) {
     device = await AsteriskExtension.ensureWebphoneDevice(extensionId);
-    await applyExtensions(tenant.id);
+    await applyTenantConfig(tenant.id);
   }
 
   const proxyToken = signWebphoneToken({

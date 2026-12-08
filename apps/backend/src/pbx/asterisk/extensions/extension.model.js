@@ -299,7 +299,7 @@ export class AsteriskExtension {
   /**
    * Create MANY extensions (each with its own base PJSIP device) in ONE transaction.
    * Used by the ATA bulk-save path so that up to 24 ports become 24 independent
-   * extensions atomically, after which the caller runs a SINGLE applyExtensions (one
+   * extensions atomically, after which the caller runs a SINGLE applyTenantConfig (one
    * reload) - the Asterisk-recommended batch pattern. Each item mirrors `create` input.
    * Returns the list of created public extension shapes (in input order).
    */
