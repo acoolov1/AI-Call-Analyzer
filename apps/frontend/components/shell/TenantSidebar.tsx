@@ -21,11 +21,9 @@ import {
   CreditCard,
   Server,
 } from 'lucide-react'
-import styles from './Sidebar.module.css'
 import { NavLinks, NavSection, SidebarFrame, UserCard, type NavEntry } from './SidebarFrame'
 import { useUser } from '@/hooks/use-user'
 import { useAdminAccount } from '@/hooks/use-admin-accounts'
-import { useAsteriskTenant } from '@/hooks/use-asterisk-tenant'
 import { isAdmin, isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 
@@ -34,7 +32,6 @@ export default function TenantSidebar({ accountId }: { accountId: string }) {
   const { data: currentUser } = useUser()
   const { data: myPermissions } = useMyPermissions({ enabled: !!currentUser })
   const { data: account } = useAdminAccount(accountId, { enabled: isAdmin(currentUser) })
-  const { data: tenantCtx } = useAsteriskTenant()
   const superAdmin = isSuperAdmin(currentUser)
   const can = (permKey: string) => superAdmin || hasPermission(myPermissions, permKey)
 
@@ -42,17 +39,8 @@ export default function TenantSidebar({ accountId }: { accountId: string }) {
   const entry = (path: string, label: string, icon: NavEntry['icon'], permKey: string): NavEntry[] =>
     can(permKey) ? [{ href: `${base}/${path}`, label, icon }] : []
 
-  const tenant = tenantCtx?.tenant ?? null
-
   return (
     <SidebarFrame footer={<UserCard title={account?.name || 'Account'} name="Managed from the console" email={account?.billingEmail || ''} />}>
-      <div className={styles.tenantHeader}>
-        <div className={styles.tenantName}>{account?.name || 'Loading account...'}</div>
-        <div className={styles.tenantMeta}>
-          {tenant ? `${tenant.tenantCode} · ${tenant.server?.name || 'server'}` : 'No tenant'}
-        </div>
-      </div>
-
       <NavLinks entries={[{ href: base, label: 'Home', icon: Home, exact: true }]} pathname={pathname} />
       <NavSection
         title="People & Devices"

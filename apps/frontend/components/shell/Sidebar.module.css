@@ -337,7 +337,7 @@
   }
 }
 
-/* Console: grouped menus and the managed-account header */
+/* Console: grouped menu section titles */
 .navSectionTitle {
   padding: 14px 16px 4px;
   font-size: 11px;
@@ -345,25 +345,4 @@
   color: #9b9a97;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-}
-
-.tenantHeader {
-  padding: 4px 16px 10px;
-  border-bottom: 1px solid #eceae4;
-  margin-bottom: 4px;
-}
-
-.tenantName {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1f1f1f;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tenantMeta {
-  font-size: 11px;
-  color: #6b6a66;
-  font-family: monospace;
 }
