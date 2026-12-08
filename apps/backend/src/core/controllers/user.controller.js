@@ -9,29 +9,10 @@ import { requirePermission } from '../../utils/require-permission.ts';
 import { isPlatformRole } from '../../utils/roles.ts';
 
 export class UserController {
-  static getTargetUserId(req) {
-    const requestedUserId = req.query.userId;
-    
-    if (!requestedUserId) {
-      return req.user.id;
-    }
-    
-    if (req.user.role !== 'super_admin') {
-      throw new ForbiddenError('Only admins can access other users\' settings');
-    }
-    
-    logger.info({ 
-      adminId: req.user.id, 
-      targetUserId: requestedUserId 
-    }, 'Admin accessing another user\'s settings');
-    
-    return requestedUserId;
-  }
-
   /**
    * GET /api/v1/user
    * Get current authenticated user information
-   * Supports ?userId=xxx query param for admins
+   * Platform admins can pass ?accountId= to get that account's primary user
    */
   static async getCurrentUser(req, res, next) {
     try {

@@ -62,7 +62,7 @@ export default function AppSidebar() {
     // popup in a separate browsing-context group, making it untargetable by name after the app
     // reloads. An empty URL reuses the named window without navigating it; a freshly created window
     // reads as `about:blank`, the only case where we actually load the dialer.
-    const target = '/webphone?src=asterisk'
+    const target = '/webphone'
     const win = window.open('', 'wisecall-webphone', 'width=380,height=600')
     if (!win) return
     try {

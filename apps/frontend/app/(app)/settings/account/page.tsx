@@ -5,7 +5,7 @@ import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { SquareCheck, SquarePen, Square, Trash2 } from 'lucide-react'
-import { useSelectedUser } from '@/hooks/use-selected-user'
+import { useScopedUser } from '@/hooks/use-scoped-user'
 import {
   useAccountMembers,
   useAccountProfile,
@@ -25,7 +25,7 @@ import { emptyAccountForm, toAccountForm } from '@/lib/account-form'
 
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { useAdminScope } from '@/hooks/use-admin-scope'
+import { useTenantScope } from '@/hooks/use-tenant-scope'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { getCommonTimezones } from '@/lib/timezone'
 import { apiErrorMessage } from '@/lib/api-errors'
@@ -120,8 +120,8 @@ function formatDateShort(value: string | null | undefined) {
 
 export default function AccountSettingsPage() {
   const { data: session, status } = useSession()
-  const { accountId: scopedAccountId = null } = useAdminScope()
-  const { data: user, isLoading: isUserLoading, error } = useSelectedUser()
+  const { accountId: scopedAccountId = null } = useTenantScope()
+  const { data: user, isLoading: isUserLoading, error } = useScopedUser()
   const queryClient = useQueryClient()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!user })
   const timezones = getCommonTimezones()

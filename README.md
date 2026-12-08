@@ -22,10 +22,10 @@ pnpm typecheck                  # type-check everything
 pnpm build                      # type-check + build everything
 
 # Deploy frontend changes
-pnpm --filter @wisecall/frontend build && pm2 restart wisecall-frontend --update-env
+pnpm --filter @wisecall/frontend build && pm2 startOrRestart ecosystem.config.js --only wisecall-frontend --update-env
 
 # Deploy backend changes
-pm2 restart wisecall-backend --update-env
+pm2 startOrRestart ecosystem.config.js --only wisecall-backend --update-env
 
 # Re-apply Asterisk migrations (safe to re-run)
 pnpm --filter @wisecall/backend setup-asterisk-db

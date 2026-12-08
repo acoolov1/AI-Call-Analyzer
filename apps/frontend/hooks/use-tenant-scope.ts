@@ -3,13 +3,12 @@
 import { useMemo } from 'react'
 import { useTenantAccountId } from '@/contexts/TenantScopeContext'
 
-export type AdminScope = {
-  userId?: string | null
+export type TenantScope = {
   accountId?: string | null
 }
 
 /** Query scope for API calls: the console's managed account, or none (the user's own account). */
-export function useAdminScope(): AdminScope {
+export function useTenantScope(): TenantScope {
   const accountId = useTenantAccountId()
   return useMemo(() => (accountId ? { accountId } : {}), [accountId])
 }

@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Inbound Routes page — native Asterisk backend.
 //
-// Rendered by app/(dashboard)/inbound-routes/page.tsx. The Inbound Routes UI (table + modal)
+// Rendered by app/console/accounts/[accountId]/inbound-routes/page.tsx. The Inbound Routes UI (table + modal)
 // talks to the per-account Asterisk tenant. Destinations are limited to an extension or hangup (native
 // Asterisk Goto / Hangup), and a DID is required (specific DIDs merge into the trunk landing
 // contexts and win over the catch-all).

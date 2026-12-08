@@ -12,11 +12,10 @@ import { isPlatformRole } from '../../utils/roles.ts';
 
 export class HomeSummaryService {
   static async resolveView(req) {
-    const requestedUserId = String(req.query?.userId || '').trim() || null;
     const requestedAccountId = String(req.query?.accountId || '').trim() || null;
 
     if (isPlatformRole(req.user?.role)) {
-      if (!requestedUserId && !requestedAccountId) {
+      if (!requestedAccountId) {
         return {
           viewType: 'empty',
           role: req.user.role,
@@ -26,7 +25,7 @@ export class HomeSummaryService {
         };
       }
 
-      const targetUserId = requestedUserId || await User.getPreferredUserIdByAccountId(requestedAccountId);
+      const targetUserId = await User.getPreferredUserIdByAccountId(requestedAccountId);
       if (!targetUserId) {
         const [account, primarySite] = await Promise.all([
           requestedAccountId ? Account.findAdminById(requestedAccountId) : null,

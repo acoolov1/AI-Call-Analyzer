@@ -2,12 +2,12 @@
 
 import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import { useAdminScope } from './use-admin-scope'
+import { useTenantScope } from './use-tenant-scope'
 import { buildApiUrl } from '@/lib/api-helpers'
 import type { HomeSummary } from '@wisecall/types'
 
 export function useHomeSummary(enabled: boolean = true) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useQuery<HomeSummary>({
     queryKey: ['home-summary', scope.accountId || null],

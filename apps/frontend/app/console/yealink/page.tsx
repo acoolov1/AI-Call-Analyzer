@@ -7,7 +7,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query'
 import Toggle from '@/components/Toggle'
 import { Eye, EyeOff } from 'lucide-react'
 import apiClient from '@/lib/api-client'
-import { useAdminScope } from '@/hooks/use-admin-scope'
+import { useTenantScope } from '@/hooks/use-tenant-scope'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useGlobalProvisionSettings, useSaveGlobalProvisionSettings } from '@/hooks/use-global-provision-settings'
 import { useUser } from '@/hooks/use-user'
@@ -73,7 +73,7 @@ const defaultProvisionSettings: ProvisionSettings = {
 
 export default function YealinkProvisionSettingsPage() {
   const { status } = useSession()
-  const adminScope = useAdminScope()
+  const tenantScope = useTenantScope()
   const { data: currentUser, isLoading: isCurrentUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const canEdit = hasPermission(myPermissions, 'yealink_provision.edit')
@@ -95,9 +95,9 @@ export default function YealinkProvisionSettingsPage() {
   const [showWebPassword, setShowWebPassword] = useState(false)
 
   const { data: logsData, isLoading: isLogsLoading } = useQuery<{ logs: ProvisionLogEntry[]; total: number }>({
-    queryKey: ['provision-logs', adminScope.accountId || null],
+    queryKey: ['provision-logs', tenantScope.accountId || null],
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/yealink/provision-logs?limit=50', adminScope)
+      const url = buildApiUrl('/api/v1/yealink/provision-logs?limit=50', tenantScope)
       const { data } = await apiClient.get(url)
       return data
     },
@@ -165,7 +165,6 @@ export default function YealinkProvisionSettingsPage() {
       setMessage('Provision server settings saved successfully.')
       setMessageType('success')
       queryClient.invalidateQueries({ queryKey: ['user'] })
-      queryClient.invalidateQueries({ queryKey: ['selected-user'] })
     } catch (error) {
       const msg = apiErrorMessage(error, 'Failed to save provision settings.')
       setMessage(msg)

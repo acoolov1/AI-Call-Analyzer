@@ -1,16 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { useAdminScope } from './use-admin-scope'
+import { useTenantScope } from './use-tenant-scope'
 import type { AsteriskInboundRoute, AsteriskInboundRoutesResponse, AsteriskInboundRouteInput } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/inbound-routes'
 
 /** List the current account's Asterisk inbound routes (and its tenant identity). */
 export function useAsteriskInboundRoutes(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useQuery<AsteriskInboundRoutesResponse>({
-    queryKey: ['asterisk-inbound-routes', scope.userId || null, scope.accountId || null],
+    queryKey: ['asterisk-inbound-routes', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl(BASE, scope))
       return data.data
@@ -23,7 +23,7 @@ export function useAsteriskInboundRoutes(options?: { enabled?: boolean }) {
 
 export function useCreateAsteriskInboundRoute() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (payload: AsteriskInboundRouteInput) => {
       const { data } = await apiClient.post(buildApiUrl(BASE, scope), payload)
@@ -35,7 +35,7 @@ export function useCreateAsteriskInboundRoute() {
 
 export function useUpdateAsteriskInboundRoute() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: AsteriskInboundRouteInput }) => {
       const { data } = await apiClient.patch(buildApiUrl(`${BASE}/${id}`, scope), input)
@@ -47,7 +47,7 @@ export function useUpdateAsteriskInboundRoute() {
 
 export function useDeleteAsteriskInboundRoute() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string) => {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${id}`, scope))

@@ -45,7 +45,6 @@ router.get('/extensions/:id/devices/:deviceId/secret', AsteriskExtensionControll
 router.post('/extensions/:id/devices/:deviceId/regenerate-secret', AsteriskExtensionController.regenerateDeviceSecret);
 router.post('/extensions/:id/webphone/enable', AsteriskExtensionController.webphoneEnable);
 router.post('/extensions/:id/webphone/disable', AsteriskExtensionController.webphoneDisable);
-router.get('/extensions/:id/webphone/credentials', AsteriskExtensionController.webphoneCredentials);
 router.delete('/extensions/:id', AsteriskExtensionController.remove);
 
 // --- Per-account trunks (external SIP provider lines, promoted Trunks page) ---

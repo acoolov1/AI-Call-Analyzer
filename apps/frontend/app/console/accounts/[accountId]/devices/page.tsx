@@ -5,8 +5,8 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { useUser } from '@/hooks/use-user'
-import { useSelectedUser } from '@/hooks/use-selected-user'
-import { useAdminScope } from '@/hooks/use-admin-scope'
+import { useScopedUser } from '@/hooks/use-scoped-user'
+import { useTenantScope } from '@/hooks/use-tenant-scope'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useAccountSites } from '@/hooks/use-account-management'
@@ -170,7 +170,7 @@ export default function DevicesPage() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()
-  const adminScope = useAdminScope()
+  const tenantScope = useTenantScope()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const isPlatformAdmin = isSuperAdmin(currentUser)
   const isAllowed = isPlatformAdmin || hasPermission(myPermissions, 'devices.view')
@@ -179,9 +179,9 @@ export default function DevicesPage() {
   const canViewExtensions = isPlatformAdmin || hasPermission(myPermissions, 'extensions.view')
   const showClientNetworkColumns = isPlatformAdmin
   const showDownloadAction = isPlatformAdmin
-  const effectiveAccountId = adminScope.accountId || currentUser?.accountId || null
+  const effectiveAccountId = tenantScope.accountId || currentUser?.accountId || null
   const { data: accountSettings } = useAccountSettings(effectiveAccountId)
-  const { data: selectedUser } = useSelectedUser()
+  const { data: selectedUser } = useScopedUser()
   const globalProvision = accountSettings?.provisionSettings
   const siteAccountId = effectiveAccountId
   const { data: adminSites = [] } = useAdminSites(siteAccountId, {
@@ -291,9 +291,9 @@ export default function DevicesPage() {
   }, [sites])
 
   const { data: pbxExtData } = useQuery<{ extensions: PbxExtensionOption[] }>({
-    queryKey: ['pbx-extensions-list', adminScope.accountId || null],
+    queryKey: ['pbx-extensions-list', tenantScope.accountId || null],
     queryFn: async () => {
-      const url = buildApiUrl('/api/v1/integrations/asterisk/extensions', adminScope)
+      const url = buildApiUrl('/api/v1/integrations/asterisk/extensions', tenantScope)
       const { data } = await apiClient.get<{ data?: { extensions?: AsteriskExtension[] } }>(url)
       const list = (data?.data?.extensions || []).map((e) => ({
         extensionId: String(e.extension ?? '').trim(),
@@ -714,7 +714,7 @@ export default function DevicesPage() {
 
   const handleDownload = useCallback(async (deviceId: string, mac: string, isAta?: boolean, make?: string | null) => {
     try {
-      const response = await downloadDeviceConfig(deviceId, adminScope)
+      const response = await downloadDeviceConfig(deviceId, tenantScope)
       const disposition = response.headers['content-disposition'] || ''
       const filenameMatch = disposition.match(/filename=\"?([^\"]+)\"?/)
       const fallbackExt = isAta ? ((make === 'Adtran') ? 'txt' : 'ini') : 'cfg'
@@ -728,7 +728,7 @@ export default function DevicesPage() {
     } catch (e) {
       setNotification({ type: 'error', message: apiErrorMessage(e, 'Failed to download config.') })
     }
-  }, [adminScope])
+  }, [tenantScope])
 
   if (status === 'loading' || isUserLoading || isPermsLoading || status === 'unauthenticated' || !isAllowed) {
     return <div />

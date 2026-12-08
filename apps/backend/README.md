@@ -16,4 +16,4 @@ The WiseCall API server (Node + Express), served at `api.wisecall.co` and run by
 
 ## Notes
 - Secrets live in `.env` (never committed). `WISECALL_CRED_SECRET` must never be removed or changed; it decrypts stored SIP credentials.
-- Restart: `pm2 restart wisecall-backend --update-env`
+- Restart (from the repo root): `pm2 startOrRestart ecosystem.config.js --only wisecall-backend --update-env`

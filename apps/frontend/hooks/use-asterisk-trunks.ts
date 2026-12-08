@@ -1,16 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { useAdminScope } from './use-admin-scope'
+import { useTenantScope } from './use-tenant-scope'
 import type { AsteriskTrunk, AsteriskTrunksResponse, AsteriskAvailableSystemTrunksResponse, AsteriskTrunkInput, AsteriskTrunkSecretReveal, AsteriskTrunkStatusMap } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/trunks'
 
 /** List the current account's Asterisk trunks (and its tenant identity). */
 export function useAsteriskTrunks(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useQuery<AsteriskTrunksResponse>({
-    queryKey: ['asterisk-trunks', scope.userId || null, scope.accountId || null],
+    queryKey: ['asterisk-trunks', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl(BASE, scope))
       return data.data
@@ -23,9 +23,9 @@ export function useAsteriskTrunks(options?: { enabled?: boolean }) {
 
 /** Poll live reachability (online/offline) for the tenant's trunks. */
 export function useAsteriskTrunkStatuses(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useQuery<AsteriskTrunkStatusMap>({
-    queryKey: ['asterisk-trunk-status', scope.userId || null, scope.accountId || null],
+    queryKey: ['asterisk-trunk-status', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl(`${BASE}/status`, scope))
       return data.data
@@ -38,7 +38,7 @@ export function useAsteriskTrunkStatuses(options?: { enabled?: boolean }) {
 
 export function useCreateAsteriskTrunk() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (payload: AsteriskTrunkInput) => {
       const { data } = await apiClient.post(buildApiUrl(BASE, scope), payload)
@@ -50,7 +50,7 @@ export function useCreateAsteriskTrunk() {
 
 export function useUpdateAsteriskTrunk() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: AsteriskTrunkInput }) => {
       const { data } = await apiClient.patch(buildApiUrl(`${BASE}/${id}`, scope), input)
@@ -62,7 +62,7 @@ export function useUpdateAsteriskTrunk() {
 
 export function useDeleteAsteriskTrunk() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string) => {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${id}`, scope))
@@ -74,7 +74,7 @@ export function useDeleteAsteriskTrunk() {
 
 /** Reveal a trunk's decrypted auth username + password (on demand, permission-gated). */
 export function useRevealAsteriskTrunkSecret() {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string): Promise<AsteriskTrunkSecretReveal> => {
       const { data } = await apiClient.get(buildApiUrl(`${BASE}/${id}/secret`, scope))
@@ -88,9 +88,9 @@ export function useRevealAsteriskTrunkSecret() {
  * tenant is already connected. Powers the "Connect system trunk" picker.
  */
 export function useAvailableSystemTrunks(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useQuery<AsteriskAvailableSystemTrunksResponse>({
-    queryKey: ['asterisk-trunks-system-available', scope.userId || null, scope.accountId || null],
+    queryKey: ['asterisk-trunks-system-available', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl(`${BASE}/system-available`, scope))
       return data.data
@@ -104,7 +104,7 @@ export function useAvailableSystemTrunks(options?: { enabled?: boolean }) {
 /** Grant this tenant access to a system trunk (pure association). */
 export function useConnectSystemTrunk() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (trunkId: string) => {
       const { data } = await apiClient.post(buildApiUrl(`${BASE}/system/${trunkId}/access`, scope))
@@ -120,7 +120,7 @@ export function useConnectSystemTrunk() {
 /** Revoke this tenant's access to a system trunk (pure association). */
 export function useDisconnectSystemTrunk() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (trunkId: string) => {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/system/${trunkId}/access`, scope))

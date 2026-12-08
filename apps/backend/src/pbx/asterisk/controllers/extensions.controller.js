@@ -614,23 +614,6 @@ export class AsteriskExtensionController {
     }
   }
 
-  /** GET /integrations/asterisk/extensions/:id/webphone/credentials — dialer creds. */
-  static async webphoneCredentials(req, res, next) {
-    try {
-      ensureConfigured();
-      await requirePermission(req, 'extensions.edit');
-      const tenant = await resolveTenant(req);
-      const ext = await AsteriskExtension.getById(req.params.id);
-      if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
-      await requireExtensionTypePermission(req, ext.type, 'edit');
-      ensureWebphoneAllowed(ext);
-      const creds = await buildWebphoneCredentials(tenant, ext.id);
-      res.json({ success: true, data: creds });
-    } catch (error) {
-      next(error);
-    }
-  }
-
   /** DELETE /integrations/asterisk/extensions/:id */
   static async remove(req, res, next) {
     try {

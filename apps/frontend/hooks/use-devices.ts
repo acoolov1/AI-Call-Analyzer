@@ -1,11 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import { useAdminScope } from './use-admin-scope'
+import { useTenantScope } from './use-tenant-scope'
 import { buildApiUrl } from '@/lib/api-helpers'
 import type { DevicesListResponse, CreateDeviceParams, UpdateDeviceParams } from '@wisecall/types'
 
 export function useDevicesList(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useQuery<DevicesListResponse>({
     queryKey: ['devices-list', scope.accountId || null],
@@ -22,7 +22,7 @@ export function useDevicesList(options?: { enabled?: boolean }) {
 
 export function useCreateDevice() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useMutation({
     mutationFn: async (params: CreateDeviceParams) => {
@@ -39,7 +39,7 @@ export function useCreateDevice() {
 
 export function useUpdateDevice() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useMutation({
     mutationFn: async (params: UpdateDeviceParams) => {
@@ -57,7 +57,7 @@ export function useUpdateDevice() {
 
 export function useDeleteDevice() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useMutation({
     mutationFn: async (deviceId: string) => {

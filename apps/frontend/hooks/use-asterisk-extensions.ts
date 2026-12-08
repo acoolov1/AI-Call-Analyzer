@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { useAdminScope } from './use-admin-scope'
+import { useTenantScope } from './use-tenant-scope'
 import type { AsteriskExtension, AsteriskExtensionsResponse, AsteriskExtensionInput, AsteriskExtensionUpdateInput, AsteriskSecretReveal, AsteriskExtensionStatusMap, AsteriskAddDeviceInput, AsteriskMyWebphone, AsteriskWebphoneGlobalConfig } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/extensions'
@@ -12,9 +12,9 @@ const BASE = '/api/v1/integrations/asterisk/extensions'
  * resolved on the backend by assigned_user_id.
  */
 export function useMyAsteriskWebphone(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useQuery<AsteriskMyWebphone>({
-    queryKey: ['my-asterisk-webphone', scope.userId || null, scope.accountId || null],
+    queryKey: ['my-asterisk-webphone', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl('/api/v1/integrations/asterisk/webphone/me', scope))
       return (data?.data as AsteriskMyWebphone) || { enabled: false }
@@ -43,9 +43,9 @@ export function useWebphoneGlobalConfig(options?: { enabled?: boolean }) {
 
 /** Poll live registration status (online/offline) for the tenant's extensions. */
 export function useAsteriskExtensionStatuses(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useQuery<AsteriskExtensionStatusMap>({
-    queryKey: ['asterisk-extension-status', scope.userId || null, scope.accountId || null],
+    queryKey: ['asterisk-extension-status', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl(`${BASE}/status`, scope))
       return data.data
@@ -59,9 +59,9 @@ export function useAsteriskExtensionStatuses(options?: { enabled?: boolean }) {
 
 /** List the current account's Asterisk extensions (and its tenant identity). */
 export function useAsteriskExtensions(options?: { enabled?: boolean }) {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useQuery<AsteriskExtensionsResponse>({
-    queryKey: ['asterisk-extensions', scope.userId || null, scope.accountId || null],
+    queryKey: ['asterisk-extensions', scope.accountId || null],
     queryFn: async () => {
       const { data } = await apiClient.get(buildApiUrl(BASE, scope))
       return data.data
@@ -74,7 +74,7 @@ export function useAsteriskExtensions(options?: { enabled?: boolean }) {
 
 export function useCreateAsteriskExtension() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (payload: AsteriskExtensionInput) => {
       const { data } = await apiClient.post(buildApiUrl(BASE, scope), payload)
@@ -87,7 +87,7 @@ export function useCreateAsteriskExtension() {
 /** Edit an existing extension (type, owner, name, voicemail, transport). */
 export function useUpdateAsteriskExtension() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: AsteriskExtensionUpdateInput }) => {
       const { data } = await apiClient.patch(buildApiUrl(`${BASE}/${id}`, scope), input)
@@ -99,7 +99,7 @@ export function useUpdateAsteriskExtension() {
 
 export function useDeleteAsteriskExtension() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string) => {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${id}`, scope))
@@ -111,7 +111,7 @@ export function useDeleteAsteriskExtension() {
 
 /** Reveal an extension's decrypted SIP secret (on demand, permission-gated). */
 export function useRevealAsteriskSecret() {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string): Promise<AsteriskSecretReveal> => {
       const { data } = await apiClient.get(buildApiUrl(`${BASE}/${id}/secret`, scope))
@@ -123,7 +123,7 @@ export function useRevealAsteriskSecret() {
 /** Generate a new SIP secret and re-apply the tenant config. */
 export function useRegenerateAsteriskSecret() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string): Promise<{ data: AsteriskSecretReveal; warning?: string }> => {
       const { data } = await apiClient.post(buildApiUrl(`${BASE}/${id}/regenerate-secret`, scope), {})
@@ -136,7 +136,7 @@ export function useRegenerateAsteriskSecret() {
 /** Add an additional SIP device to an extension (VitalPBX multi-device model). */
 export function useAddAsteriskDevice() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async ({ extId, input }: { extId: string; input: AsteriskAddDeviceInput }) => {
       const { data } = await apiClient.post(buildApiUrl(`${BASE}/${extId}/devices`, scope), input)
@@ -149,7 +149,7 @@ export function useAddAsteriskDevice() {
 /** Remove a (non-primary) device from an extension. */
 export function useRemoveAsteriskDevice() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async ({ extId, deviceId }: { extId: string; deviceId: string }) => {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${extId}/devices/${deviceId}`, scope))
@@ -161,7 +161,7 @@ export function useRemoveAsteriskDevice() {
 
 /** Reveal a single device's decrypted SIP secret. */
 export function useRevealAsteriskDeviceSecret() {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async ({ extId, deviceId }: { extId: string; deviceId: string }): Promise<AsteriskSecretReveal> => {
       const { data } = await apiClient.get(buildApiUrl(`${BASE}/${extId}/devices/${deviceId}/secret`, scope))
@@ -173,7 +173,7 @@ export function useRevealAsteriskDeviceSecret() {
 /** Regenerate a single device's SIP secret and re-apply the tenant config. */
 export function useRegenerateAsteriskDeviceSecret() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async ({ extId, deviceId }: { extId: string; deviceId: string }): Promise<{ data: AsteriskSecretReveal; warning?: string }> => {
       const { data } = await apiClient.post(buildApiUrl(`${BASE}/${extId}/devices/${deviceId}/regenerate-secret`, scope), {})
@@ -186,7 +186,7 @@ export function useRegenerateAsteriskDeviceSecret() {
 /** Enable the browser webphone for an extension (ensures its "<base>-wp" WebRTC device). */
 export function useEnableAsteriskWebphone() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string) => {
       const { data } = await apiClient.post(buildApiUrl(`${BASE}/${id}/webphone/enable`, scope), {})
@@ -199,7 +199,7 @@ export function useEnableAsteriskWebphone() {
 /** Disable the browser webphone for an extension (removes its "<base>-wp" device). */
 export function useDisableAsteriskWebphone() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
   return useMutation({
     mutationFn: async (id: string) => {
       const { data } = await apiClient.post(buildApiUrl(`${BASE}/${id}/webphone/disable`, scope), {})
@@ -209,14 +209,3 @@ export function useDisableAsteriskWebphone() {
   })
 }
 
-/**
- * Open the shared SIP.js dialer for an extension's webphone in a popup. The dialer fetches
- * its credentials from the Asterisk credentials endpoint (src=asterisk&extId=<id>), carrying
- * the current admin scope so it resolves to the right tenant.
- */
-export function launchAsteriskWebphone(extensionId: string, scope: { userId?: string | null; accountId?: string | null }) {
-  const params = new URLSearchParams({ src: 'asterisk', extId: extensionId })
-  if (scope.userId) params.set('userId', scope.userId)
-  if (scope.accountId) params.set('accountId', scope.accountId)
-  window.open(`/webphone?${params.toString()}`, `asterisk-webphone-${extensionId}`, 'width=420,height=680,noopener,noreferrer')
-}

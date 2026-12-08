@@ -54,8 +54,8 @@ export class User {
    * This is used by middleware to avoid pulling the full user profile on every request.
    */
   static async getAuthContext(userId) {
-    // Guard against non-UUID inputs (e.g. the admin "account:<id>" scope sentinel),
-    // which would otherwise raise a Postgres 22P02 invalid-uuid error.
+    // Guard against non-UUID inputs, which would otherwise raise a Postgres 22P02
+    // invalid-uuid error.
     if (!isValidUuid(userId)) {
       return null;
     }

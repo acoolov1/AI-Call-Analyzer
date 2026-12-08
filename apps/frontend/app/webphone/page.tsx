@@ -194,24 +194,9 @@ export default function WebphonePage() {
     let cancelled = false
     ;(async () => {
       try {
-        // Registers an Asterisk extension's WebRTC device. Admin scope (userId/accountId) is
-        // forwarded so the backend resolves the right tenant.
-        //   - With ?extId=<id>: register that specific extension's webphone (admin/test launch
-        //     from the Extensions page).
-        //   - Without it: register the CURRENT user's OWN webphone (top-left sidebar launcher),
-        //     resolved by assigned_user_id.
-        const params = new URLSearchParams(window.location.search)
-        const extId = params.get('extId')
-        const scopeQs = new URLSearchParams()
-        const userId = params.get('userId')
-        const accountId = params.get('accountId')
-        if (userId) scopeQs.set('userId', userId)
-        if (accountId) scopeQs.set('accountId', accountId)
-        const qs = scopeQs.toString()
-        const base = extId
-          ? `/api/v1/integrations/asterisk/extensions/${encodeURIComponent(extId)}/webphone/credentials`
-          : '/api/v1/integrations/asterisk/webphone/my-credentials'
-        const { data } = await apiClient.get(`${base}${qs ? `?${qs}` : ''}`)
+        // Registers the signed-in user's own webphone (the sidebar launcher), resolved on the
+        // backend by the extension's assigned user.
+        const { data } = await apiClient.get('/api/v1/integrations/asterisk/webphone/my-credentials')
         if (cancelled) return
         await buildAndStart(data.data as Creds)
       } catch (e) {

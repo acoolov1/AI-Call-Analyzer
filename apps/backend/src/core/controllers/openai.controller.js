@@ -1,33 +1,13 @@
 import { OpenAIService } from '../services/openai.service.js';
 import { logger } from '../../utils/logger.ts';
-import { ForbiddenError } from '../../utils/errors.ts';
 
 export class OpenAIController {
   /**
-   * Helper to get target user ID (supports admin access)
-   */
-  static getTargetUserId(req) {
-    const requestedUserId = req.query.userId;
-    
-    if (!requestedUserId) {
-      return req.user.id;
-    }
-    
-    if (!req.user.isAdmin) {
-      throw new ForbiddenError('Only admins can access other users\' settings');
-    }
-    
-    logger.info({ adminId: req.user.id, targetUserId: requestedUserId }, 'Admin accessing OpenAI settings');
-    return requestedUserId;
-  }
-
-  /**
    * Test OpenAI connection
-   * Supports ?userId=xxx query param for admins
    */
   static async testConnection(req, res, next) {
     try {
-      const userId = OpenAIController.getTargetUserId(req);
+      const userId = req.user.id;
       const { apiKey, whisperModel, gptModel } = req.body;
       
       // If no API key provided in request, try to get saved one

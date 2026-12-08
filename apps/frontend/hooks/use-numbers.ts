@@ -2,14 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
-import { useAdminScope } from './use-admin-scope'
+import { useTenantScope } from './use-tenant-scope'
 import { buildApiUrl } from '@/lib/api-helpers'
 import type { NumbersListResponse, SaveNumberParams } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/numbers'
 
 export function useNumbersList() {
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useQuery<NumbersListResponse>({
     queryKey: ['numbers-list', scope.accountId || null],
@@ -24,7 +24,7 @@ export function useNumbersList() {
 
 export function useCreateNumber() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useMutation({
     mutationFn: async (params: SaveNumberParams) => {
@@ -40,7 +40,7 @@ export function useCreateNumber() {
 
 export function useUpdateNumber() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useMutation({
     mutationFn: async ({ id, params }: { id: string; params: SaveNumberParams }) => {
@@ -56,7 +56,7 @@ export function useUpdateNumber() {
 
 export function useDeleteNumber() {
   const queryClient = useQueryClient()
-  const scope = useAdminScope()
+  const scope = useTenantScope()
 
   return useMutation({
     mutationFn: async (id: string) => {

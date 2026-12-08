@@ -1,34 +1,13 @@
 /**
- * Helper to build API URL with optional scope query parameters for admin access
+ * Adds the console's managed account (?accountId=) to an API path. Without one, the
+ * request acts on the signed-in user's own account.
  */
-export function buildApiUrl(
-  path: string,
-  scope?:
-    | string
-    | null
-    | {
-        userId?: string | null
-        accountId?: string | null
-      }
-): string {
-  if (!scope) {
-    return path;
-  }
-
-  const params = new URLSearchParams()
-  if (typeof scope === 'string') {
-    params.set('userId', scope)
-  } else {
-    if (scope.userId) params.set('userId', scope.userId)
-    if (scope.accountId) params.set('accountId', scope.accountId)
-  }
-
-  const encoded = params.toString()
-  if (!encoded) {
+export function buildApiUrl(path: string, scope?: { accountId?: string | null } | null): string {
+  if (!scope?.accountId) {
     return path
   }
 
   const separator = path.includes('?') ? '&' : '?'
-  return `${path}${separator}${encoded}`
+  return `${path}${separator}accountId=${encodeURIComponent(scope.accountId)}`
 }
 

@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Users page — native Asterisk accounts.
 //
-// Rendered by app/(dashboard)/users/page.tsx. It presents the Users UI (table + create/edit
+// Rendered by app/console/accounts/[accountId]/users/page.tsx. It presents the Users UI (table + create/edit
 // modal) and reuses the SAME core identity backend (account members live in the core DB — name,
 // email, role, status, site, timezone, app/portal access are platform identity, not PBX
 // data, so they are never duplicated).
@@ -96,8 +96,8 @@ export default function AsteriskUsersView() {
   const targetAccountId = effectiveAccountId
   const timezones = useMemo(() => getCommonTimezones(), [])
 
-  // Identity (core): super-admins use the admin-members API; account users use the
-  // account-scoped API. Both honor the selected account so impersonation works correctly.
+  // Identity (core): platform admins use the admin-members API; account users use the
+  // account-scoped API. Both target the account being managed.
   const adminMembersQuery = usePrimaryAccountMembers(targetAccountId, {
     enabled: !!targetAccountId && isPlatformAdmin,
   })

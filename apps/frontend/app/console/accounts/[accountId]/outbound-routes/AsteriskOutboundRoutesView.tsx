@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Outbound Routes page — native Asterisk backend.
 //
-// Rendered by app/(dashboard)/outbound-routes/page.tsx. The Outbound Routes UI (table + wide
+// Rendered by app/console/accounts/[accountId]/outbound-routes/page.tsx. The Outbound Routes UI (table + wide
 // modal with dial patterns + ordered trunk failover) talks to the per-account Asterisk tenant. Native
 // Asterisk dialplan: each pattern becomes `exten => _<prefix><match>` dialed to the ordered
 // trunks; the dialed prefix is stripped and `prepend` concatenated. Per-extension access is
