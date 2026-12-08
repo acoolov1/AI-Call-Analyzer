@@ -22,11 +22,11 @@ export default function ConsoleSidebar() {
     ...(superAdmin ? [{ href: '/console/admins', label: 'Admins', icon: Shield }] : []),
     ...(can('permissions.view') || can('permissions.edit') ? [{ href: '/console/permissions', label: 'Permissions', icon: Lock }] : []),
     ...(can('asterisk_servers.manage') ? [{ href: '/console/servers', label: 'Asterisk Servers', icon: Server }] : []),
-    ...(can('system_monitor.view') ? [{ href: '/console/system', label: 'System Monitor', icon: ServerCog }] : []),
     ...(isAdmin(currentUser) || can('email_integration.view') || can('email_integration.edit') ? [{ href: '/console/email', label: 'Email Integration', icon: Mail }] : []),
     ...(can('yealink_provision.view') ? [{ href: '/console/yealink', label: 'Yealink Provision', icon: Phone }] : []),
     ...(can('webphone_settings.view') ? [{ href: '/console/webphone', label: 'Webphone', icon: Smartphone }] : []),
     ...(can('openai_integration.view') ? [{ href: '/console/openai', label: 'OpenAI Integration', icon: Brain }] : []),
+    ...(can('system_monitor.view') ? [{ href: '/console/system', label: 'System Monitor', icon: ServerCog }] : []),
   ]
 
   const name = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ').trim()
