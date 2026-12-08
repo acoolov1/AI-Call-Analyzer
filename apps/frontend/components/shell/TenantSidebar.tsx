@@ -1,9 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  ArrowLeft,
   Home,
   Users,
   Phone,
@@ -48,10 +46,6 @@ export default function TenantSidebar({ accountId }: { accountId: string }) {
 
   return (
     <SidebarFrame footer={<UserCard title={account?.name || 'Account'} name="Managed from the console" email={account?.billingEmail || ''} />}>
-      <Link href="/console/accounts" className={styles.backLink}>
-        <ArrowLeft size={15} />
-        All accounts
-      </Link>
       <div className={styles.tenantHeader}>
         <div className={styles.tenantName}>{account?.name || 'Loading account...'}</div>
         <div className={styles.tenantMeta}>

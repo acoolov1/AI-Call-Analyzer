@@ -142,7 +142,6 @@ export default function AdminAccountsOverviewPage() {
       )
       setModalOpen(false)
       resetForm()
-      router.push(`/console/accounts/${created.id}`)
     } catch (error) {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to create account.') })
     }
@@ -156,8 +155,6 @@ export default function AdminAccountsOverviewPage() {
       setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to update sign-up setting.') })
     }
   }
-
-  const manageAccount = (accountId: string) => router.push(`/console/accounts/${accountId}`)
 
   return (
     <>
@@ -251,13 +248,14 @@ export default function AdminAccountsOverviewPage() {
                         <Building2 size={16} />
                       </div>
                       <div>
-                        <button
-                          type="button"
+                        <a
+                          href={`/console/accounts/${account.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="account-link"
-                          onClick={() => manageAccount(account.id)}
                         >
                           {account.name}
-                        </button>
+                        </a>
                         <div className="identity-subtitle">{account.billingEmail || account.phone || account.slug}</div>
                       </div>
                     </div>
@@ -299,13 +297,14 @@ export default function AdminAccountsOverviewPage() {
                   <td>{account.subscriptionTier}</td>
                   <td>
                     <div className="row-actions">
-                      <button
-                        type="button"
+                      <a
+                        href={`/console/accounts/${account.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="icon-action"
-                        onClick={() => manageAccount(account.id)}
                       >
                         Manage
-                      </button>
+                      </a>
                     </div>
                   </td>
                 </tr>
@@ -577,15 +576,10 @@ export default function AdminAccountsOverviewPage() {
           flex: 0 0 36px;
         }
         .account-link {
-          padding: 0;
-          border: none;
-          background: transparent;
           color: #37352f;
           font-size: 13px;
           font-weight: 600;
-          font-family: inherit;
-          cursor: pointer;
-          text-align: left;
+          text-decoration: none;
         }
         .account-link:hover {
           color: var(--app-accent-hover);
@@ -648,6 +642,7 @@ export default function AdminAccountsOverviewPage() {
           display: inline-flex;
           align-items: center;
           gap: 6px;
+          text-decoration: none;
         }
         .ghost-btn:hover:not(:disabled), .icon-action:hover:not(:disabled) { background: #f7f6f3; }
         .ghost-btn:disabled, .icon-action:disabled { opacity: 0.6; cursor: not-allowed; }

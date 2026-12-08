@@ -347,21 +347,6 @@
   text-transform: uppercase;
 }
 
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 16px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--app-accent);
-  text-decoration: none;
-}
-
-.backLink:hover {
-  color: var(--app-accent-hover);
-}
-
 .tenantHeader {
   padding: 4px 16px 10px;
   border-bottom: 1px solid #eceae4;
