@@ -269,7 +269,6 @@ export interface AsteriskTrunk {
   expiration: number
   qualifyFrequency: number
   maxChannels: number | null
-  outboundCid: string
   context: string
   disabled: boolean
   extra: Record<string, unknown>
@@ -308,7 +307,6 @@ export interface AsteriskTrunkInput {
   expiration?: number
   qualifyFrequency?: number
   maxChannels?: number | null
-  outboundCid?: string
   context?: string
   disabled?: boolean
 }

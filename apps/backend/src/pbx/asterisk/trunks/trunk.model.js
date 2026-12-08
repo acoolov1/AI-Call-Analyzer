@@ -49,7 +49,6 @@ function baseFields(row) {
     expiration: row.expiration,
     qualifyFrequency: row.qualify_frequency,
     maxChannels: row.max_channels,
-    outboundCid: row.outbound_cid || '',
     context: row.context || '',
     disabled: row.disabled,
     extra: row.extra || {},
@@ -77,7 +76,7 @@ function mapInternal(row) {
 const SELECT = `
   SELECT id, scope, tenant_id, server_id, name, tech, sip_server, sip_server_port, auth_mode,
          auth_username, auth_password, register, from_domain, from_user, match_hosts, codecs,
-         transport, expiration, qualify_frequency, max_channels, outbound_cid, context,
+         transport, expiration, qualify_frequency, max_channels, context,
          disabled, extra, created_at, updated_at
   FROM trunks
 `;
@@ -107,7 +106,6 @@ function toColumns(input, { partial = false } = {}) {
   if (input.expiration !== undefined) set('expiration', Number(input.expiration) || 300);
   if (input.qualifyFrequency !== undefined) set('qualify_frequency', Number(input.qualifyFrequency) || 60);
   if (input.maxChannels !== undefined) set('max_channels', input.maxChannels ? Number(input.maxChannels) : null);
-  if (input.outboundCid !== undefined) set('outbound_cid', input.outboundCid || null);
   if (input.context !== undefined) set('context', input.context || null);
   if (input.disabled !== undefined) set('disabled', Boolean(input.disabled));
   if (input.extra !== undefined) set('extra', JSON.stringify(input.extra || {}));

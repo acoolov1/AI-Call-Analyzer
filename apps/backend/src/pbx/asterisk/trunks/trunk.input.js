@@ -53,7 +53,6 @@ export function parseTrunkBody(b, { partial = false } = {}) {
   if (b.expiration !== undefined) out.expiration = Number(b.expiration) || 300;
   if (b.qualifyFrequency !== undefined) out.qualifyFrequency = Number(b.qualifyFrequency) || 60;
   if (b.maxChannels !== undefined) out.maxChannels = b.maxChannels ? Number(b.maxChannels) : null;
-  if (b.outboundCid !== undefined) out.outboundCid = String(b.outboundCid || '').trim();
   if (b.context !== undefined) out.context = String(b.context || '').trim();
   if (b.disabled !== undefined) out.disabled = Boolean(b.disabled);
   if (b.extra !== undefined && typeof b.extra === 'object') out.extra = b.extra;
