@@ -10,6 +10,8 @@
  *   [<prefix>route-<id>]
  *     exten => _<prefix><match>,1,...        ; prefix dialed, then stripped via ${EXTEN:n}
  *      same => n,Dial(PJSIP/<prepend>${EXTEN:n}@<trunk>,60)   ; ordered trunks = failover
+ *   Caller ID: the calling extension's outbound CID (endpoint channel variable) wins, else
+ *   the route's CID, else whatever the endpoint presents (see outbound-cid.js).
  *
  * CLASS OF SERVICE (VitalPBX-style): an extension's endpoint lands in its class context,
  * which `include`s the base internal context + the routes the class allows:
@@ -27,6 +29,8 @@
  *   [<prefix>from-trunk] / [from-system-trunk]
  *     exten => <did>[/<cid>],1,Goto(<prefix>internal,<ext>,1)   ; or Hangup()
  */
+
+import { OUTBOUND_CID_VAR, configOutboundCid } from './outbound-cid.js';
 
 const HEADER = '; Managed by wisecall. Do not edit by hand (regenerated on apply).\n';
 const SYSTEM_TRUNK_CONTEXT = 'from-system-trunk';
@@ -86,6 +90,15 @@ function buildNoRouteContext(tenant) {
  *   classes: [{ id, slug, isDefault, routeIds:[] }]
  * `trunkObjects` is the ordered list of resolved PJSIP object names (service resolves + filters).
  */
+/** Dialplan step that sets the outbound caller ID number (extension CID, else route CID). */
+function callerIdStep(route) {
+  const extCid = `\${${OUTBOUND_CID_VAR}}`;
+  const hasExtCid = `$["${extCid}"!=""]`;
+  const routeCid = configOutboundCid(route.outboundCid);
+  if (routeCid) return ` same => n,Set(CALLERID(num)=\${IF(${hasExtCid}?${extCid}:${routeCid})})\n`;
+  return ` same => n,ExecIf(${hasExtCid}?Set(CALLERID(num)=${extCid}))\n`;
+}
+
 function buildRouting(tenant, routes, classes) {
   let out = `${HEADER}; Outbound routes + classes of service for tenant ${tenant.tenantIdTag}\n`;
   const internal = internalContext(tenant);
@@ -107,9 +120,7 @@ function buildRouting(tenant, routes, classes) {
       // Strip the dialed prefix (${EXTEN:<prefixLen>}) and prepend any carrier digits.
       const dialNum = `${prepend}\${EXTEN:${prefix.length}}`;
       out += `exten => ${matchExten},1,NoOp(wisecall ${tenant.tenantIdTag} out ${route.name} -> \${EXTEN})\n`;
-      if (route.outboundCid) {
-        out += ` same => n,Set(CALLERID(num)=${route.outboundCid})\n`;
-      }
+      out += callerIdStep(route);
       if (trunks.length) {
         for (const t of trunks) {
           out += ` same => n,Dial(PJSIP/${dialNum}@${t},60)\n`;

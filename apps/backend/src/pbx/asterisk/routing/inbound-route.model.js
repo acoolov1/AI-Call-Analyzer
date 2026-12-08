@@ -88,6 +88,15 @@ export class AsteriskInboundRoute {
     return res.rows.length ? res.rows[0].tenant_id : null;
   }
 
+  /** Routes in the tenant that send calls to `extension`. */
+  static async listByExtension(tenantId, extension) {
+    const res = await asteriskQuery(
+      `${SELECT} WHERE tenant_id = $1 AND dest_type = 'extension' AND dest_value = $2 ORDER BY did ASC, cid ASC`,
+      [tenantId, String(extension).trim()]
+    );
+    return res.rows.map(mapRoute);
+  }
+
   static async create(input) {
     const cols = toColumns({ ...input }, { partial: false });
     cols.tenant_id = input.tenantId;

@@ -57,11 +57,16 @@ The frontend has two separate areas, each with its own layout and sidebar (`comp
 - Platform pages: `/console/accounts`, `/console/users` (customer users), `/console/admins` (platform
   staff), `/console/permissions`, `/console/servers`, `/console/system`, `/console/email`,
   `/console/yealink`, `/console/webphone`, `/console/openai`
-- One customer account: `/console/accounts/[accountId]` is that account's home. Its pages sit under
-  it: `users`, `extensions`, `devices`, `numbers`, `inbound-routes`, `outbound-routes`,
-  `class-of-service`, `trunks`, `ivr`, `ring-groups`, `recordings`, `announcements`, `music-on-hold`,
-  `wakeup-calls`, `billing`, `settings`, `tenant`.
-- Inside an account, `TenantScopeProvider` supplies the account id and `useAdminScope()` adds
+- Account administration: `/console/accounts/details/[id]` (opened from the account name) holds the
+  platform-only controls: summary and plan, the Asterisk tenant, per-member permission overrides,
+  deactivate and delete. It keeps the console sidebar.
+- One customer account's workspace: `/console/accounts/[accountId]` (opened with Manage) is that
+  account's home. Its pages sit under it: `users`, `extensions`, `devices`, `numbers`,
+  `inbound-routes`, `outbound-routes`, `class-of-service`, `trunks`, `ivr`, `ring-groups`,
+  `recordings`, `announcements`, `music-on-hold`, `wakeup-calls`, `billing`, `settings`.
+  `settings` renders the same `components/account/AccountSettingsView` as the customer's
+  `/settings/account`.
+- Inside an account, `TenantScopeProvider` supplies the account id and `useTenantScope()` adds
   `?accountId=` to every API call. The URL is the only thing that selects the account.
 
 `/` sends platform staff to `/console/accounts` and everyone else to `/home`. Old URLs (`/admin/...`,

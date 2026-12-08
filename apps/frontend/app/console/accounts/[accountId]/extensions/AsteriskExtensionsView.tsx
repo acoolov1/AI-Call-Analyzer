@@ -740,7 +740,7 @@ export default function AsteriskExtensionsView() {
                 value={form.outboundCid}
                 onChange={(e) => setForm((p) => ({ ...p, outboundCid: e.target.value }))}
               />
-              <span className="field-hint">Overrides trunk caller ID for outbound calls</span>
+              <span className="field-hint">Caller ID for this extension&apos;s outbound calls. Takes priority over the route&apos;s caller ID.</span>
             </div>
 
             <div className="modal-field">

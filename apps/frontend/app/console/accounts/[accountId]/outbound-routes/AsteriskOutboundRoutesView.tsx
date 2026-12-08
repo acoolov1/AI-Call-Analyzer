@@ -275,7 +275,7 @@ export default function AsteriskOutboundRoutesView() {
             <div className="modal-field">
               <label>Outbound CID</label>
               <input type="text" className="text-input" placeholder="Override caller ID (optional)" value={form.outboundCid} onChange={(e) => setForm((p) => ({ ...p, outboundCid: e.target.value }))} />
-              <span className="field-hint">Overrides the trunk caller ID for calls on this route.</span>
+              <span className="field-hint">Caller ID for calls on this route. An extension with its own outbound CID uses that instead.</span>
             </div>
 
             <div className="section-divider"><span>Dial Patterns</span></div>

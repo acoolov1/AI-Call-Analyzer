@@ -19,6 +19,8 @@
  * ring-enabled device via Dial(PJSIP/dev1&PJSIP/dev2,...).
  */
 
+import { OUTBOUND_CID_VAR, configOutboundCid } from '../routing/outbound-cid.js';
+
 /** Per-tenant voicemail context, e.g. t1003-vm (contextPrefix already ends with '-'). */
 export function voicemailContext(tenant) {
   return `${tenant.contextPrefix}vm`;
@@ -120,6 +122,7 @@ function buildEndpoint(tenant, exts) {
     // `cosSlug` is resolved by the service (null cos_id -> the tenant's default class).
     const context = `${tenant.contextPrefix}cos-${ext.cosSlug || 'default'}`;
     const cidName = (ext.displayName || ext.extension).replace(/"/g, '');
+    const outboundCid = configOutboundCid(ext.outboundCid);
     for (const d of devicesOf(ext)) {
       const id = d.sipUsername;
       const codecs = (d.codecs || DEFAULT_CODECS).trim();
@@ -133,6 +136,8 @@ function buildEndpoint(tenant, exts) {
       out += `disallow=all\n`;
       out += `allow=${codecs}\n`;
       out += `callerid="${cidName}" <${ext.extension}>\n`;
+      // Applied by the outbound route dialplan only; internal calls keep the extension number.
+      if (outboundCid) out += `set_var=${OUTBOUND_CID_VAR}=${outboundCid}\n`;
       // NAT traversal + media handling. Asterisk's raw defaults
       // (rewrite_contact=no, rtp_symmetric=no, direct_media=yes) break phones behind NAT:
       // Asterisk would try to reach the phone's private LAN IP (from the Contact header),

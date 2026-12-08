@@ -2,6 +2,7 @@ import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { listTenantTrunks } from '../trunks/trunk.service.js';
+import { parseOutboundCid } from '../routing/outbound-cid.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
@@ -33,7 +34,7 @@ function parseRouteBody(body, allowedTrunkIds, { partial = false } = {}) {
     if (!name) throw new BadRequestError('Route name is required.');
     out.name = name;
   }
-  if (b.outboundCid !== undefined) out.outboundCid = String(b.outboundCid || '').trim() || null;
+  if (b.outboundCid !== undefined) out.outboundCid = parseOutboundCid(b.outboundCid);
 
   if (!partial || b.patterns !== undefined) {
     const raw = Array.isArray(b.patterns) ? b.patterns : [];

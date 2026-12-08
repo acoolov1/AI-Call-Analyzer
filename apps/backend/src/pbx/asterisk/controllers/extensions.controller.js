@@ -2,6 +2,8 @@ import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
+import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
+import { parseOutboundCid } from '../routing/outbound-cid.js';
 import { getExtensionStatuses } from '../extensions/extension.service.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
@@ -257,6 +259,7 @@ export class AsteriskExtensionController {
 
       // Class of Service (optional): must be one of the tenant's classes; null = default.
       const cosId = await resolveCosId(tenant.id, b.cosId);
+      const outboundCid = parseOutboundCid(b.outboundCid);
 
       const created = await AsteriskExtension.create({
         tenantId: tenant.id,
@@ -265,7 +268,7 @@ export class AsteriskExtensionController {
         assignedUserId,
         displayName: b.displayName || '',
         email: b.email || null,
-        outboundCid: b.outboundCid || null,
+        outboundCid,
         voicemailEnabled,
         voicemailPin: voicemailEnabled ? voicemailPin : null,
         cosId,
@@ -340,7 +343,7 @@ export class AsteriskExtensionController {
 
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
       if (b.email !== undefined) patch.email = String(b.email || '') || null;
-      if (b.outboundCid !== undefined) patch.outboundCid = String(b.outboundCid || '') || null;
+      if (b.outboundCid !== undefined) patch.outboundCid = parseOutboundCid(b.outboundCid);
       if (b.cosId !== undefined) patch.cosId = await resolveCosId(tenant.id, b.cosId);
 
       if (b.voicemailEnabled !== undefined) {
@@ -624,6 +627,15 @@ export class AsteriskExtensionController {
       const ext = await AsteriskExtension.getById(req.params.id);
       if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
       await requireExtensionTypePermission(req, ext.type, 'delete');
+      // Calls routed to a deleted extension would just drop, so the routes must move first.
+      const inbound = await AsteriskInboundRoute.listByExtension(tenant.id, ext.extension);
+      if (inbound.length) {
+        const numbers = inbound.map((route) => (route.cid ? `${route.did} (caller ${route.cid})` : route.did));
+        throw new BadRequestError(
+          `Extension ${ext.extension} still receives calls from ${numbers.join(', ')}. ` +
+          'Point those numbers somewhere else in Numbers or Inbound Routes, then delete the extension.'
+        );
+      }
       await AsteriskExtension.remove(ext.id);
       await applyTenantConfig(tenant.id);
       res.json({ success: true });
