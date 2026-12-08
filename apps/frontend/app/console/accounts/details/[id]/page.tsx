@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, ExternalLink, ShieldCheck } from 'lucide-react'
-import type { AdminMember, AsteriskServerStatus, AsteriskTenant, AsteriskTenantStatus, PermissionEntry } from '@wisecall/types'
+import type { AdminMember, PermissionEntry } from '@wisecall/types'
 import { useUser } from '@/hooks/use-user'
 import { isAdmin, isSuperAdmin } from '@/lib/permissions'
 import {
@@ -16,8 +16,8 @@ import {
 } from '@/hooks/use-admin-accounts'
 import { useAdminMembers } from '@/hooks/use-admin-members'
 import { usePermissionsCatalog, useMemberOverrides, useSaveMemberOverrides, useMyPermissions, hasPermission } from '@/hooks/use-permissions'
-import { useAsteriskTenant } from '@/hooks/use-asterisk-tenant'
 import { TenantScopeProvider } from '@/contexts/TenantScopeContext'
+import AccountTenantDetails from '@/components/account/AccountTenantDetails'
 import { getPermissionDisplayLabel, getPermissionModuleLabel } from '@/lib/permission-definitions'
 import { formatMemberName, formatRole, getDisplayEmail } from '@/lib/member-display'
 import { apiErrorMessage } from '@/lib/api-errors'
@@ -28,17 +28,6 @@ type OverrideState = 'inherit' | 'allow' | 'deny'
 
 function formatDate(value: string | null | undefined) {
   return value ? new Date(value).toLocaleDateString() : '—'
-}
-
-function healthTone(status: AsteriskServerStatus | AsteriskTenantStatus) {
-  if (status === 'online' || status === 'active') return 'status-live'
-  if (status === 'offline' || status === 'error') return 'status-inactive'
-  return 'status-muted'
-}
-
-/** Must sit inside a TenantScopeProvider so the tenant lookup targets the account being viewed. */
-function ScopedTenant({ children }: { children: (query: ReturnType<typeof useAsteriskTenant>) => ReactNode }) {
-  return <>{children(useAsteriskTenant())}</>
 }
 
 export default function ConsoleAccountDetailsPage() {
@@ -193,52 +182,6 @@ export default function ConsoleAccountDetailsPage() {
     }
   }
 
-  const renderTenant = (tenant: AsteriskTenant | null, isLoading: boolean) => {
-    if (isLoading) return <div className="empty-state">Loading tenant...</div>
-    if (!tenant) {
-      return (
-        <div className="notice error">
-          This account has no Asterisk tenant. Tenants are created with the account when its server is reachable.
-        </div>
-      )
-    }
-    return (
-      <div className="detail-grid">
-        <div className="detail-item">
-          <span className="field-label">Status</span>
-          {healthBadge(tenant.status)}
-        </div>
-        <div className="detail-item">
-          <span className="field-label">Tenant code</span>
-          <span className="mono">{tenant.tenantCode}</span>
-        </div>
-        <div className="detail-item">
-          <span className="field-label">SIP domain</span>
-          <span className="mono">{tenant.domain}</span>
-        </div>
-        <div className="detail-item">
-          <span className="field-label">Context prefix</span>
-          <span className="mono">{tenant.contextPrefix}</span>
-        </div>
-        <div className="detail-item">
-          <span className="field-label">Server</span>
-          <span className="inline-row">
-            {tenant.server?.name || '—'}
-            {tenant.server && healthBadge(tenant.server.status)}
-          </span>
-        </div>
-        <div className="detail-item">
-          <span className="field-label">Asterisk version</span>
-          <span className="mono">{tenant.server?.asteriskVersion || 'unknown'}</span>
-        </div>
-      </div>
-    )
-  }
-
-  const healthBadge = (status: AsteriskServerStatus | AsteriskTenantStatus) => (
-    <span className={`status-badge ${healthTone(status)}`}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>
-  )
-
   const groupedPermissions: Array<[string, PermissionEntry[]]> = Object.entries(
     (permMatrix?.permissions || [])
       .filter((perm) => perm.category === 'client')
@@ -337,7 +280,7 @@ export default function ConsoleAccountDetailsPage() {
             </div>
           </div>
           <TenantScopeProvider accountId={account.id}>
-            <ScopedTenant>{({ data, isLoading }) => renderTenant(data?.tenant ?? null, isLoading)}</ScopedTenant>
+            <AccountTenantDetails />
           </TenantScopeProvider>
         </div>
 
@@ -559,7 +502,6 @@ export default function ConsoleAccountDetailsPage() {
         .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; margin-top: 16px; }
         .detail-item { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #37352f; }
         .field-label { font-size: 11px; font-weight: 600; color: #787774; text-transform: uppercase; letter-spacing: 0.4px; }
-        .mono { font-family: monospace; }
         .detail-item select {
           border: 1px solid #e9e9e7; border-radius: 6px; padding: 7px 10px; background: #fff;
           font-size: 13px; color: #37352f; font-family: inherit;
@@ -597,7 +539,7 @@ export default function ConsoleAccountDetailsPage() {
         }
         .status-live, .role-account_owner { background: var(--app-accent-soft-bg); color: var(--app-accent-hover); }
         .status-inactive { background: #fce8e6; color: #c0362c; }
-        .status-muted, .role-user { background: rgba(55,53,47,0.09); color: #37352f; }
+        .role-user { background: rgba(55,53,47,0.09); color: #37352f; }
         .role-account_admin { background: #fef3c7; color: #92400e; }
         .danger-card { border-color: #f0b8b4; }
         .danger-grid { display: grid; gap: 14px; margin-top: 8px; }
