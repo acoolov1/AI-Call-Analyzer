@@ -4,6 +4,7 @@ import { mintTenantCode, buildTenantIdentity } from './tenant-code.js';
 import { pickServerForNewTenant } from '../servers/placement.service.js';
 import { applyTenantConfig, removeTenantConfig } from '../apply.service.js';
 import { execOnce } from '../connection/ssh.client.js';
+import { AppError } from '../../../utils/errors.ts';
 import { logger } from '../../../utils/logger.ts';
 
 /**
@@ -79,14 +80,25 @@ export async function provisionTenant({ accountId, preferredServerId = null, for
   }
 }
 
-/** Tear down a tenant's on-server config and remove its mapping. */
+/**
+ * Remove a tenant's config from its server, then its mapping. When the config can't be
+ * removed nothing is deleted: the folder would stay loaded by Asterisk, with its phones and
+ * trunks still working and nothing in wisecall managing them.
+ */
 export async function deprovisionTenant(tenantId) {
   const tenant = await AsteriskTenant.getById(tenantId);
   if (!tenant) return;
   try {
     await removeTenantConfig(tenant);
   } catch (error) {
-    logger.warn({ tenantId, error: error.message }, 'removeTenantConfig failed; removing mapping anyway');
+    // A server that no longer exists in wisecall has nothing left to clean up.
+    if (error.code !== 'NOT_FOUND') {
+      logger.error({ tenantId, error: error.message }, 'Tenant config removal failed');
+      throw new AppError(
+        `Couldn't remove the PBX tenant from its Asterisk server, so nothing was deleted. Try again once the server is reachable. (${error.message})`,
+        503
+      );
+    }
   }
   await AsteriskTenant.remove(tenantId);
 }

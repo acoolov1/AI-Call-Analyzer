@@ -3,13 +3,11 @@ import { Account } from '../models/Account.js';
 import { logger } from '../../utils/logger.ts';
 
 /**
- * Tear down a Wisecall Asterisk tenant (on-box config + local `asterisk.tenants` row) for an
- * account, if one exists, BEFORE the core account row is deleted. The on-box teardown is
- * best-effort (swallowed inside `deprovisionTenant`), but the local row removal must succeed
- * so the account delete isn't blocked by the `tenants.account_id -> core.accounts` FK
- * (ON DELETE RESTRICT). A genuine DB failure here re-throws so the caller aborts the delete
- * rather than orphaning a live tenant. No-op when the Asterisk DB isn't configured or the
- * account has no tenant.
+ * Tear down the account's Asterisk tenant (on-box config + `asterisk.tenants` row), if any,
+ * BEFORE the core account row is deleted (`tenants.account_id` is ON DELETE RESTRICT).
+ * Throws when the server can't be cleaned up, which aborts the account delete instead of
+ * leaving a live tenant behind. No-op when the Asterisk DB isn't configured or the account
+ * has no tenant.
  */
 async function deprovisionAsteriskTenantForAccount(accountId) {
   const { isAsteriskDbConfigured } = await import('../../pbx/asterisk/db.js');
@@ -44,9 +42,7 @@ export class AccountLifecycleService {
   static async deleteAccount(accountId, { deletedByUserId = null } = {}) {
     const account = await Account.findById(accountId);
 
-    // asterisk.tenants.account_id is ON DELETE RESTRICT, so the tenant goes first. The on-box
-    // teardown is best-effort; this only throws when the tenant row itself can't be removed,
-    // which aborts the delete instead of orphaning a live tenant.
+    // The tenant goes first; if its server can't be cleaned up, nothing is deleted.
     await deprovisionAsteriskTenantForAccount(accountId);
 
     const client = await getPool().connect();
