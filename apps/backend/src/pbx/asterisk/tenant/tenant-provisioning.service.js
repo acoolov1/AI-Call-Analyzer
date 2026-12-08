@@ -2,8 +2,9 @@ import { AsteriskTenant } from './tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { mintTenantCode, buildTenantIdentity } from './tenant-code.js';
 import { pickServerForNewTenant } from '../servers/placement.service.js';
-import { applyTenant, removeTenantConfig } from '../apply.service.js';
+import { removeTenantConfig } from '../apply.service.js';
 import { applyRouting } from '../routing/route.service.js';
+import { applyExtensions } from '../extensions/extension.service.js';
 import { execOnce } from '../connection/ssh.client.js';
 import { logger } from '../../../utils/logger.ts';
 
@@ -34,7 +35,7 @@ async function assertServerReachable(serverWithSecrets) {
  *      marked to take them)
  *   3. mint a globally-unique tenant code + derive its domain identity
  *   4. persist the tenant row (status=provisioning)
- *   5. push the on-server config skeleton + include chain, then reload
+ *   5. push the tenant's routing + extension config and include chain, then reload
  *   6. mark the tenant active
  */
 export async function provisionTenant({ accountId, preferredServerId = null, forSignup = false, limits = {} }) {
@@ -66,10 +67,11 @@ export async function provisionTenant({ accountId, preferredServerId = null, for
   });
 
   try {
-    await applyTenant(serverWithSecrets, tenant);
-    // Seed the default Class of Service + routing dialplan so the <prefix>cos-default
-    // context exists before any extension endpoint references it.
+    // Push the tenant's real (still empty) config so it works before anything is added:
+    // routing seeds the default Class of Service context, extensions the internal context
+    // with its feature codes (*97, *98, *43) and the voicemail context.
     await applyRouting(tenant.id);
+    await applyExtensions(tenant.id);
     return AsteriskTenant.setStatus(tenant.id, 'active');
   } catch (error) {
     logger.error({ accountId, tenantId: tenant.id, error: error.message }, 'Tenant provisioning failed');

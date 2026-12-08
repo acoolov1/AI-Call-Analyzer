@@ -88,7 +88,6 @@ mkdir -p "${WISECALL_ROOT}/includes"
 cat > "${WISECALL_ROOT}/includes/pjsip.inc" <<'EOF'
 ; Managed by wisecall.
 #include "wisecall/includes/transports.conf"
-#include "wisecall/*/pjsip.conf"
 EOF
 cat > "${WISECALL_ROOT}/includes/extensions.inc" <<'EOF'
 ; Managed by wisecall.

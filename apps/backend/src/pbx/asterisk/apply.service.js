@@ -8,8 +8,8 @@ import { getVersionProfile } from './version-profiles/index.js';
  * config includes our tree, then ask Asterisk to reload.
  *
  * On-server layout (per profile.paths.wisecallRoot, default /etc/asterisk/wisecall):
- *   /etc/asterisk/wisecall/<tenantIdTag>/pjsip.conf
- *   /etc/asterisk/wisecall/<tenantIdTag>/extensions.conf
+ *   /etc/asterisk/wisecall/<tenantIdTag>/pjsip.{auth,aor,endpoint,trunks}.conf
+ *   /etc/asterisk/wisecall/<tenantIdTag>/extensions{,.trunks,.routing,.inbound}.conf
  *   /etc/asterisk/wisecall/includes/pjsip.inc        (#includes every tenant pjsip)
  *   /etc/asterisk/wisecall/includes/extensions.inc   (#includes every tenant dialplan)
  * and a single line in stock /etc/asterisk/pjsip.conf / extensions.conf:
@@ -30,26 +30,6 @@ export function systemDir(profile) {
   return `${profile.paths.wisecallRoot}/_system`;
 }
 
-/**
- * Build the baseline per-tenant config skeleton. Phase 1 emits placeholder sections
- * (no extensions yet — those arrive in Phase 2) so the include chain is valid and
- * reloads cleanly.
- */
-export function buildTenantSkeleton(profile, tenant) {
-  const dir = tenantDir(profile, tenant);
-  const header = `; Managed by wisecall. Do not edit by hand.\n; Tenant ${tenant.tenantIdTag} (${tenant.domain})\n`;
-  return [
-    {
-      path: `${dir}/pjsip.conf`,
-      content: `${header}; PJSIP endpoints/auths/aors for this tenant are generated here in Phase 2.\n`,
-    },
-    {
-      path: `${dir}/extensions.conf`,
-      content: `${header}[${tenant.contextPrefix}internal]\n; Dialplan for this tenant is generated here in Phase 2.\n`,
-    },
-  ];
-}
-
 async function readRemote(server, path) {
   const res = await execOnce(server, `cat ${path} 2>/dev/null || true`);
   return res.stdout || '';
@@ -68,12 +48,10 @@ export async function ensureIncludeChain(server, profile) {
   //
   // Object-type split: auth, then aor, then endpoint (endpoints reference
   // the auth/aor by name; PJSIP resolves across files regardless of order, but we keep
-  // the conventional order for readability). The legacy single-file "pjsip.conf" glob is
-  // also kept so pre-generator tenant skeletons (comment-only placeholders) stay valid.
+  // the conventional order for readability).
   const pjsipInc =
     '; Managed by wisecall.\n' +
     '#include "wisecall/includes/transports.conf"\n' +
-    '#include "wisecall/*/pjsip.conf"\n' +
     '#include "wisecall/*/pjsip.auth.conf"\n' +
     '#include "wisecall/*/pjsip.aor.conf"\n' +
     '#include "wisecall/*/pjsip.endpoint.conf"\n' +
@@ -118,20 +96,6 @@ export async function reloadAsterisk(server) {
     `asterisk -rx "dialplan reload" && asterisk -rx "pjsip reload" && asterisk -rx "voicemail reload"`
   );
   return res;
-}
-
-/**
- * Apply a single tenant's config: push skeleton -> ensure includes -> reload.
- * Used by provisioning and by future "Apply Config" (save button) flows.
- */
-export async function applyTenant(serverWithSecrets, tenant) {
-  const profile = getVersionProfile(serverWithSecrets.asterisk_version || serverWithSecrets.target_version);
-  const files = buildTenantSkeleton(profile, tenant);
-  for (const file of files) {
-    await putFile(serverWithSecrets, file.path, file.content);
-  }
-  await ensureIncludeChain(serverWithSecrets, profile);
-  return reloadAsterisk(serverWithSecrets);
 }
 
 /** Remove a tenant's config tree and reload. */
