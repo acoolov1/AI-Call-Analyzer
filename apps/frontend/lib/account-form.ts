@@ -10,7 +10,6 @@ export const emptyAccountForm = {
   state: '',
   postalCode: '',
   country: '',
-  subscriptionTier: 'free',
 }
 
 export type AccountFormState = typeof emptyAccountForm
@@ -26,6 +25,5 @@ export function toAccountForm(account: AdminAccount): AccountFormState {
     state: account.state || '',
     postalCode: account.postalCode || '',
     country: account.country || '',
-    subscriptionTier: account.subscriptionTier || 'free',
   }
 }

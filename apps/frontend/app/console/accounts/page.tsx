@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Toggle from '@/components/ui/Toggle'
 import { useAdminAccounts, useCreateAdminAccount } from '@/hooks/use-admin-accounts'
@@ -269,14 +270,9 @@ export default function AdminAccountsOverviewPage() {
                         <Building2 size={16} />
                       </div>
                       <div>
-                        <a
-                          href={`/console/accounts/${account.id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="account-link"
-                        >
+                        <Link href={`/console/accounts/details/${account.id}`} className="account-link">
                           {account.name}
-                        </a>
+                        </Link>
                         <div className="identity-subtitle">{account.billingEmail || account.phone || account.slug}</div>
                       </div>
                     </div>
@@ -617,16 +613,16 @@ export default function AdminAccountsOverviewPage() {
           justify-content: center;
           flex: 0 0 36px;
         }
-        .account-link {
+        .identity-cell :global(.account-link) {
           color: #37352f;
           font-size: 13px;
           font-weight: 600;
           text-decoration: none;
         }
-        .account-link:hover {
+        .identity-cell :global(.account-link):hover {
           color: var(--app-accent-hover);
         }
-        .account-link:focus-visible {
+        .identity-cell :global(.account-link):focus-visible {
           outline: 2px solid var(--app-accent-ring);
           outline-offset: 3px;
           border-radius: 4px;

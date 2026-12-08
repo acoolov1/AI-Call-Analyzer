@@ -87,7 +87,11 @@ router.get(
 router.patch(
   '/accounts/:accountId',
   requirePerm('accounts.edit'),
-  [param('accountId').isUUID().withMessage('Invalid account id')],
+  [
+    param('accountId').isUUID().withMessage('Invalid account id'),
+    body('subscriptionTier').optional().isIn(['free', 'starter', 'pro', 'enterprise']).withMessage('Invalid plan'),
+    body('status').optional().isIn(['active', 'inactive']).withMessage('Invalid account status'),
+  ],
   AdminAccountsController.updateAccount
 );
 router.post(
@@ -195,44 +199,11 @@ router.delete(
   ],
   AdminMembersController.deleteMember
 );
-router.post(
-  '/accounts/:accountId/transfer-ownership',
-  requirePerm('accounts.edit'),
-  [
-    param('accountId').isUUID().withMessage('Invalid account id'),
-    body('newOwnerUserId').isUUID().withMessage('Valid new owner user id is required'),
-  ],
-  AdminMembersController.transferOwnership
-);
-router.post(
-  '/accounts/:accountId/members/:userId/send-portal-invite',
-  requirePerm('accounts.edit'),
-  [
-    param('accountId').isUUID().withMessage('Invalid account id'),
-    param('userId').isUUID().withMessage('Invalid user id'),
-  ],
-  AdminMembersController.sendPortalInvite
-);
 router.get(
   '/accounts/:accountId/sites',
   requirePerm('accounts.view'),
   [param('accountId').isUUID().withMessage('Invalid account id')],
   AdminSitesController.listSites
-);
-router.post(
-  '/accounts/:accountId/sites',
-  requirePerm('accounts.edit'),
-  [
-    param('accountId').isUUID().withMessage('Invalid account id'),
-    body('name').isString().trim().notEmpty().withMessage('Site name is required'),
-  ],
-  AdminSitesController.createSite
-);
-router.patch(
-  '/sites/:siteId',
-  requirePerm('accounts.edit'),
-  [param('siteId').isUUID().withMessage('Invalid site id')],
-  AdminSitesController.updateSite
 );
 
 // Public self-service sign-up switch (super admin only)

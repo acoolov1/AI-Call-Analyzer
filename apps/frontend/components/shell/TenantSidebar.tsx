@@ -19,7 +19,6 @@ import {
   AlarmClock,
   Settings,
   CreditCard,
-  Server,
 } from 'lucide-react'
 import { NavLinks, NavSection, SidebarFrame, UserCard, type NavEntry } from './SidebarFrame'
 import { useUser } from '@/hooks/use-user'
@@ -78,9 +77,8 @@ export default function TenantSidebar({ accountId }: { accountId: string }) {
         title="Account"
         pathname={pathname}
         entries={[
-          ...entry('settings', 'Account Settings', Settings, 'accounts.view'),
+          ...entry('settings', 'Account Settings', Settings, 'account_settings.view'),
           ...entry('billing', 'Billing', CreditCard, 'billing.view'),
-          ...entry('tenant', 'Tenant', Server, 'asterisk_integration.view'),
         ]}
       />
     </SidebarFrame>

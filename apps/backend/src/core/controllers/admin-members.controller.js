@@ -11,7 +11,7 @@ function ensureValid(req) {
   }
 }
 
-/** Console → account → Settings: an account's people, managed by platform staff. */
+/** Console workspace → Users: an account's people, managed by platform staff. */
 export class AdminMembersController {
   static async listAccessibleMembers(req, res, next) {
     try {
@@ -73,41 +73,6 @@ export class AdminMembersController {
         removedByUserId: req.user.id,
       });
       res.json({ success: true, data: result, message: 'Member removed successfully' });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async transferOwnership(req, res, next) {
-    try {
-      ensureValid(req);
-      const transfer = await AccountProvisioningService.transferOwnership({
-        accountId: req.params.accountId,
-        newOwnerUserId: req.body.newOwnerUserId,
-      });
-      res.json({
-        success: true,
-        data: await User.findById(transfer.newOwnerId),
-        message: 'Ownership transferred successfully',
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async sendPortalInvite(req, res, next) {
-    try {
-      ensureValid(req);
-      const result = await AccountProvisioningService.sendMemberPortalInvite({
-        accountId: req.params.accountId,
-        userId: req.params.userId,
-        createdByUserId: req.user.id,
-      });
-      res.json({
-        success: true,
-        data: await User.findById(result.userId),
-        message: 'Portal invite sent successfully',
-      });
     } catch (error) {
       next(error);
     }

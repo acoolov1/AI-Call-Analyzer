@@ -22,35 +22,4 @@ export class AdminSitesController {
       next(error);
     }
   }
-
-  static async createSite(req, res, next) {
-    try {
-      ensureValid(req);
-      const site = await Site.create({
-        ...req.body,
-        accountId: req.params.accountId,
-      });
-      res.status(201).json({
-        success: true,
-        data: site,
-        message: 'Site created successfully',
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async updateSite(req, res, next) {
-    try {
-      ensureValid(req);
-      const site = await Site.update(req.params.siteId, req.body || {});
-      res.json({
-        success: true,
-        data: site,
-        message: 'Site updated successfully',
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
 }

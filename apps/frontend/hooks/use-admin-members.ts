@@ -78,39 +78,3 @@ export function useDeleteAdminMember(accountId: string) {
     },
   })
 }
-
-export function useTransferAdminOwnership(accountId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: async (newOwnerUserId: string) => {
-      const { data } = await apiClient.post(`/api/v1/admin/accounts/${accountId}/transfer-ownership`, {
-        newOwnerUserId,
-      })
-      return data.data as User
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['admin', 'accounts', accountId, 'members'] })
-      queryClient.invalidateQueries({ queryKey: ['admin', 'accounts', accountId, 'detail'] })
-      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
-    },
-  })
-}
-
-export function useSendAdminMemberPortalInvite(accountId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: async (userId: string) => {
-      const { data } = await apiClient.post(`/api/v1/admin/accounts/${accountId}/members/${userId}/send-portal-invite`)
-      return data.data as User
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['admin', 'accounts', accountId, 'members'] })
-      queryClient.invalidateQueries({ queryKey: ['admin', 'accounts', accountId, 'detail'] })
-      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
-    },
-  })
-}

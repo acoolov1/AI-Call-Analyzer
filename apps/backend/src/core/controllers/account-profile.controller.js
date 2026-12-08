@@ -3,6 +3,10 @@ import { BadRequestError } from '../../utils/errors.ts';
 import { resolveTargetAccountId } from '../../utils/account-scope.ts';
 import { requirePermission } from '../../utils/require-permission.ts';
 
+const CUSTOMER_EDITABLE_FIELDS = [
+  'name', 'billingEmail', 'phone', 'addressLine1', 'addressLine2', 'city', 'state', 'postalCode', 'country',
+];
+
 export class AccountProfileController {
   static async getProfile(req, res, next) {
     try {
@@ -32,7 +36,12 @@ export class AccountProfileController {
         throw new BadRequestError('No account context available');
       }
 
-      await Account.update(accountId, req.body || {});
+      // Plan, status and billing integration fields are platform-managed (console only).
+      const body = req.body || {};
+      const patch = Object.fromEntries(
+        CUSTOMER_EDITABLE_FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, body[field]])
+      );
+      await Account.update(accountId, patch);
       const account = await Account.findAdminById(accountId);
       res.json({
         success: true,
