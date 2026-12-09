@@ -20,7 +20,7 @@ import {
   useUpdateAccountProfile,
   useUpdateAccountSite,
 } from '@/hooks/use-account-management'
-import type { AdminMember, AdminSite } from '@wisecall/types'
+import type { AccountMember, AdminSite } from '@wisecall/types'
 import { emptyAccountForm, toAccountForm } from '@/lib/account-form'
 
 import apiClient from '@/lib/api-client'
@@ -117,9 +117,9 @@ export default function AccountSettingsView() {
   const canViewSites = hasPermission(myPermissions, 'account_settings.sites.view')
   const canEditSites = hasPermission(myPermissions, 'account_settings.sites.edit')
   const canDeleteSites = hasPermission(myPermissions, 'account_settings.sites.delete')
-  const canViewUsers = hasPermission(myPermissions, 'account_settings.users.view')
-  const canEditUsers = hasPermission(myPermissions, 'account_settings.users.edit')
-  const canDeleteUsers = hasPermission(myPermissions, 'account_settings.users.delete')
+  const canViewUsers = hasPermission(myPermissions, 'users.view')
+  const canEditUsers = hasPermission(myPermissions, 'users.edit')
+  const canDeleteUsers = hasPermission(myPermissions, 'users.delete')
 
   const {
     data: account,
@@ -220,7 +220,7 @@ export default function AccountSettingsView() {
     || (canViewSites && isSitesLoading)
     || (canViewUsers && isMembersLoading)
 
-  function formatPortalAccess(member: AdminMember) {
+  function formatPortalAccess(member: AccountMember) {
     if (!member.canUseApp) return 'Disabled'
     if (member.portalInviteState === 'accepted') return 'Active'
     if (member.portalInviteState === 'invited_pending') return 'Invited'
@@ -283,7 +283,7 @@ export default function AccountSettingsView() {
     setMemberModalOpen(true)
   }
 
-  const openEditMemberModal = (member: AdminMember) => {
+  const openEditMemberModal = (member: AccountMember) => {
     setEditingMemberId(member.id)
     setMemberModalError(null)
     setMemberForm({
@@ -414,7 +414,7 @@ export default function AccountSettingsView() {
     }
   }
 
-  const handleDeleteMember = async (member: AdminMember) => {
+  const handleDeleteMember = async (member: AccountMember) => {
     if (member.role === 'account_owner') {
       setNotice({ type: 'error', message: 'Transfer ownership before deleting the current owner.' })
       return
@@ -429,7 +429,7 @@ export default function AccountSettingsView() {
     }
   }
 
-  const handleSendPortalInvite = async (member: AdminMember) => {
+  const handleSendPortalInvite = async (member: AccountMember) => {
     try {
       await sendPortalInviteMutation.mutateAsync(member.id)
       setNotice({

@@ -1,11 +1,14 @@
 export class AppError extends Error {
   statusCode: number;
   isOperational: boolean;
+  /** Stable machine-readable reason for clients that must react to it (sent as `code`). */
+  code?: string;
 
-  constructor(message: string, statusCode = 500, isOperational = true) {
+  constructor(message: string, statusCode = 500, isOperational = true, code?: string) {
     super(message);
     this.statusCode = statusCode;
     this.isOperational = isOperational;
+    this.code = code;
     Error.captureStackTrace(this, this.constructor);
   }
 }
@@ -28,15 +31,15 @@ export class NotFoundError extends AppError {
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Unauthorized') {
-    super(message, 401);
+  constructor(message = 'Unauthorized', code?: string) {
+    super(message, 401, true, code);
     this.name = 'UnauthorizedError';
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = 'Forbidden') {
-    super(message, 403);
+  constructor(message = 'Forbidden', code?: string) {
+    super(message, 403, true, code);
     this.name = 'ForbiddenError';
   }
 }

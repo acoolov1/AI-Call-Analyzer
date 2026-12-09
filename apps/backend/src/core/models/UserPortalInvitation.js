@@ -130,11 +130,12 @@ export class UserPortalInvitation {
     return mapRow(result.rows[0] || null);
   }
 
-  static async deleteByUserId(userId) {
+  /** Withdraw an invite to this account that hasn't been accepted yet. */
+  static async withdrawPending(userId, accountId) {
     await query(
       `DELETE FROM user_portal_invitations
-       WHERE user_id = $1`,
-      [userId]
+       WHERE user_id = $1 AND account_id = $2 AND accepted_at IS NULL`,
+      [userId, accountId]
     );
   }
 }

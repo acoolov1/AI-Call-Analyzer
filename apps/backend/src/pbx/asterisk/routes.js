@@ -26,7 +26,7 @@ router.get('/available-servers', requirePerm('asterisk_integration.view'), Aster
 // --- Per-account extensions (promoted top-level Extensions page) ---
 // Permission enforcement lives in the controller (base extensions.view|edit|delete PLUS
 // per-type extensions.users|departments|common_area|rooms.<action>). The router is
-// already behind authenticate + requireAppAccess.
+// already behind authenticate, which also checks account access.
 router.get('/extensions', AsteriskExtensionController.list);
 router.get('/extensions/status', AsteriskExtensionController.status);
 // Per-user webphone launcher (auth-only, resolved by assigned_user_id).

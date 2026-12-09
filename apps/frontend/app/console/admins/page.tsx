@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import Toggle from '@/components/ui/Toggle'
-import { useAllUsers, useCreateAdminUser, useDeleteUser, useUpdateUserAccess } from '@/hooks/use-admin'
+import { useAllUsers, useCreateAdminUser, useDeleteUser, useUpdateUserStatus } from '@/hooks/use-admin'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { Shield, Trash2 } from 'lucide-react'
@@ -18,12 +18,11 @@ export default function AdminsPage() {
   const [form, setForm] = useState({
     email: '',
     password: '',
-    canUseApp: true,
   })
 
   const { data: allUsers = [], isLoading } = useAllUsers({ enabled: isSuperAdmin(currentUser) })
   const createUserMutation = useCreateAdminUser()
-  const updateAccessMutation = useUpdateUserAccess()
+  const updateStatusMutation = useUpdateUserStatus()
   const deleteUserMutation = useDeleteUser()
 
   if (status === 'loading' || isUserLoading) {
@@ -38,7 +37,7 @@ export default function AdminsPage() {
     redirect('/console')
   }
 
-  const staff = allUsers.filter((user) => user.role === 'super_admin' || user.role === 'admin')
+  const staff = allUsers.filter((user) => Boolean(user.platformRole))
 
   const handleCreateAdmin = async () => {
     try {
@@ -46,12 +45,10 @@ export default function AdminsPage() {
         email: form.email.trim(),
         password: form.password,
         role: 'admin',
-        canUseApp: form.canUseApp,
       })
       setForm({
         email: '',
         password: '',
-        canUseApp: true,
       })
       setNotice('Platform admin created successfully.')
     } catch (error) {
@@ -59,10 +56,10 @@ export default function AdminsPage() {
     }
   }
 
-  const handleToggleAccess = async (userId: string, patch: { canUseApp?: boolean }) => {
+  const handleToggleActive = async (userId: string, active: boolean) => {
     try {
-      await updateAccessMutation.mutateAsync({ userId, ...patch })
-      setNotice('Access updated.')
+      await updateStatusMutation.mutateAsync({ userId, status: active ? 'active' : 'inactive' })
+      setNotice(active ? 'Admin reactivated.' : 'Admin deactivated.')
     } catch (error) {
       setNotice(apiErrorMessage(error, 'Failed to update access.'))
     }
@@ -106,11 +103,6 @@ export default function AdminsPage() {
               value={form.password}
               onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
             />
-            <Toggle
-              checked={form.canUseApp}
-              onChange={(canUseApp) => setForm((prev) => ({ ...prev, canUseApp }))}
-              label="Core App"
-            />
             <button
               type="button"
               className="primary-btn"
@@ -128,7 +120,7 @@ export default function AdminsPage() {
               <tr>
                 <th>Staff Member</th>
                 <th>Role</th>
-                <th>App</th>
+                <th>Status</th>
                 <th>Created</th>
                 <th className="actions-column">Actions</th>
               </tr>
@@ -148,22 +140,22 @@ export default function AdminsPage() {
                     </div>
                   </td>
                   <td>
-                    <span className={`role-badge ${user.role === 'super_admin' ? 'super' : 'admin'}`}>{user.role}</span>
+                    <span className={`role-badge ${user.platformRole === 'super_admin' ? 'super' : 'admin'}`}>{user.platformRole}</span>
                   </td>
                   <td>
-                    {user.role === 'super_admin' ? (
+                    {user.platformRole === 'super_admin' ? (
                       <span className="static-access">Always on</span>
                     ) : (
                       <Toggle
-                        checked={user.canUseApp}
-                        onChange={(canUseApp) => handleToggleAccess(user.id, { canUseApp })}
-                        label={user.canUseApp ? 'Enabled' : 'Disabled'}
+                        checked={user.status === 'active'}
+                        onChange={(active) => handleToggleActive(user.id, active)}
+                        label={user.status === 'active' ? 'Active' : 'Inactive'}
                       />
                     )}
                   </td>
                   <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</td>
                   <td>
-                    {user.role === 'super_admin' ? (
+                    {user.platformRole === 'super_admin' ? (
                       <span className="static-access">Protected</span>
                     ) : (
                       <button
@@ -274,7 +266,7 @@ export default function AdminsPage() {
         }
         .create-grid {
           display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(3, minmax(0, 1fr));
           gap: 12px;
           align-items: center;
         }

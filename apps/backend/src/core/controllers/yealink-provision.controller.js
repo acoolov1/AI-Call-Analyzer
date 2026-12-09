@@ -2,7 +2,7 @@ import { Device, normalizeMac } from '../models/Device.js';
 import { DeviceExtension } from '../models/DeviceExtension.js';
 import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
-import { User } from '../models/User.js';
+import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { Site } from '../models/Site.js';
 import { GlobalSettings } from '../models/GlobalSettings.js';
 import { AsteriskTenant } from '../../pbx/asterisk/tenant/tenant.model.js';
@@ -54,10 +54,10 @@ export class YealinkProvisionController {
         return res.status(404).send('');
       }
 
-      const fallbackContext = !device.accountId && device.userId
-        ? await User.getAuthContext(device.userId)
+      const ownerMembership = !device.accountId && device.userId
+        ? UserAccountMembership.pickActive(await UserAccountMembership.listByUserId(device.userId))
         : null;
-      const accountId = device.accountId || fallbackContext?.accountId || null;
+      const accountId = device.accountId || ownerMembership?.accountId || null;
       if (!accountId) {
         logger.error({ mac: rawMac, deviceId: device.id, userId: device.userId }, 'Provision request missing account context');
         return res.status(500).send('');

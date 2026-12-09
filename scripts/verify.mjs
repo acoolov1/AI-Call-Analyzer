@@ -58,7 +58,7 @@ for (const [url, expected] of publicChecks) {
 // 3. Data + token
 const db = new Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
-const su = (await db.query("SELECT id, email FROM core.users WHERE role = 'super_admin' ORDER BY created_at LIMIT 1")).rows[0];
+const su = (await db.query("SELECT id, email FROM core.users WHERE platform_role = 'super_admin' ORDER BY created_at LIMIT 1")).rows[0];
 const tenantRow = (await db.query(
   "SELECT account_id, (SELECT mac FROM asterisk.hardware_devices LIMIT 1) AS mac FROM asterisk.tenants WHERE status = 'active' ORDER BY created_at LIMIT 1"
 )).rows[0];

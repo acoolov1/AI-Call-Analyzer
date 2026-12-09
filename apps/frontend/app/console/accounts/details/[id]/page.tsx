@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, ExternalLink, ShieldCheck } from 'lucide-react'
-import type { AdminMember, PermissionEntry } from '@wisecall/types'
+import type { AccountMember, PermissionEntry } from '@wisecall/types'
 import { useUser } from '@/hooks/use-user'
 import { isAdmin, isSuperAdmin } from '@/lib/permissions'
 import {
@@ -14,7 +14,7 @@ import {
   useReactivateAdminAccount,
   useUpdateAdminAccount,
 } from '@/hooks/use-admin-accounts'
-import { useAdminMembers } from '@/hooks/use-admin-members'
+import { useAccountMembers } from '@/hooks/use-account-management'
 import { usePermissionsCatalog, useMemberOverrides, useSaveMemberOverrides, useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { TenantScopeProvider } from '@/contexts/TenantScopeContext'
 import AccountTenantDetails from '@/components/account/AccountTenantDetails'
@@ -48,7 +48,7 @@ export default function ConsoleAccountDetailsPage() {
 
   const enabled = isAdmin(currentUser) && canView && !!accountId
   const { data: account, isLoading: isAccountLoading } = useAdminAccount(accountId, { enabled })
-  const { data: members = [], isLoading: isMembersLoading } = useAdminMembers(accountId, { enabled })
+  const { data: members = [], isLoading: isMembersLoading } = useAccountMembers(accountId, { enabled })
   const updateAccountMutation = useUpdateAdminAccount(accountId)
   const deactivateAccountMutation = useDeactivateAdminAccount(accountId)
   const reactivateAccountMutation = useReactivateAdminAccount(accountId)
@@ -66,7 +66,7 @@ export default function ConsoleAccountDetailsPage() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
 
-  const [overridesMember, setOverridesMember] = useState<AdminMember | null>(null)
+  const [overridesMember, setOverridesMember] = useState<AccountMember | null>(null)
   const [localOverrides, setLocalOverrides] = useState<Record<string, boolean>>({})
   const { data: permMatrix } = usePermissionsCatalog({ enabled: canViewOverrides })
   const { data: memberOverrides } = useMemberOverrides(accountId, overridesMember?.id || null, {
@@ -144,7 +144,7 @@ export default function ConsoleAccountDetailsPage() {
     }
   }
 
-  const openOverrides = (member: AdminMember) => {
+  const openOverrides = (member: AccountMember) => {
     setLocalOverrides({})
     setSyncedOverrides(undefined)
     setOverridesMember(member)

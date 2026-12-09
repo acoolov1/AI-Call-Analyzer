@@ -1,60 +1,52 @@
 import { User } from '../models/User.js';
 import { logger } from '../../utils/logger.ts';
 import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
-import { decryptSecret } from '../../utils/crypto.ts';
-import { AccountSettings } from '../models/AccountSettings.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { resolveTargetUserId } from '../../utils/account-scope.ts';
 import { requirePermission } from '../../utils/require-permission.ts';
-import { isPlatformRole } from '../../utils/roles.ts';
+
+/** The profile a request reads or edits, in the request's account. */
+async function findTargetUser(req) {
+  return User.findById(await resolveTargetUserId(req), { accountId: req.user.accountId });
+}
 
 export class UserController {
   /**
    * GET /api/v1/user
-   * Get current authenticated user information
-   * Platform admins can pass ?accountId= to get that account's primary user
+   * The signed-in person in the request's account. Platform staff inside an account get
+   * that account's preferred member (the owner).
    */
   static async getCurrentUser(req, res, next) {
     try {
-      const userId = await resolveTargetUserId(req);
-      const requestedAccountId = isPlatformRole(req.user?.role)
-        ? null
-        : (String(req.query?.accountId || '').trim() || null);
-
-      if (requestedAccountId) {
-        await UserAccountMembership.switchActiveAccount(userId, requestedAccountId, { persistDefault: false });
-      }
-
-      const user = await User.findById(userId);
-
-      res.json({
-        success: true,
-        data: user,
-      });
+      res.json({ success: true, data: await findTargetUser(req) });
     } catch (error) {
       logger.error({ error: error.message, userId: req.user?.id }, 'Error fetching user');
       next(error);
     }
   }
 
-  static async switchAccount(req, res, next) {
+  /**
+   * PUT /api/v1/user/default-account
+   * The account new sessions land in. Switching accounts in one tab doesn't move other tabs:
+   * each sends its own account with every request.
+   */
+  static async setDefaultAccount(req, res, next) {
     try {
-      const accountId = String(req.body?.accountId || '').trim();
-      if (!accountId) {
-        return res.status(400).json({ success: false, message: 'accountId is required' });
-      }
-
-      if (isPlatformRole(req.user?.role)) {
+      if (req.user.isPlatformStaff) {
         throw new ForbiddenError('Platform admins open customer accounts from the console');
       }
+      const accountId = String(req.body?.accountId || '').trim();
+      if (!accountId) {
+        throw new BadRequestError('accountId is required');
+      }
 
-      await UserAccountMembership.switchActiveAccount(req.user.id, accountId, { persistDefault: false });
-      const user = await User.findById(req.user.id);
-      res.json({
-        success: true,
-        data: user,
-        message: 'Account switched successfully',
-      });
+      const membership = await UserAccountMembership.findByUserAndAccount(req.user.id, accountId);
+      const blockReason = UserAccountMembership.blockReason(membership);
+      if (blockReason) {
+        throw new BadRequestError(blockReason);
+      }
+      await UserAccountMembership.setDefault(req.user.id, accountId);
+      res.json({ success: true, data: await User.findById(req.user.id, { accountId }), message: 'Default account updated' });
     } catch (error) {
       next(error);
     }
@@ -70,28 +62,17 @@ export class UserController {
       const userId = await resolveTargetUserId(req);
       const { timezone } = req.body;
 
-      if (timezone) {
-        try {
-          Intl.DateTimeFormat(undefined, { timeZone: timezone });
-        } catch {
-          return res.status(400).json({
-            success: false,
-            message: 'Invalid timezone format. Please use IANA timezone format (e.g., America/New_York)',
-          });
-        }
-      }
-
       if (timezone === undefined) {
-        return res.status(400).json({ success: false, message: 'No valid user preference fields provided' });
+        throw new BadRequestError('No valid user preference fields provided');
+      }
+      try {
+        Intl.DateTimeFormat(undefined, { timeZone: timezone });
+      } catch {
+        throw new BadRequestError('Invalid timezone format. Please use IANA timezone format (e.g., America/New_York)');
       }
 
-      const user = await User.update(userId, { timezone });
-
-      res.json({
-        success: true,
-        data: user,
-        message: 'Preferences updated successfully',
-      });
+      await User.update(userId, { timezone });
+      res.json({ success: true, data: await findTargetUser(req), message: 'Preferences updated successfully' });
     } catch (error) {
       logger.error({ error: error.message, stack: error.stack, userId: req.user?.id }, 'Error updating preferences');
       next(error);
@@ -113,13 +94,8 @@ export class UserController {
         throw new BadRequestError('First name and last name are required');
       }
 
-      const user = await User.update(userId, { firstName, lastName });
-
-      res.json({
-        success: true,
-        data: user,
-        message: 'Profile updated successfully',
-      });
+      await User.update(userId, { firstName, lastName });
+      res.json({ success: true, data: await findTargetUser(req), message: 'Profile updated successfully' });
     } catch (error) {
       logger.error(
         { error: error.message, stack: error.stack, userId: req.user?.id },

@@ -51,7 +51,9 @@ The frontend has two separate areas, each with its own layout and sidebar (`comp
 - `/home`, `/call-history`, `/interactions`, `/voicemail`, `/settings/account` (profile, timezone, account,
   sites, users)
 - `/webphone` opens in its own window from the sidebar's Webphone button.
-- Customers who belong to several accounts switch accounts from the sidebar footer.
+- Customers who belong to several accounts switch accounts from the sidebar footer. The choice is
+  kept per browser tab (`lib/active-account.ts`) and sent as `?accountId=` by `lib/api-client`, so
+  two tabs can work in two accounts; switching also makes it the default for the next login.
 
 **Console** (`app/console/`, `ConsoleShell`): platform staff only (`super_admin`, `admin`).
 - Platform pages: `/console/accounts`, `/console/users` (customer users), `/console/admins` (platform
@@ -88,6 +90,18 @@ Account Settings has four cards. Profile is the signed-in member's own record (n
 read-only email, terms and privacy acceptance). Account is the business record (name, phone,
 address, read-only plan and status). Sites and Users follow. Account fields are only edited
 through the Account card (`PATCH /account/profile`); `PATCH /user/profile` only changes names.
+The Users card and the workspace Users page share one API, `/account/members` (`users.*`).
+
+## Users, accounts and access
+- `core.users` is the person: name, email, password, timezone, a person-wide `status`, and
+  `platform_role` (`super_admin` / `admin`) for platform staff, empty for customers.
+- `core.user_account_memberships` is the person inside one account: role, site, default flag,
+  and their own `status` and `can_use_app`, so access in one account doesn't affect another.
+- `authenticate` re-reads the user and memberships on every request and settles the account it
+  acts on (`?accountId=`, else the default). Deleted or deactivated people, deactivated
+  memberships and deactivated accounts are refused on their next request, not when the token
+  expires. Revoked sessions answer 401 `SESSION_INVALID`; a refused account answers 403
+  `ACCOUNT_ACCESS_DENIED`. Platform staff may open any account.
 
 ---
 

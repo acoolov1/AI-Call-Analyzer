@@ -1,91 +1,95 @@
 import { getPool, query } from '../../config/database.ts';
 import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
-import { isPlatformRole } from '../../utils/roles.ts';
+import { ACCOUNT_ROLES } from '../../utils/roles.ts';
 import { unassignUserExtensions } from '../services/extension-assignments.js';
 
-const TENANT_ROLE_VALUES = ['account_owner', 'account_admin', 'user'];
+const MEMBER_STATUS_VALUES = ['active', 'inactive'];
 
 function mapMembershipRow(row) {
   if (!row) return null;
   return {
     userId: row.user_id,
     accountId: row.account_id,
-    siteId: row.site_id || null,
-    role: row.role || 'user',
-    isDefault: row.is_default === true,
     accountName: row.account_name || '',
     accountStatus: row.account_status || 'active',
+    siteId: row.site_id || null,
     siteName: row.site_name || '',
     siteTimezone: row.site_timezone || 'UTC',
+    role: row.role,
+    status: row.status,
+    canUseApp: row.can_use_app === true,
+    isDefault: row.is_default === true,
     createdAt: row.created_at ? row.created_at.toISOString() : null,
     updatedAt: row.updated_at ? row.updated_at.toISOString() : null,
   };
 }
 
-function assertTenantRole(role) {
-  if (!TENANT_ROLE_VALUES.includes(role)) {
-    throw new BadRequestError(`Invalid tenant role. Must be one of: ${TENANT_ROLE_VALUES.join(', ')}`);
+function assertAccountRole(role) {
+  if (!ACCOUNT_ROLES.includes(role)) {
+    throw new BadRequestError(`Invalid account role. Must be one of: ${ACCOUNT_ROLES.join(', ')}`);
   }
 }
 
 async function setDefaultFlags(userId, accountId) {
   await query(
     `UPDATE user_account_memberships
-     SET is_default = CASE WHEN account_id = $2 THEN true ELSE false END,
+     SET is_default = (account_id = $2),
          updated_at = NOW()
      WHERE user_id = $1`,
     [userId, accountId]
   );
 }
 
-async function getPrimarySiteId(accountId) {
-  const result = await query(
-    `SELECT id
-     FROM sites
-     WHERE account_id = $1
-     ORDER BY is_primary DESC, created_at ASC
-     LIMIT 1`,
-    [accountId]
-  );
-  return result.rows[0]?.id || null;
-}
-
-async function getUserRow(userId) {
-  const result = await query('SELECT id, account_id, role FROM users WHERE id = $1 LIMIT 1', [userId]);
+async function assertSiteInAccount(siteId, accountId) {
+  if (!siteId) return;
+  const result = await query('SELECT 1 FROM sites WHERE id = $1 AND account_id = $2 LIMIT 1', [siteId, accountId]);
   if (result.rows.length === 0) {
-    throw new NotFoundError('User');
+    throw new BadRequestError('Selected site does not belong to this account');
   }
-  return result.rows[0];
 }
 
-/** Point users.account_id/site_id/role at the membership the user is working in. */
-async function setActiveMembership(userId, membership) {
-  const siteId = membership.siteId || await getPrimarySiteId(membership.accountId);
-  await query(
-    `UPDATE users
-     SET account_id = $2,
-         site_id = $3,
-         role = $4,
-         updated_at = NOW()
-     WHERE id = $1`,
-    [userId, membership.accountId, siteId, membership.role]
+async function assertNoOtherOwner(accountId, userId) {
+  const result = await query(
+    `SELECT 1 FROM user_account_memberships
+     WHERE account_id = $1 AND role = 'account_owner' AND user_id <> $2
+     LIMIT 1`,
+    [accountId, userId]
   );
-}
-
-/** Keep the active account if the user still belongs to it, otherwise fall back to the default. */
-async function syncActiveMembership(userId, preferredAccountId) {
-  const memberships = await UserAccountMembership.listByUserId(userId);
-  const next =
-    memberships.find((membership) => membership.accountId === preferredAccountId)
-    || memberships.find((membership) => membership.isDefault)
-    || memberships[0];
-  if (next) {
-    await setActiveMembership(userId, next);
+  if (result.rows.length > 0) {
+    throw new BadRequestError('This account already has an owner. Use transfer ownership instead.');
   }
-  return next || null;
 }
 
 export class UserAccountMembership {
+  /** Why the person can't work in this account right now, or null when they can. */
+  static blockReason(membership) {
+    if (!membership) return 'You do not have access to that account';
+    if (membership.accountStatus !== 'active') {
+      return 'This account has been deactivated. Contact support to restore access.';
+    }
+    if (membership.status !== 'active') return 'Your access to this account has been deactivated';
+    if (!membership.canUseApp) return 'App access is disabled for this account';
+    return null;
+  }
+
+  static isUsable(membership) {
+    return this.blockReason(membership) === null;
+  }
+
+  /**
+   * The membership a request acts in: the requested account if given (null when the person
+   * isn't a member), otherwise the default account if usable, otherwise the first usable one,
+   * otherwise the default (so callers can say why it isn't usable).
+   */
+  static pickActive(memberships, requestedAccountId = null) {
+    if (requestedAccountId) {
+      return memberships.find((membership) => membership.accountId === requestedAccountId) || null;
+    }
+    const defaultMembership = memberships.find((membership) => membership.isDefault) || memberships[0] || null;
+    if (this.isUsable(defaultMembership)) return defaultMembership;
+    return memberships.find((membership) => this.isUsable(membership)) || defaultMembership;
+  }
+
   static async listByUserId(userId) {
     const result = await query(
       `SELECT
@@ -93,6 +97,8 @@ export class UserAccountMembership {
          m.account_id,
          m.site_id,
          m.role,
+         m.status,
+         m.can_use_app,
          m.is_default,
          m.created_at,
          m.updated_at,
@@ -115,15 +121,24 @@ export class UserAccountMembership {
     return memberships.find((membership) => membership.accountId === accountId) || null;
   }
 
+  static async requireByUserAndAccount(userId, accountId) {
+    const membership = await this.findByUserAndAccount(userId, accountId);
+    if (!membership) {
+      throw new BadRequestError('User is not a member of this account');
+    }
+    return membership;
+  }
+
   /**
-   * Add or update a user's membership in an account. Owners change only through transfer
-   * ownership, so this never creates a second owner or demotes the current one.
+   * Console: add a person to an account, or change their role/site/default there. Owners
+   * change only through transfer ownership.
    */
   static async upsert({ userId, accountId, siteId = null, role, isDefault = false }) {
-    assertTenantRole(role);
+    assertAccountRole(role);
 
-    const user = await getUserRow(userId);
-    if (isPlatformRole(user.role)) {
+    const user = await query('SELECT platform_role FROM users WHERE id = $1', [userId]);
+    if (user.rows.length === 0) throw new NotFoundError('User');
+    if (user.rows[0].platform_role) {
       throw new BadRequestError('Platform staff cannot be added to customer accounts');
     }
 
@@ -131,38 +146,14 @@ export class UserAccountMembership {
     if (existing?.role === 'account_owner' && role !== 'account_owner') {
       throw new BadRequestError('Use transfer ownership to change the current owner');
     }
-    if (existing?.role !== 'account_owner' && role === 'account_owner') {
-      const owner = await query(
-        `SELECT 1 FROM user_account_memberships WHERE account_id = $1 AND role = 'account_owner' LIMIT 1`,
-        [accountId]
-      );
-      if (owner.rows.length > 0) {
-        throw new BadRequestError('This account already has an owner. Use transfer ownership instead.');
-      }
+    if (role === 'account_owner') {
+      await assertNoOtherOwner(accountId, userId);
     }
-
-    if (siteId) {
-      const siteCheck = await query(
-        'SELECT 1 FROM sites WHERE id = $1 AND account_id = $2 LIMIT 1',
-        [siteId, accountId]
-      );
-      if (siteCheck.rows.length === 0) {
-        throw new BadRequestError('Selected site does not belong to this account');
-      }
-    }
+    await assertSiteInAccount(siteId, accountId);
 
     await query(
-      `INSERT INTO user_account_memberships (
-         user_id,
-         account_id,
-         site_id,
-         role,
-         is_default,
-         created_at,
-         updated_at
-       ) VALUES (
-         $1, $2, $3, $4, $5, NOW(), NOW()
-       )
+      `INSERT INTO user_account_memberships (user_id, account_id, site_id, role, is_default, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
        ON CONFLICT (user_id, account_id) DO UPDATE SET
          site_id = EXCLUDED.site_id,
          role = EXCLUDED.role,
@@ -171,18 +162,61 @@ export class UserAccountMembership {
       [userId, accountId, siteId, role, isDefault]
     );
 
-    if (isDefault) {
+    const memberships = await this.listByUserId(userId);
+    if (isDefault || !memberships.some((membership) => membership.isDefault)) {
       await setDefaultFlags(userId, accountId);
     }
+    return this.findByUserAndAccount(userId, accountId);
+  }
 
-    await syncActiveMembership(userId, user.account_id || accountId);
+  /** Change a member's role, site, status or app access in one account. */
+  static async update(userId, accountId, patch = {}) {
+    const membership = await this.requireByUserAndAccount(userId, accountId);
+    const next = {
+      role: patch.role ?? membership.role,
+      siteId: patch.siteId !== undefined ? patch.siteId : membership.siteId,
+      status: patch.status ?? membership.status,
+      canUseApp: patch.canUseApp ?? membership.canUseApp,
+    };
+
+    assertAccountRole(next.role);
+    if (!MEMBER_STATUS_VALUES.includes(next.status)) {
+      throw new BadRequestError('Status must be active or inactive');
+    }
+    if (typeof next.canUseApp !== 'boolean') {
+      throw new BadRequestError('App access must be true or false');
+    }
+    if (membership.role === 'account_owner' && next.role !== 'account_owner') {
+      throw new BadRequestError('Use transfer ownership to change the current owner');
+    }
+    if (membership.role !== 'account_owner' && next.role === 'account_owner') {
+      throw new BadRequestError('Use transfer ownership to make someone the owner');
+    }
+    if (next.role === 'account_owner' && next.status !== 'active') {
+      throw new BadRequestError('The account owner cannot be deactivated. Transfer ownership first.');
+    }
+    await assertSiteInAccount(next.siteId, accountId);
+
+    await query(
+      `UPDATE user_account_memberships
+       SET role = $3, site_id = $4, status = $5, can_use_app = $6, updated_at = NOW()
+       WHERE user_id = $1 AND account_id = $2`,
+      [userId, accountId, next.role, next.siteId, next.status, next.canUseApp]
+    );
+    return this.findByUserAndAccount(userId, accountId);
+  }
+
+  /** The account a new session lands in. */
+  static async setDefault(userId, accountId) {
+    await this.requireByUserAndAccount(userId, accountId);
+    await setDefaultFlags(userId, accountId);
     return this.findByUserAndAccount(userId, accountId);
   }
 
   /**
-   * Remove a user from one account they share with others. Their extensions in that account
-   * are unassigned and their overrides there go with the membership; their default and
-   * active account move to a remaining membership.
+   * Remove a person from one account they share with others. Their extensions there are
+   * unassigned, their overrides there go with the membership, and their default moves to a
+   * remaining account.
    */
   static async remove(userId, accountId) {
     const memberships = await this.listByUserId(userId);
@@ -198,25 +232,12 @@ export class UserAccountMembership {
       throw new BadRequestError('A user must keep at least one account membership');
     }
 
-    const user = await getUserRow(userId);
     await query('DELETE FROM user_account_memberships WHERE user_id = $1 AND account_id = $2', [userId, accountId]);
     await unassignUserExtensions(getPool(), userId, { accountId });
 
     if (target.isDefault) {
       await setDefaultFlags(userId, remaining[0].accountId);
     }
-    return syncActiveMembership(userId, user.account_id === accountId ? null : user.account_id);
-  }
-
-  static async switchActiveAccount(userId, accountId, { persistDefault = true } = {}) {
-    const membership = await this.findByUserAndAccount(userId, accountId);
-    if (!membership) {
-      throw new BadRequestError('You do not have access to that account');
-    }
-    await setActiveMembership(userId, membership);
-    if (persistDefault) {
-      await setDefaultFlags(userId, accountId);
-    }
-    return this.findByUserAndAccount(userId, accountId);
+    return this.findByUserAndAccount(userId, remaining[0].accountId);
   }
 }

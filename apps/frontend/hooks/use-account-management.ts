@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import type { AdminAccount, AdminMember, CreateAdminMemberPayload, UpdateAdminMemberPayload, AdminSite, AdminSitePayload, User } from '@wisecall/types'
+import type { AccountMember, AdminAccount, AdminSite, AdminSitePayload, CreateAccountMemberPayload, UpdateAccountMemberPayload } from '@wisecall/types'
 
 function scopedUrl(path: string, accountId?: string | null) {
   return buildApiUrl(path, { accountId: accountId || null })
@@ -110,7 +110,7 @@ export function useDeleteAccountSite(accountId?: string | null) {
 export function useAccountMembers(accountId?: string | null, options?: { enabled?: boolean }) {
   const key = accountId || 'current'
 
-  return useQuery<AdminMember[]>({
+  return useQuery<AccountMember[]>({
     queryKey: ['account', 'members', key],
     queryFn: async () => {
       const { data } = await apiClient.get(scopedUrl('/api/v1/account/members', accountId))
@@ -121,167 +121,89 @@ export function useAccountMembers(accountId?: string | null, options?: { enabled
   })
 }
 
-export function useCreateAccountMember(accountId?: string | null) {
-  const queryClient = useQueryClient()
+/** Sites a member can be assigned to (users.view; independent of the Sites settings permission). */
+export function useAccountMemberSites(accountId?: string | null, options?: { enabled?: boolean }) {
   const key = accountId || 'current'
 
+  return useQuery<AdminSite[]>({
+    queryKey: ['account', 'member-sites', key],
+    queryFn: async () => {
+      const { data } = await apiClient.get(scopedUrl('/api/v1/account/members/sites', accountId))
+      return data.data
+    },
+    enabled: options?.enabled ?? true,
+    retry: 1,
+  })
+}
+
+function useInvalidateMembers(accountId?: string | null) {
+  const queryClient = useQueryClient()
+  const key = accountId || 'current'
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ['account', 'members', key] })
+    queryClient.invalidateQueries({ queryKey: ['account', 'profile', key] })
+    queryClient.invalidateQueries({ queryKey: ['user'] })
+  }
+}
+
+export function useCreateAccountMember(accountId?: string | null) {
+  const invalidate = useInvalidateMembers(accountId)
+
   return useMutation({
-    mutationFn: async (payload: CreateAdminMemberPayload) => {
+    mutationFn: async (payload: CreateAccountMemberPayload) => {
       const { data } = await apiClient.post(scopedUrl('/api/v1/account/members', accountId), payload)
-      return data.data as User
+      return data.data as AccountMember
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'profile', key] })
-      queryClient.invalidateQueries({ queryKey: ['account', 'members', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
+    onSuccess: invalidate,
   })
 }
 
 export function useUpdateAccountMember(userId: string, accountId?: string | null) {
-  const queryClient = useQueryClient()
-  const key = accountId || 'current'
+  const invalidate = useInvalidateMembers(accountId)
 
   return useMutation({
-    mutationFn: async (payload: UpdateAdminMemberPayload) => {
+    mutationFn: async (payload: UpdateAccountMemberPayload) => {
       const { data } = await apiClient.patch(scopedUrl(`/api/v1/account/members/${userId}`, accountId), payload)
-      return data.data as User
+      return data.data as AccountMember
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'profile', key] })
-      queryClient.invalidateQueries({ queryKey: ['account', 'members', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
+    onSuccess: invalidate,
   })
 }
 
 export function useDeleteAccountMember(accountId?: string | null) {
-  const queryClient = useQueryClient()
-  const key = accountId || 'current'
+  const invalidate = useInvalidateMembers(accountId)
 
   return useMutation({
     mutationFn: async (userId: string) => {
       const { data } = await apiClient.delete(scopedUrl(`/api/v1/account/members/${userId}`, accountId))
       return data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'profile', key] })
-      queryClient.invalidateQueries({ queryKey: ['account', 'members', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
+    onSuccess: invalidate,
   })
 }
 
 export function useTransferAccountOwnership(accountId?: string | null) {
-  const queryClient = useQueryClient()
-  const key = accountId || 'current'
+  const invalidate = useInvalidateMembers(accountId)
 
   return useMutation({
     mutationFn: async (newOwnerUserId: string) => {
       const { data } = await apiClient.post(scopedUrl('/api/v1/account/transfer-ownership', accountId), {
         newOwnerUserId,
       })
-      return data.data as User
+      return data.data as AccountMember
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'profile', key] })
-      queryClient.invalidateQueries({ queryKey: ['account', 'members', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
+    onSuccess: invalidate,
   })
 }
 
 export function useSendAccountMemberPortalInvite(accountId?: string | null) {
-  const queryClient = useQueryClient()
-  const key = accountId || 'current'
+  const invalidate = useInvalidateMembers(accountId)
 
   return useMutation({
     mutationFn: async (userId: string) => {
       const { data } = await apiClient.post(scopedUrl(`/api/v1/account/members/${userId}/send-portal-invite`, accountId))
-      return data.data as User
+      return data.data as AccountMember
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'members', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
-  })
-}
-
-export function useAccountPrimaryMembers(accountId?: string | null, options?: { enabled?: boolean }) {
-  const key = accountId || 'current'
-
-  return useQuery<AdminMember[]>({
-    queryKey: ['account', 'primary-members', key],
-    queryFn: async () => {
-      const { data } = await apiClient.get(scopedUrl('/api/v1/account/users', accountId))
-      return data.data
-    },
-    enabled: options?.enabled ?? true,
-    retry: 1,
-  })
-}
-
-export function useAccountUserSites(accountId?: string | null, options?: { enabled?: boolean }) {
-  const key = accountId || 'current'
-
-  return useQuery<AdminSite[]>({
-    queryKey: ['account', 'user-sites', key],
-    queryFn: async () => {
-      const { data } = await apiClient.get(scopedUrl('/api/v1/account/users/sites', accountId))
-      return data.data
-    },
-    enabled: options?.enabled ?? true,
-    retry: 1,
-  })
-}
-
-export function useCreateAccountUser(accountId?: string | null) {
-  const queryClient = useQueryClient()
-  const key = accountId || 'current'
-
-  return useMutation({
-    mutationFn: async (payload: CreateAdminMemberPayload) => {
-      const { data } = await apiClient.post(scopedUrl('/api/v1/account/users', accountId), payload)
-      return data.data as User
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'primary-members', key] })
-      queryClient.invalidateQueries({ queryKey: ['account', 'user-sites', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
-  })
-}
-
-export function useUpdateAccountUser(userId: string, accountId?: string | null) {
-  const queryClient = useQueryClient()
-  const key = accountId || 'current'
-
-  return useMutation({
-    mutationFn: async (payload: UpdateAdminMemberPayload) => {
-      const { data } = await apiClient.patch(scopedUrl(`/api/v1/account/users/${userId}`, accountId), payload)
-      return data.data as User
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'primary-members', key] })
-      queryClient.invalidateQueries({ queryKey: ['account', 'user-sites', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
-  })
-}
-
-export function useDeleteAccountUser(accountId?: string | null) {
-  const queryClient = useQueryClient()
-  const key = accountId || 'current'
-
-  return useMutation({
-    mutationFn: async (userId: string) => {
-      const { data } = await apiClient.delete(scopedUrl(`/api/v1/account/users/${userId}`, accountId))
-      return data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account', 'primary-members', key] })
-      queryClient.invalidateQueries({ queryKey: ['account', 'user-sites', key] })
-      queryClient.invalidateQueries({ queryKey: ['user'] })
-    },
+    onSuccess: invalidate,
   })
 }

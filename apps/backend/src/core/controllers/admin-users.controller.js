@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { validationResult } from 'express-validator';
 import { User } from '../models/User.js';
 import { query } from '../../config/database.ts';
 import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
@@ -9,9 +10,16 @@ import { Site } from '../models/Site.js';
 import { UserLifecycleService } from '../services/user-lifecycle.service.js';
 import { isPlatformRole } from '../../utils/roles.ts';
 
+function ensureValid(req) {
+  const result = validationResult(req);
+  if (!result.isEmpty()) {
+    throw new BadRequestError(result.array().map((entry) => entry.msg).join(', '));
+  }
+}
+
 /** Only a super admin may create, change or remove platform staff (super_admin/admin). */
-function ensureCanManageRole(req, role) {
-  if (isPlatformRole(role) && req.user?.role !== 'super_admin') {
+function ensureCanManage(req, user) {
+  if (user.platformRole && req.user?.role !== 'super_admin') {
     throw new ForbiddenError('Super Admin access required to manage platform admins');
   }
 }
@@ -19,23 +27,11 @@ function ensureCanManageRole(req, role) {
 export class AdminUsersController {
   /**
    * GET /api/v1/admin/users
-   * Every user, with the accounts they belong to.
+   * Everyone, with the accounts they belong to.
    */
   static async listUsers(req, res, next) {
     try {
-      const users = await User.findAll();
-      res.json({
-        success: true,
-        data: users.map((user) => ({
-          ...user,
-          accounts: (user.accessibleAccounts || []).map((account) => ({
-            accountId: account.accountId,
-            accountName: account.accountName,
-            role: account.role,
-            isDefault: account.isDefault,
-          })),
-        })),
-      });
+      res.json({ success: true, data: await User.findAll() });
     } catch (error) {
       next(error);
     }
@@ -46,11 +42,7 @@ export class AdminUsersController {
    */
   static async getUser(req, res, next) {
     try {
-      const user = await User.findById(req.params.userId);
-      res.json({
-        success: true,
-        data: { ...user, accountMemberships: user.accessibleAccounts || [] },
-      });
+      res.json({ success: true, data: await User.findById(req.params.userId) });
     } catch (error) {
       next(error);
     }
@@ -65,7 +57,7 @@ export class AdminUsersController {
       if (userId === req.user.id) {
         throw new BadRequestError('You cannot delete your own account');
       }
-      ensureCanManageRole(req, (await User.findById(userId)).role);
+      ensureCanManage(req, await User.findById(userId));
 
       const result = await UserLifecycleService.deleteUser(userId, { deletedByUserId: req.user.id });
       res.json({
@@ -82,16 +74,16 @@ export class AdminUsersController {
    * POST /api/v1/admin/users
    * Create platform staff. Customer users are created inside their account.
    *
-   * Body: email, password, role ('admin' | 'super_admin'), canUseApp
+   * Body: email, password, role ('admin' | 'super_admin')
    */
   static async createUser(req, res, next) {
     try {
-      const { email, password, role, canUseApp } = req.body || {};
+      const { email, password, role } = req.body || {};
 
       if (!isPlatformRole(role)) {
         throw new BadRequestError('role must be admin or super_admin');
       }
-      ensureCanManageRole(req, role);
+      ensureCanManage(req, { platformRole: role });
       if (!email || typeof email !== 'string') {
         throw new BadRequestError('email is required');
       }
@@ -107,18 +99,9 @@ export class AdminUsersController {
       // Admin-created staff are considered email-confirmed.
       const userId = randomUUID();
       await query(
-        `INSERT INTO users (
-          id,
-          email,
-          role,
-          can_use_app,
-          password_hash,
-          email_confirmed_at,
-          timezone,
-          created_at,
-          updated_at
-        ) VALUES ($1, $2, $3, $4, $5, NOW(), 'UTC', NOW(), NOW())`,
-        [userId, normalizedEmail, role, canUseApp === true, await hashPassword(password)]
+        `INSERT INTO users (id, email, platform_role, status, password_hash, email_confirmed_at, timezone, created_at, updated_at)
+         VALUES ($1, $2, $3, 'active', $4, NOW(), 'UTC', NOW(), NOW())`,
+        [userId, normalizedEmail, role, await hashPassword(password)]
       );
 
       logger.info({ adminId: req.user.id, userId, role }, 'Platform user created');
@@ -133,37 +116,29 @@ export class AdminUsersController {
   }
 
   /**
-   * PATCH /api/v1/admin/users/:userId/access
-   * Update capability flags.
+   * PATCH /api/v1/admin/users/:userId/status
+   * Activate or deactivate a person everywhere. Takes effect on their next request.
    */
-  static async updateUserAccess(req, res, next) {
+  static async updateUserStatus(req, res, next) {
     try {
+      ensureValid(req);
       const { userId } = req.params;
-      const { canUseApp } = req.body || {};
-
       if (userId === req.user.id) {
-        throw new BadRequestError('You cannot change your own access flags');
+        throw new BadRequestError('You cannot change your own status');
       }
 
-      const targetUser = await User.findById(userId);
-      if (targetUser.role === 'super_admin') {
-        throw new BadRequestError('You cannot change access flags for a Super Admin');
+      const target = await User.findById(userId);
+      if (target.platformRole === 'super_admin') {
+        throw new BadRequestError('You cannot deactivate a Super Admin');
       }
-      ensureCanManageRole(req, targetUser.role);
+      ensureCanManage(req, target);
 
-      const updates = {};
-      if (typeof canUseApp === 'boolean') updates.canUseApp = canUseApp;
-
-      if (Object.keys(updates).length === 0) {
-        throw new BadRequestError('No valid fields to update');
-      }
-
-      const updated = await User.update(userId, updates);
-
+      await User.update(userId, { status: req.body.status });
+      logger.info({ adminId: req.user.id, userId, status: req.body.status }, 'User status changed');
       res.json({
         success: true,
-        data: updated,
-        message: 'User access updated',
+        data: await User.findById(userId),
+        message: req.body.status === 'active' ? 'User activated' : 'User deactivated',
       });
     } catch (error) {
       next(error);
@@ -172,12 +147,7 @@ export class AdminUsersController {
 
   static async listUserMemberships(req, res, next) {
     try {
-      const { userId } = req.params;
-      const memberships = await UserAccountMembership.listByUserId(userId);
-      res.json({
-        success: true,
-        data: memberships,
-      });
+      res.json({ success: true, data: await UserAccountMembership.listByUserId(req.params.userId) });
     } catch (error) {
       next(error);
     }
@@ -185,33 +155,16 @@ export class AdminUsersController {
 
   static async upsertUserMembership(req, res, next) {
     try {
-      const { userId } = req.params;
-      const { accountId, siteId, role, isDefault } = req.body || {};
-
-      if (!accountId || typeof accountId !== 'string') {
-        throw new BadRequestError('accountId is required');
-      }
-      if (!role || typeof role !== 'string') {
-        throw new BadRequestError('role is required');
-      }
-
+      ensureValid(req);
+      const { accountId, siteId, role, isDefault } = req.body;
       const membership = await UserAccountMembership.upsert({
-        userId,
+        userId: req.params.userId,
         accountId,
-        siteId: typeof siteId === 'string' && siteId.trim() ? siteId.trim() : null,
+        siteId: siteId || null,
         role,
         isDefault: isDefault === true,
       });
-
-      const user = await User.findById(userId);
-      res.json({
-        success: true,
-        data: {
-          user,
-          membership,
-        },
-        message: 'User account access updated',
-      });
+      res.json({ success: true, data: membership, message: 'User account access updated' });
     } catch (error) {
       next(error);
     }
@@ -219,17 +172,10 @@ export class AdminUsersController {
 
   static async removeUserMembership(req, res, next) {
     try {
+      ensureValid(req);
       const { userId, accountId } = req.params;
       const nextMembership = await UserAccountMembership.remove(userId, accountId);
-      const user = await User.findById(userId);
-      res.json({
-        success: true,
-        data: {
-          user,
-          nextMembership,
-        },
-        message: 'User account access removed',
-      });
+      res.json({ success: true, data: nextMembership, message: 'User account access removed' });
     } catch (error) {
       next(error);
     }
@@ -237,15 +183,10 @@ export class AdminUsersController {
 
   static async listAccountSites(req, res, next) {
     try {
-      const { accountId } = req.params;
-      const sites = await Site.listByAccountId(accountId);
-      res.json({
-        success: true,
-        data: sites,
-      });
+      ensureValid(req);
+      res.json({ success: true, data: await Site.listByAccountId(req.params.accountId) });
     } catch (error) {
       next(error);
     }
   }
 }
-

@@ -7,7 +7,6 @@ import { AdminFilesystemController } from '../core/controllers/admin-filesystem.
 import { AdminFirewallController } from '../core/controllers/admin-firewall.controller.js';
 import { AdminAccountsController } from '../core/controllers/admin-accounts.controller.js';
 import { AdminSitesController } from '../core/controllers/admin-sites.controller.js';
-import { AdminMembersController } from '../core/controllers/admin-members.controller.js';
 import { AdminPermissionsController } from '../core/controllers/admin-permissions.controller.js';
 import { GlobalSettingsController } from '../core/controllers/global-settings.controller.js';
 import { requireSuperAdmin } from '../middleware/admin.middleware.js';
@@ -23,7 +22,15 @@ router.use(authenticate);
 router.get('/users', requirePerm('accounts.view'), AdminUsersController.listUsers);
 router.get('/users/:userId', requirePerm('accounts.view'), AdminUsersController.getUser);
 router.post('/users', requirePerm('accounts.edit'), AdminUsersController.createUser);
-router.patch('/users/:userId/access', requirePerm('accounts.edit'), AdminUsersController.updateUserAccess);
+router.patch(
+  '/users/:userId/status',
+  requirePerm('accounts.edit'),
+  [
+    param('userId').isUUID().withMessage('Invalid user id'),
+    body('status').isIn(['active', 'inactive']).withMessage('Status must be active or inactive'),
+  ],
+  AdminUsersController.updateUserStatus
+);
 router.delete('/users/:userId', requirePerm('accounts.delete'), AdminUsersController.deleteUser);
 router.get('/users/:userId/memberships', requirePerm('accounts.view'), AdminUsersController.listUserMemberships);
 router.put(
@@ -111,93 +118,6 @@ router.delete(
   requirePerm('accounts.delete'),
   [param('accountId').isUUID().withMessage('Invalid account id')],
   AdminAccountsController.deleteAccount
-);
-router.get(
-  '/accounts/:accountId/members',
-  requirePerm('accounts.view'),
-  [param('accountId').isUUID().withMessage('Invalid account id')],
-  AdminMembersController.listAccessibleMembers
-);
-router.get(
-  '/accounts/:accountId/primary-members',
-  requirePerm('accounts.view'),
-  [param('accountId').isUUID().withMessage('Invalid account id')],
-  AdminMembersController.listPrimaryMembers
-);
-router.post(
-  '/accounts/:accountId/members',
-  requirePerm('accounts.edit'),
-  [
-    param('accountId').isUUID().withMessage('Invalid account id'),
-    body('email')
-      .optional({ values: 'falsy' })
-      .isEmail()
-      .withMessage('Valid member email is required when App access is enabled'),
-    body('canUseApp')
-      .optional()
-      .isBoolean()
-      .withMessage('App access must be true or false'),
-    body('timezone')
-      .optional()
-      .isString()
-      .custom((value) => {
-        try {
-          Intl.DateTimeFormat(undefined, { timeZone: value });
-          return true;
-        } catch {
-          throw new Error('Invalid timezone format');
-        }
-      }),
-    body('email').custom((value, { req }) => {
-      const canUseApp = req.body?.canUseApp !== false;
-      if (canUseApp && !String(value || '').trim()) {
-        throw new Error('Valid member email is required when App access is enabled');
-      }
-      return true;
-    }),
-    body('role').optional().isIn(['account_owner', 'account_admin', 'user']).withMessage('Invalid member role'),
-    body('siteId').optional({ nullable: true }).isUUID().withMessage('Invalid site id'),
-  ],
-  AdminMembersController.createMember
-);
-router.patch(
-  '/accounts/:accountId/members/:userId',
-  requirePerm('accounts.edit'),
-  [
-    param('accountId').isUUID().withMessage('Invalid account id'),
-    param('userId').isUUID().withMessage('Invalid user id'),
-    body('email')
-      .optional({ values: 'falsy' })
-      .isEmail()
-      .withMessage('Valid member email is required when App access is enabled'),
-    body('canUseApp')
-      .optional()
-      .isBoolean()
-      .withMessage('App access must be true or false'),
-    body('timezone')
-      .optional()
-      .isString()
-      .custom((value) => {
-        try {
-          Intl.DateTimeFormat(undefined, { timeZone: value });
-          return true;
-        } catch {
-          throw new Error('Invalid timezone format');
-        }
-      }),
-    body('role').optional().isIn(['account_owner', 'account_admin', 'user']).withMessage('Invalid member role'),
-    body('siteId').optional({ nullable: true }).isUUID().withMessage('Invalid site id'),
-  ],
-  AdminMembersController.updateMember
-);
-router.delete(
-  '/accounts/:accountId/members/:userId',
-  requirePerm('accounts.delete'),
-  [
-    param('accountId').isUUID().withMessage('Invalid account id'),
-    param('userId').isUUID().withMessage('Invalid user id'),
-  ],
-  AdminMembersController.deleteMember
 );
 router.get(
   '/accounts/:accountId/sites',

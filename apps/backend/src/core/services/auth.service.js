@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { config } from '../../config/env.ts';
 import { query } from '../../config/database.ts';
 import { User } from '../models/User.js';
+import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { BadRequestError, UnauthorizedError } from '../../utils/errors.ts';
 
 // -----------------------------------------------------------------------------------------
@@ -60,19 +61,17 @@ export async function login(email, password) {
   if (!row || !(await verifyPassword(password, row.password_hash))) {
     throw new UnauthorizedError('Invalid email or password');
   }
-  if (row.can_use_app === false) {
-    throw new UnauthorizedError('App access is disabled for this user');
+  if (row.status !== 'active') {
+    throw new UnauthorizedError('This user has been deactivated');
   }
-  if ((row.status || 'active') !== 'active') {
-    throw new UnauthorizedError('This account is inactive');
-  }
-  // Account-level lockout: a deactivated account (accounts.status !== 'active') blocks login
-  // entirely for its tenant users. Super admins are exempt. This keys off the same status
-  // flag the admin "Deactivate/Reactivate Account" action toggles, so reactivating an
-  // account instantly restores login with no extra state to clean up.
-  const accountActive = !row.account_status || row.account_status === 'active';
-  if (row.role !== 'super_admin' && !accountActive) {
-    throw new UnauthorizedError('This account has been deactivated. Contact support to restore access.');
+  // Customers need at least one account they may work in; sign-in lands in their default
+  // account, or the first usable one. The same check runs on every request afterwards.
+  if (!row.platform_role) {
+    const memberships = await UserAccountMembership.listByUserId(row.id);
+    const blockReason = UserAccountMembership.blockReason(UserAccountMembership.pickActive(memberships));
+    if (blockReason) {
+      throw new UnauthorizedError(blockReason);
+    }
   }
 
   const fullName = [row.first_name, row.last_name].filter(Boolean).join(' ').trim();

@@ -134,7 +134,6 @@ export const CLIENT_PERMISSION_MODULES: PermissionModuleDef[] = [
       { key: 'profile', label: 'Profile', actions: ['view', 'edit'] },
       { key: 'account', label: 'Account', actions: ['view', 'edit'] },
       { key: 'sites', label: 'Sites', actions: ['view', 'edit', 'delete'] },
-      { key: 'users', label: 'Users', actions: ['view', 'edit', 'delete'] },
     ],
   },
 ]

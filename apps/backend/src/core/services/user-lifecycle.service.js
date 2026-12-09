@@ -13,7 +13,7 @@ export class UserLifecycleService {
   static async deleteUser(userId, { deletedByUserId = null } = {}) {
     const user = await User.findById(userId);
 
-    if (user.role === 'super_admin') {
+    if (user.platformRole === 'super_admin') {
       throw new BadRequestError('You cannot delete a Super Admin account');
     }
 

@@ -2,133 +2,76 @@
 
 import type { ProvisionSettings } from './devices';
 
-// User type matching backend response
+export type PlatformRole = 'super_admin' | 'admin'
+export type AccountRole = 'account_owner' | 'account_admin' | 'user'
+export type MemberStatus = 'active' | 'inactive'
+
+/** A person's access to one account. */
+export interface AccountMembership {
+  accountId: string
+  accountName: string
+  accountStatus: string
+  siteId: string | null
+  siteName: string
+  siteTimezone: string
+  role: AccountRole
+  status: MemberStatus
+  canUseApp: boolean
+  isDefault: boolean
+}
+
+/**
+ * GET /user: the person plus the account the request acted on (the tab's selected account,
+ * or the default). Platform staff outside a customer account have no membership.
+ */
 export interface User {
-  id: string;
-  email: string;
-  role: 'super_admin' | 'admin' | 'account_owner' | 'account_admin' | 'user';
-  isAdmin: boolean;
-  isAccountManager?: boolean;
-  canUseApp: boolean;
-  createdAt: string;
-  updatedAt: string;
-  subscriptionTier: 'free' | 'pro' | 'enterprise';
-  stripeCustomerId?: string;
-  stripeSubscriptionId?: string;
-  timezone?: string;
-  firstName?: string;
-  lastName?: string;
-  companyName?: string;
-  accountId?: string | null;
-  siteId?: string | null;
-  accountName?: string;
-  siteName?: string;
-  tosAcceptedAt?: string | null;
-  privacyAcceptedAt?: string | null;
-  tosVersion?: string;
-  privacyVersion?: string;
+  id: string
+  email: string
+  firstName: string
+  lastName: string
+  timezone: string
+  /** Person-wide switch; inactive people cannot sign in anywhere. */
+  status: MemberStatus
+  platformRole: PlatformRole | null
+  /** The platform role, or the role in the active account. */
+  role: PlatformRole | AccountRole
+  isAdmin: boolean
+  /** May work in the active account (platform staff always may). */
+  canUseApp: boolean
+  createdAt: string
+  updatedAt: string
+  memberships: AccountMembership[]
+  membership: AccountMembership | null
+  accountId: string | null
+  accountName: string
+  siteId: string | null
+  siteName: string
+  subscriptionTier: 'free' | 'starter' | 'pro' | 'enterprise'
+  stripeCustomerId?: string
+  stripeSubscriptionId?: string
+  tosAcceptedAt?: string | null
+  privacyAcceptedAt?: string | null
+  tosVersion?: string
+  privacyVersion?: string
   billingSettings?: {
-    basePlanMonthlyChargeUsd?: number | null;
-    basePlanIncludedAudioHours?: number | null;
-  };
-  provisionSettings?: ProvisionSettings;
-  accessibleAccounts?: Array<{
-    userId?: string;
-    accountId: string;
-    siteId?: string | null;
-    role: 'account_owner' | 'account_admin' | 'user';
-    isDefault: boolean;
-    accountName: string;
-    accountStatus?: string;
-    siteName?: string;
-    siteTimezone?: string;
-  }>;
-  defaultMembership?: {
-    accountId: string;
-    siteId?: string | null;
-    role: 'account_owner' | 'account_admin' | 'user';
-    isDefault: boolean;
-    accountName: string;
-    accountStatus?: string;
-    siteName?: string;
-    siteTimezone?: string;
-  } | null;
-  defaultAccountId?: string | null;
-  defaultAccountName?: string;
-  defaultSiteId?: string | null;
-  defaultSiteName?: string;
-  defaultRole?: 'super_admin' | 'admin' | 'account_owner' | 'account_admin' | 'user';
-  activeMembership?: {
-    accountId: string;
-    siteId?: string | null;
-    role: 'account_owner' | 'account_admin' | 'user';
-    isDefault: boolean;
-    accountName: string;
-    accountStatus?: string;
-    siteName?: string;
-    siteTimezone?: string;
-  } | null;
-  activeAccountId?: string | null;
-  activeAccountName?: string;
-  activeSiteId?: string | null;
-  activeSiteName?: string;
-  activeRole?: 'super_admin' | 'admin' | 'account_owner' | 'account_admin' | 'user';
+    basePlanMonthlyChargeUsd?: number | null
+    basePlanIncludedAudioHours?: number | null
+  }
+  provisionSettings?: ProvisionSettings
 }
 
+/** Console users list: everyone, with the accounts they belong to. */
 export interface AdminUser {
-  id: string;
-  email: string;
-  role: 'super_admin' | 'admin' | 'account_owner' | 'account_admin' | 'user';
-  canUseApp: boolean;
-  accountId?: string | null;
-  siteId?: string | null;
-  subscriptionTier: string;
-  firstName?: string;
-  lastName?: string;
-  companyName?: string;
-  timezone: string;
-  createdAt: string;
-  updatedAt: string;
-  callCount: number;
-  defaultAccountId?: string | null;
-  defaultAccountName?: string;
-  defaultRole?: 'account_owner' | 'account_admin' | 'user' | 'admin' | 'super_admin';
-  activeAccountId?: string | null;
-  activeAccountName?: string;
-  activeRole?: 'account_owner' | 'account_admin' | 'user' | 'admin' | 'super_admin';
-  accounts?: Array<{
-    accountId: string;
-    accountName: string;
-    role: 'account_owner' | 'account_admin' | 'user';
-    isDefault: boolean;
-  }>;
-}
-
-export interface UserDetails extends User {
-  callCount: number;
-  accountMemberships?: Array<{
-    userId: string;
-    accountId: string;
-    siteId: string | null;
-    role: 'account_owner' | 'account_admin' | 'user';
-    isDefault: boolean;
-    accountName: string;
-    accountStatus: string;
-    siteName: string;
-    siteTimezone: string;
-  }>;
-}
-
-export interface AdminUserMembership {
-  userId: string;
-  accountId: string;
-  siteId: string | null;
-  role: 'account_owner' | 'account_admin' | 'user';
-  isDefault: boolean;
-  accountName: string;
-  accountStatus: string;
-  siteName: string;
-  siteTimezone: string;
+  id: string
+  email: string
+  firstName: string
+  lastName: string
+  timezone: string
+  status: MemberStatus
+  platformRole: PlatformRole | null
+  createdAt: string
+  updatedAt: string
+  memberships: AccountMembership[]
 }
 
 export interface AdminUserAccountSite {
@@ -217,8 +160,6 @@ export interface UpdateAdminAccountPayload extends Partial<CreateAdminAccountPay
   status?: string
 }
 
-export type AdminMemberRole = 'account_owner' | 'account_admin' | 'user'
-
 export interface MemberExtension {
   id: string
   extNumber: string
@@ -232,19 +173,20 @@ export interface MemberDevice {
   model: string
 }
 
-export interface AdminMember {
+/** One person in an account's member list; role, site, status and app access are this account's. */
+export interface AccountMember {
   id: string
   email: string
-  role: AdminMemberRole
-  status: string
+  role: AccountRole
+  status: MemberStatus
   canUseApp: boolean
+  isDefault: boolean
   firstName: string
   lastName: string
   timezone: string
-  accountId: string | null
+  accountId: string
   siteId: string | null
   siteName: string
-  callCount: number
   extensions: MemberExtension[]
   devices: MemberDevice[]
   portalInviteState: 'not_invited' | 'invited_pending' | 'accepted'
@@ -266,23 +208,23 @@ export interface AdminMember {
   updatedAt: string | null
 }
 
-export interface CreateAdminMemberPayload {
+export interface CreateAccountMemberPayload {
   email?: string
   firstName?: string
   lastName?: string
-  role: AdminMemberRole
+  role: AccountRole
   siteId?: string | null
   timezone?: string
   canUseApp?: boolean
 }
 
-export interface UpdateAdminMemberPayload {
+export interface UpdateAccountMemberPayload {
   email?: string
   firstName?: string
   lastName?: string
   timezone?: string
-  role?: AdminMemberRole
-  status?: string
+  role?: AccountRole
+  status?: MemberStatus
   siteId?: string | null
   canUseApp?: boolean
 }

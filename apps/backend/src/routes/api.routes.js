@@ -8,17 +8,16 @@ import { AccountSettingsController } from '../core/controllers/account-settings.
 import { AccountProfileController } from '../core/controllers/account-profile.controller.js';
 import { AccountSitesController } from '../core/controllers/account-sites.controller.js';
 import { AccountMembersController } from '../core/controllers/account-members.controller.js';
-import { AccountUsersController } from '../core/controllers/account-users.controller.js';
 import { HomeController } from '../core/controllers/home.controller.js';
 import asteriskRoutes from '../pbx/asterisk/routes.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { requireAppAccess } from '../middleware/app-access.middleware.js';
 import { apiRateLimiter } from '../middleware/rate-limit.middleware.js';
 import { computeEffectivePermissions } from '../utils/require-permission.ts';
 
 const router = express.Router();
 
-// Webhook routes (if any) carry their own verification and skip token auth.
+// Webhook routes (if any) carry their own verification and skip token auth. Everything else
+// is authenticated, which also checks the person may work in the request's account.
 router.use((req, res, next) => {
   if (req.path.startsWith('/webhooks/')) {
     return next();
@@ -28,15 +27,12 @@ router.use((req, res, next) => {
 
 router.use(apiRateLimiter);
 
-// Core app functionality access gate (dashboards, integrations, devices)
-router.use(['/integrations', '/devices', '/yealink', '/home'], requireAppAccess);
-
 // Home summary route
 router.get('/home/summary', HomeController.summary);
 
 // User routes
 router.get('/user', UserController.getCurrentUser);
-router.post('/user/switch-account', requireAppAccess, UserController.switchAccount);
+router.put('/user/default-account', UserController.setDefaultAccount);
 router.get('/user/permissions', async (req, res, next) => {
   try {
     const permissions = await computeEffectivePermissions(req);
@@ -45,8 +41,8 @@ router.get('/user/permissions', async (req, res, next) => {
     next(err);
   }
 });
-router.patch('/user/preferences', requireAppAccess, UserController.updatePreferences);
-router.patch('/user/profile', requireAppAccess, UserController.updateProfile);
+router.patch('/user/preferences', UserController.updatePreferences);
+router.patch('/user/profile', UserController.updateProfile);
 
 // Account settings routes (account-centric, no user piggybacking)
 router.get('/account/settings', AccountSettingsController.getSettings);
@@ -58,16 +54,12 @@ router.post('/account/sites', AccountSitesController.createSite);
 router.patch('/account/sites/:siteId', AccountSitesController.updateSite);
 router.delete('/account/sites/:siteId', AccountSitesController.deleteSite);
 router.get('/account/members', AccountMembersController.listMembers);
+router.get('/account/members/sites', AccountMembersController.listSites);
 router.post('/account/members', AccountMembersController.createMember);
 router.patch('/account/members/:userId', AccountMembersController.updateMember);
 router.delete('/account/members/:userId', AccountMembersController.deleteMember);
 router.post('/account/transfer-ownership', AccountMembersController.transferOwnership);
 router.post('/account/members/:userId/send-portal-invite', AccountMembersController.sendPortalInvite);
-router.get('/account/users', AccountUsersController.listUsers);
-router.get('/account/users/sites', AccountUsersController.listSites);
-router.post('/account/users', AccountUsersController.createUser);
-router.patch('/account/users/:userId', AccountUsersController.updateUser);
-router.delete('/account/users/:userId', AccountUsersController.deleteUser);
 
 // Asterisk routes (multi-tenant Asterisk integration)
 router.use('/integrations/asterisk', asteriskRoutes);

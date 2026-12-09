@@ -9,25 +9,29 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { USERS_NOTICE_KEY, clearFlashNotice, peekFlashNotice } from '@/lib/flash-notice'
 import { Search, UserRound } from 'lucide-react'
+import type { AccountMembership, AdminUser } from '@wisecall/types'
+import { formatRole } from '@/lib/member-display'
 
 function formatUserName(user: { firstName?: string; lastName?: string; email: string }) {
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim()
   return name || user.email
 }
 
-function formatAccounts(accounts?: Array<{ accountName: string; isDefault: boolean }>) {
-  if (!accounts || accounts.length === 0) return 'No accounts'
-  return accounts
-    .map((account) => (account.isDefault ? `${account.accountName} (Default)` : account.accountName))
+function formatAccounts(memberships: AccountMembership[]) {
+  if (memberships.length === 0) return 'No accounts'
+  return memberships
+    .map((membership) => (membership.isDefault ? `${membership.accountName} (Default)` : membership.accountName))
     .join(', ')
 }
 
-function formatRole(role?: string) {
-  return role || 'user'
+function defaultRole(user: AdminUser) {
+  const membership = user.memberships.find((entry) => entry.isDefault) || user.memberships[0]
+  return membership ? formatRole(membership.role) : ''
 }
 
-function isActiveUser(user: { canUseApp: boolean }) {
-  return user.canUseApp !== false
+/** Person-wide status; access to a single account is managed in that account's Users page. */
+function isActiveUser(user: AdminUser) {
+  return user.status === 'active'
 }
 
 export default function AdminUsersOverviewPage() {
@@ -75,7 +79,7 @@ export default function AdminUsersOverviewPage() {
     return null
   }
 
-  const tenantUsers = allUsers.filter((user) => user.role !== 'super_admin' && user.role !== 'admin')
+  const tenantUsers = allUsers.filter((user) => !user.platformRole)
   const searchedUsers = tenantUsers.filter((user) => {
     const query = searchQuery.trim().toLowerCase()
     if (!query) return true
@@ -83,8 +87,8 @@ export default function AdminUsersOverviewPage() {
     const values = [
       formatUserName(user),
       user.email,
-      user.defaultRole || user.role,
-      ...(user.accounts || []).map((account) => account.accountName),
+      defaultRole(user),
+      ...user.memberships.map((membership) => membership.accountName),
     ]
 
     return values.some((value) => String(value || '').toLowerCase().includes(query))
@@ -181,9 +185,9 @@ export default function AdminUsersOverviewPage() {
                       </div>
                     </div>
                   </td>
-                  <td>{formatRole(user.defaultRole || user.role)}</td>
+                  <td>{defaultRole(user)}</td>
                   <td>
-                    <div className="accounts-cell">{formatAccounts(user.accounts)}</div>
+                    <div className="accounts-cell">{formatAccounts(user.memberships)}</div>
                   </td>
                   <td>
                     <span className={`status-badge ${isActiveUser(user) ? 'status-active' : 'status-inactive'}`}>

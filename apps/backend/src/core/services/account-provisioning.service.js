@@ -6,8 +6,8 @@ import { EmailIntegrationService } from './email-integration.service.js';
 import { createPasswordResetToken } from './auth.service.js';
 import { config } from '../../config/env.ts';
 import { logger } from '../../utils/logger.ts';
+import { ACCOUNT_ROLES } from '../../utils/roles.ts';
 
-const ACCOUNT_MEMBER_ROLES = new Set(['account_owner', 'account_admin', 'user']);
 const PLACEHOLDER_EMAIL_DOMAIN = 'portal-disabled.wisecall.invalid';
 
 function normalizeEmail(value) {
@@ -165,91 +165,29 @@ async function hasOwner(client, accountId) {
   return result.rows.length > 0;
 }
 
-async function upsertUserRow(client, payload) {
-  const result = await client.query(
-    `INSERT INTO users (
-      id,
-      email,
-      role,
-      first_name,
-      last_name,
-      account_id,
-      site_id,
-      can_use_app,
-      password_hash,
-      timezone,
-      created_at,
-      updated_at
-    ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      email = EXCLUDED.email,
-      role = EXCLUDED.role,
-      first_name = EXCLUDED.first_name,
-      last_name = EXCLUDED.last_name,
-      account_id = EXCLUDED.account_id,
-      site_id = EXCLUDED.site_id,
-      can_use_app = EXCLUDED.can_use_app,
-      password_hash = COALESCE(EXCLUDED.password_hash, users.password_hash),
-      timezone = EXCLUDED.timezone,
-      updated_at = NOW()
-    RETURNING id`,
+/** A new person. Account role, site and access go on their membership. */
+async function insertUserRow(client, payload) {
+  await client.query(
+    `INSERT INTO users (id, email, first_name, last_name, password_hash, timezone, status, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, 'active', NOW(), NOW())`,
     [
       payload.id,
       payload.email,
-      payload.role,
       payload.firstName || null,
       payload.lastName || null,
-      payload.accountId || null,
-      payload.siteId || null,
-      payload.canUseApp !== false,
       payload.passwordHash || null,
       payload.timezone || 'UTC',
     ]
   );
-  return result.rows[0]?.id || null;
 }
 
-async function upsertMembershipRow(client, payload) {
-  const result = await client.query(
-    `INSERT INTO user_account_memberships (
-      user_id,
-      account_id,
-      site_id,
-      role,
-      is_default,
-      created_at,
-      updated_at
-    ) VALUES (
-      $1, $2, $3, $4, $5, NOW(), NOW()
-    )
-    ON CONFLICT (user_id, account_id) DO UPDATE SET
-      site_id = EXCLUDED.site_id,
-      role = EXCLUDED.role,
-      is_default = EXCLUDED.is_default,
-      updated_at = NOW()
-    RETURNING user_id`,
-    [
-      payload.userId,
-      payload.accountId,
-      payload.siteId || null,
-      payload.role,
-      payload.isDefault === true,
-    ]
+/** A new person's first membership, which is also their default account. */
+async function insertFirstMembershipRow(client, payload) {
+  await client.query(
+    `INSERT INTO user_account_memberships (user_id, account_id, site_id, role, status, can_use_app, is_default, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, 'active', $5, true, NOW(), NOW())`,
+    [payload.userId, payload.accountId, payload.siteId || null, payload.role, payload.canUseApp !== false]
   );
-
-  if (payload.isDefault === true) {
-    await client.query(
-      `UPDATE user_account_memberships
-       SET is_default = CASE WHEN account_id = $2 THEN true ELSE false END,
-           updated_at = NOW()
-       WHERE user_id = $1`,
-      [payload.userId, payload.accountId]
-    );
-  }
-
-  return result.rows[0]?.user_id || null;
 }
 
 async function provisionAccountShell(client, payload) {
@@ -362,24 +300,20 @@ async function provisionAccountWithOwner(client, payload) {
   const { owner } = payload;
   const shell = await provisionAccountShell(client, payload);
 
-  await upsertUserRow(client, {
+  await insertUserRow(client, {
     id: owner.id,
     email: owner.email,
-    role: 'account_owner',
     firstName: owner.firstName,
     lastName: owner.lastName,
-    accountId: shell.accountId,
-    siteId: shell.siteId,
-    canUseApp: owner.canUseApp,
     passwordHash: owner.passwordHash || null,
     timezone: shell.siteTimezone || 'UTC',
   });
-  await upsertMembershipRow(client, {
+  await insertFirstMembershipRow(client, {
     userId: owner.id,
     accountId: shell.accountId,
     siteId: shell.siteId,
     role: 'account_owner',
-    isDefault: true,
+    canUseApp: owner.canUseApp,
   });
 
   return {
@@ -538,7 +472,7 @@ export class AccountProvisioningService {
     const lastName = String(payload.lastName || '').trim();
 
     if (!accountId) throw new BadRequestError('accountId is required');
-    if (!ACCOUNT_MEMBER_ROLES.has(role)) throw new BadRequestError('Invalid account role');
+    if (!ACCOUNT_ROLES.includes(role)) throw new BadRequestError('Invalid account role');
     if (canUseApp && !email) {
       throw new BadRequestError('Email is required when App access is enabled');
     }
@@ -559,18 +493,14 @@ export class AccountProvisioningService {
         throw new BadRequestError('This account does not have a site yet');
       }
 
-      await upsertUserRow(client, {
+      await insertUserRow(client, {
         id: userId,
         email: email || buildPlaceholderEmail(userId),
-        role,
         firstName,
         lastName,
-        accountId,
-        siteId,
-        canUseApp,
         timezone: normalizeTimezone(payload.timezone, selectedSite?.timezone || context.primary_site_timezone || 'UTC'),
       });
-      await upsertMembershipRow(client, { userId, accountId, siteId, role, isDefault: true });
+      await insertFirstMembershipRow(client, { userId, accountId, siteId, role, canUseApp });
       return context;
     });
 
@@ -629,16 +559,6 @@ export class AccountProvisioningService {
          WHERE account_id = $1 AND user_id = $2`,
         [accountId, newOwnerUserId]
       );
-      // users.role mirrors the role in the account each user is working in.
-      await client.query(
-        `UPDATE users
-         SET role = CASE WHEN id = $2 THEN 'account_owner' ELSE 'account_admin' END,
-             updated_at = NOW()
-         WHERE account_id = $1
-           AND id IN ($2, $3)`,
-        [accountId, newOwnerUserId, currentOwner.user_id]
-      );
-
       return { currentOwnerId: currentOwner.user_id, newOwnerId: newOwnerUserId };
     });
   }
@@ -655,7 +575,7 @@ export class AccountProvisioningService {
     try {
       account = await getAccountContext(client, accountId);
       const result = await client.query(
-        `SELECT u.id, u.email, u.first_name, u.can_use_app
+        `SELECT u.id, u.email, u.first_name, m.can_use_app
          FROM user_account_memberships m
          JOIN users u ON u.id = m.user_id
          WHERE m.account_id = $1 AND m.user_id = $2

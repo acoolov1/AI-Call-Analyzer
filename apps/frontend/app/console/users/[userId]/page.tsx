@@ -3,10 +3,9 @@
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
-import Toggle from '@/components/ui/Toggle'
 import { useAdminAccounts } from '@/hooks/use-admin-accounts'
-import { useAdminUserAccountSites, useDeleteUser, useRemoveUserMembership, useUpdateUserAccess, useUpsertUserMembership, useUserDetails, useUserMemberships } from '@/hooks/use-admin'
-import type { AdminUserMembership } from '@wisecall/types'
+import { useAdminUserAccountSites, useDeleteUser, useRemoveUserMembership, useUpdateUserStatus, useUpsertUserMembership, useUserDetails, useUserMemberships } from '@/hooks/use-admin'
+import type { AccountMembership } from '@wisecall/types'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -31,6 +30,14 @@ const emptyMembershipForm: MembershipFormState = {
 function formatName(user?: { firstName?: string; lastName?: string; email?: string }) {
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim()
   return name || user?.email || 'User'
+}
+
+/** This account's access for the person: the account's status, then their own. */
+function membershipAccess(membership: AccountMembership) {
+  if (membership.accountStatus !== 'active') return { label: 'Account inactive', active: false }
+  if (membership.status !== 'active') return { label: 'Deactivated', active: false }
+  if (!membership.canUseApp) return { label: 'No app access', active: false }
+  return { label: 'Active', active: true }
 }
 
 function roleClass(role: string) {
@@ -71,7 +78,7 @@ export default function AdminUserDetailPage() {
   const membershipSiteId =
     membershipForm.siteId || accountSites.find((site) => site.isPrimary)?.id || accountSites[0]?.id || ''
 
-  const updateAccessMutation = useUpdateUserAccess()
+  const updateStatusMutation = useUpdateUserStatus()
   const deleteUserMutation = useDeleteUser()
   const upsertMembershipMutation = useUpsertUserMembership(userId || 'pending')
   const removeMembershipMutation = useRemoveUserMembership(userId || 'pending')
@@ -100,13 +107,13 @@ export default function AdminUserDetailPage() {
 
   const assignedAccountIds = new Set(memberships.map((membership) => membership.accountId))
   const addableAccounts = allAccounts.filter((account) => !assignedAccountIds.has(account.id) || account.id === editingMembershipAccountId)
-  const isPlatformUser = userDetail?.role === 'super_admin' || userDetail?.role === 'admin'
+  const isPlatformUser = Boolean(userDetail?.platformRole)
+  const isUserActive = userDetail?.status === 'active'
   const editingOwner = memberships.some((membership) => membership.accountId === editingMembershipAccountId && membership.role === 'account_owner')
   const selectedAccountHasOwner = Boolean(allAccounts.find((account) => account.id === membershipForm.accountId)?.owner)
   const canChooseOwner = editingOwner || (!editingMembershipAccountId && !selectedAccountHasOwner)
 
-  const defaultMembership =
-    userDetail?.defaultMembership || memberships.find((membership) => membership.isDefault) || memberships[0] || null
+  const defaultMembership = memberships.find((membership) => membership.isDefault) || memberships[0] || null
 
   const openCreateMembershipModal = () => {
     setEditingMembershipAccountId(null)
@@ -118,7 +125,7 @@ export default function AdminUserDetailPage() {
     setMembershipModalOpen(true)
   }
 
-  const openEditMembershipModal = (membership: AdminUserMembership) => {
+  const openEditMembershipModal = (membership: AccountMembership) => {
     setEditingMembershipAccountId(membership.accountId)
     setMembershipModalError(null)
     setMembershipForm({
@@ -130,26 +137,17 @@ export default function AdminUserDetailPage() {
     setMembershipModalOpen(true)
   }
 
-  const handleToggleAppAccess = async (canUseApp: boolean) => {
-    try {
-      await updateAccessMutation.mutateAsync({ userId, canUseApp })
-      setNotice({ type: 'success', message: 'User access updated.' })
-    } catch (error) {
-      setNotice({ type: 'error', message: apiErrorMessage(error, 'Failed to update user access.') })
-    }
-  }
-
   const handleToggleUserStatus = async () => {
     if (!userDetail) return
     try {
-      await updateAccessMutation.mutateAsync({
+      await updateStatusMutation.mutateAsync({
         userId,
-        canUseApp: !userDetail.canUseApp,
+        status: isUserActive ? 'inactive' : 'active',
       })
       setUserStatusModalOpen(false)
       setNotice({
         type: 'success',
-        message: userDetail.canUseApp
+        message: isUserActive
           ? 'User deactivated. Account memberships and PBX links were kept intact.'
           : 'User reactivated. They can sign back in anywhere they still have account access.',
       })
@@ -174,7 +172,7 @@ export default function AdminUserDetailPage() {
     }
   }
 
-  const handleRemoveMembership = async (membership: AdminUserMembership) => {
+  const handleRemoveMembership = async (membership: AccountMembership) => {
     if (!window.confirm(`Remove ${membership.accountName} access from ${userDetail?.email}?`)) return
     try {
       await removeMembershipMutation.mutateAsync(membership.accountId)
@@ -228,7 +226,7 @@ export default function AdminUserDetailPage() {
           <div className="section-header">
             <div>
               <h2 className="section-title">User Summary</h2>
-              <p className="section-subtitle">Current user identity and platform-level capability flags.</p>
+              <p className="section-subtitle">Who this person is and where they land when they sign in.</p>
             </div>
           </div>
 
@@ -243,25 +241,16 @@ export default function AdminUserDetailPage() {
             </label>
             <label className="field-group">
               <span className="field-label">Default account</span>
-              <input value={userDetail?.defaultAccountName || defaultMembership?.accountName || 'No account'} disabled />
+              <input value={defaultMembership?.accountName || 'No account'} disabled />
             </label>
             <label className="field-group">
               <span className="field-label">Default role</span>
-              <input value={userDetail?.defaultRole || defaultMembership?.role || ''} disabled />
+              <input value={defaultMembership?.role || ''} disabled />
             </label>
             <label className="field-group">
-              <span className="field-label">Active role</span>
-              <input value={userDetail?.activeRole || userDetail?.role || ''} disabled />
+              <span className="field-label">Status</span>
+              <input value={isUserActive ? 'Active' : 'Deactivated everywhere'} disabled />
             </label>
-          </div>
-
-          <div className="toggle-row">
-            <Toggle
-              checked={Boolean(userDetail?.canUseApp)}
-              disabled={!canEditUsers || !userDetail || updateAccessMutation.isPending}
-              onChange={handleToggleAppAccess}
-              label={`Core App: ${userDetail?.canUseApp ? 'Enabled' : 'Disabled'}`}
-            />
           </div>
         </div>
 
@@ -269,7 +258,7 @@ export default function AdminUserDetailPage() {
           <div className="section-header">
             <div>
               <h2 className="section-title">Account Memberships</h2>
-              <p className="section-subtitle">Each attached account can have its own role and default site.</p>
+              <p className="section-subtitle">Each account has its own role, site and access. Deactivate someone in one account from that account&apos;s Users page.</p>
             </div>
           </div>
 
@@ -281,7 +270,7 @@ export default function AdminUserDetailPage() {
                   <th>Role</th>
                   <th>Site</th>
                   <th>Default</th>
-                  <th>Status</th>
+                  <th>Access</th>
                   <th className="actions-column">Actions</th>
                 </tr>
               </thead>
@@ -305,8 +294,8 @@ export default function AdminUserDetailPage() {
                     </td>
                     <td>{membership.isDefault ? 'Default' : 'Secondary'}</td>
                     <td>
-                      <span className={`status-badge ${membership.accountStatus === 'inactive' ? 'status-inactive' : 'status-live'}`}>
-                        {membership.accountStatus === 'inactive' ? 'Inactive' : 'Active'}
+                      <span className={`status-badge ${membershipAccess(membership).active ? 'status-live' : 'status-inactive'}`}>
+                        {membershipAccess(membership).label}
                       </span>
                     </td>
                     <td>
@@ -342,9 +331,9 @@ export default function AdminUserDetailPage() {
           <div className="danger-grid">
             <div className="danger-item">
               <div className="danger-copy">
-                <div className="danger-title">{userDetail?.canUseApp ? 'Deactivate User' : 'Reactivate User'}</div>
+                <div className="danger-title">{isUserActive ? 'Deactivate User' : 'Reactivate User'}</div>
                 <div className="danger-text">
-                  {userDetail?.canUseApp
+                  {isUserActive
                     ? 'Block this person from signing into the app while keeping their memberships, per-account roles, site selections, and PBX assignments intact.'
                     : 'Restore sign-in access without changing any of their saved account memberships or PBX assignments.'}
                 </div>
@@ -353,12 +342,12 @@ export default function AdminUserDetailPage() {
                 <button
                   type="button"
                   className="ghost-btn"
-                  disabled={updateAccessMutation.isPending}
+                  disabled={updateStatusMutation.isPending}
                   onClick={() => setUserStatusModalOpen(true)}
                 >
-                  {userDetail?.canUseApp
-                    ? (updateAccessMutation.isPending ? 'Deactivating...' : 'Deactivate User')
-                    : (updateAccessMutation.isPending ? 'Reactivating...' : 'Reactivate User')}
+                  {isUserActive
+                    ? (updateStatusMutation.isPending ? 'Deactivating...' : 'Deactivate User')
+                    : (updateStatusMutation.isPending ? 'Reactivating...' : 'Reactivate User')}
                 </button>
               )}
             </div>
@@ -473,9 +462,9 @@ export default function AdminUserDetailPage() {
         {userStatusModalOpen && userDetail && (
           <div className="modal-overlay" onClick={() => setUserStatusModalOpen(false)}>
             <div className="modal modal-narrow" onClick={(event) => event.stopPropagation()}>
-              <div className="modal-title">{userDetail.canUseApp ? 'Deactivate User' : 'Reactivate User'}</div>
+              <div className="modal-title">{isUserActive ? 'Deactivate User' : 'Reactivate User'}</div>
               <p className="modal-body">
-                {userDetail.canUseApp
+                {isUserActive
                   ? `Deactivate ${userDetail.email}? They will lose app access across every attached account until you reactivate them. Their memberships, site assignments, and PBX links will stay intact.`
                   : `Reactivate ${userDetail.email} and restore app access anywhere they still have account membership?`}
               </p>
@@ -486,12 +475,12 @@ export default function AdminUserDetailPage() {
                 <button
                   type="button"
                   className="primary-btn"
-                  disabled={updateAccessMutation.isPending}
+                  disabled={updateStatusMutation.isPending}
                   onClick={handleToggleUserStatus}
                 >
-                  {userDetail.canUseApp
-                    ? (updateAccessMutation.isPending ? 'Deactivating...' : 'Deactivate')
-                    : (updateAccessMutation.isPending ? 'Reactivating...' : 'Reactivate')}
+                  {isUserActive
+                    ? (updateStatusMutation.isPending ? 'Deactivating...' : 'Deactivate')
+                    : (updateStatusMutation.isPending ? 'Reactivating...' : 'Reactivate')}
                 </button>
               </div>
             </div>
@@ -621,12 +610,6 @@ export default function AdminUserDetailPage() {
           color: #37352f;
           box-sizing: border-box;
           font-family: inherit;
-        }
-        .toggle-row {
-          display: flex;
-          gap: 10px;
-          flex-wrap: wrap;
-          padding: 0 6px;
         }
         .primary-btn {
           padding: 8px 18px;

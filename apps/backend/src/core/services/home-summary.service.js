@@ -1,7 +1,6 @@
 import { User } from '../models/User.js';
 import { Account } from '../models/Account.js';
 import { Site } from '../models/Site.js';
-import { isPlatformRole } from '../../utils/roles.ts';
 
 // Home summary.
 //
@@ -12,10 +11,10 @@ import { isPlatformRole } from '../../utils/roles.ts';
 
 export class HomeSummaryService {
   static async resolveView(req) {
-    const requestedAccountId = String(req.query?.accountId || '').trim() || null;
+    const { accountId } = req.user;
 
-    if (isPlatformRole(req.user?.role)) {
-      if (!requestedAccountId) {
+    if (req.user.isPlatformStaff) {
+      if (!accountId) {
         return {
           viewType: 'empty',
           role: req.user.role,
@@ -25,65 +24,39 @@ export class HomeSummaryService {
         };
       }
 
-      const targetUserId = await User.getPreferredUserIdByAccountId(requestedAccountId);
+      // Staff see the account through its preferred member, in the account's local time.
+      const targetUserId = await User.getPreferredUserIdByAccountId(accountId);
       if (!targetUserId) {
         const [account, primarySite] = await Promise.all([
-          requestedAccountId ? Account.findAdminById(requestedAccountId) : null,
-          requestedAccountId ? Site.findPrimaryByAccountId(requestedAccountId) : null,
+          Account.findAdminById(accountId),
+          Site.findPrimaryByAccountId(accountId),
         ]);
-        const accountName = account?.name || null;
-        const siteTimezone = primarySite?.timezone || 'UTC';
         return {
           targetUser: {
-            id: `account:${requestedAccountId}`,
+            id: `account:${accountId}`,
             email: '',
             role: 'account_admin',
-            accountId: requestedAccountId,
-            accountName,
+            accountId,
+            accountName: account?.name || null,
             firstName: '',
             lastName: '',
-            timezone: siteTimezone,
-            activeMembership: primarySite ? { siteTimezone } : null,
-            defaultMembership: primarySite ? { siteTimezone } : null,
+            timezone: primarySite?.timezone || 'UTC',
           },
           userId: null,
-          accountId: requestedAccountId,
+          accountId,
         };
       }
 
-      const targetUser = await User.findById(targetUserId);
-      const scopedMembership = requestedAccountId
-        ? (targetUser.accessibleAccounts || []).find((membership) => membership.accountId === requestedAccountId) || null
-        : null;
-      const resolvedAccountId = requestedAccountId || scopedMembership?.accountId || targetUser.accountId;
-      const resolvedAccountName = scopedMembership?.accountName || targetUser.accountName || null;
-      const resolvedSiteTimezone =
-        scopedMembership?.siteTimezone
-        || targetUser.activeMembership?.siteTimezone
-        || targetUser.defaultMembership?.siteTimezone
-        || targetUser.timezone
-        || 'UTC';
-
+      const targetUser = await User.findById(targetUserId, { accountId });
       return {
-        targetUser: {
-          ...targetUser,
-          accountId: resolvedAccountId,
-          accountName: resolvedAccountName,
-          role: scopedMembership?.role || targetUser.role,
-          activeMembership: scopedMembership || targetUser.activeMembership || null,
-          timezone: requestedAccountId ? resolvedSiteTimezone : targetUser.timezone,
-        },
+        targetUser: { ...targetUser, timezone: targetUser.membership?.siteTimezone || targetUser.timezone },
         userId: targetUser.id,
-        accountId: resolvedAccountId,
+        accountId,
       };
     }
 
-    const targetUser = await User.findById(req.user.id);
-    return {
-      targetUser,
-      userId: targetUser.id,
-      accountId: targetUser.accountId,
-    };
+    const targetUser = await User.findById(req.user.id, { accountId });
+    return { targetUser, userId: targetUser.id, accountId };
   }
 
   static async getSummary(req) {
@@ -93,10 +66,7 @@ export class HomeSummaryService {
     }
 
     const { targetUser, accountId } = resolved;
-    const timeZone = targetUser?.timezone
-      || targetUser?.activeMembership?.siteTimezone
-      || targetUser?.defaultMembership?.siteTimezone
-      || 'UTC';
+    const timeZone = targetUser?.timezone || 'UTC';
 
     const context = {
       accountId,
@@ -106,7 +76,7 @@ export class HomeSummaryService {
       timeZone,
     };
 
-    const isAccountView = isPlatformRole(req.user?.role)
+    const isAccountView = req.user.isPlatformStaff
       || targetUser.role === 'account_owner'
       || targetUser.role === 'account_admin';
 

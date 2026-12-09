@@ -37,7 +37,7 @@ export class AccountLifecycleService {
   /**
    * Permanently delete an account. People who belong only to this account are deleted;
    * people who also belong to other accounts just lose this membership, and their default
-   * and active account move to one they still belong to.
+   * moves to one they still belong to.
    */
   static async deleteAccount(accountId, { deletedByUserId = null } = {}) {
     const account = await Account.findById(accountId);
@@ -57,9 +57,7 @@ export class AccountLifecycleService {
                   WHERE other.user_id = m.user_id AND other.account_id <> m.account_id
                 ) AS has_other_accounts
          FROM user_account_memberships m
-         JOIN users u ON u.id = m.user_id
-         WHERE m.account_id = $1
-           AND u.role NOT IN ('super_admin', 'admin')`,
+         WHERE m.account_id = $1`,
         [accountId]
       );
       const deleteUserIds = members.rows.filter((row) => !row.has_other_accounts).map((row) => row.user_id);
@@ -82,25 +80,6 @@ export class AccountLifecycleService {
                SELECT 1 FROM user_account_memberships gone
                WHERE gone.user_id = m.user_id AND gone.account_id = $1 AND gone.is_default
              )`,
-          [accountId, keepUserIds]
-        );
-        await client.query(
-          `UPDATE users u
-           SET account_id = m.account_id,
-               site_id = COALESCE(m.site_id, (
-                 SELECT s.id FROM sites s
-                 WHERE s.account_id = m.account_id
-                 ORDER BY s.is_primary DESC, s.created_at ASC
-                 LIMIT 1
-               )),
-               role = m.role,
-               updated_at = NOW()
-           FROM user_account_memberships m
-           WHERE u.id = ANY($2::uuid[])
-             AND u.account_id = $1
-             AND m.user_id = u.id
-             AND m.is_default
-             AND m.account_id <> $1`,
           [accountId, keepUserIds]
         );
       }

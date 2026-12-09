@@ -176,40 +176,6 @@ export class Device {
     return result.rows.map(this.mapRow);
   }
 
-  static async create(userId, data) {
-    const type = data.type === 'ata' ? 'ata' : 'phone';
-    const make = data.make != null ? String(data.make) : null;
-    const label = data.label != null && String(data.label).trim().length ? String(data.label).trim() : null;
-    const mac = normalizeMac(data.mac);
-    const model = data.model != null ? String(data.model) : null;
-    const webLogin = data.webLogin != null && String(data.webLogin).length ? String(data.webLogin) : null;
-    const sipDomain = data.sipDomain != null && String(data.sipDomain).trim().length ? String(data.sipDomain).trim() : null;
-    const sipPort = data.sipPort != null ? Number(data.sipPort) : null;
-    const transportType = data.transportType != null ? Number(data.transportType) : null;
-    const webPassword = data.webPassword != null && String(data.webPassword).length ? String(data.webPassword) : null;
-    const lineKeys = Array.isArray(data.lineKeys) ? data.lineKeys : [];
-    const ataPorts = type === 'ata' && Array.isArray(data.ataPorts) ? data.ataPorts : null;
-    const autoDialPorts = data.autoDialPorts != null ? String(data.autoDialPorts) : null;
-
-    const result = await query(
-      `INSERT INTO asterisk.hardware_devices (
-         user_id, account_id, site_id, type, make, label, mac, model, web_login, sip_domain, sip_port, transport_type, web_password, line_keys, ata_ports, auto_dial_ports, created_at, updated_at
-       )
-       VALUES (
-         $1, (SELECT account_id FROM users WHERE id = $1), (SELECT site_id FROM users WHERE id = $1),
-         $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,NOW(),NOW()
-       )
-       RETURNING *`,
-      [
-        userId, type, make, label, mac, model, webLogin, sipDomain, sipPort, transportType, webPassword,
-        JSON.stringify(lineKeys),
-        ataPorts ? JSON.stringify(ataPorts) : null,
-        autoDialPorts,
-      ]
-    );
-    return this.mapRow(result.rows[0]);
-  }
-
   static async update(userId, deviceId, patch) {
     const allowed = ['type', 'make', 'label', 'model', 'mac', 'webLogin', 'sipDomain', 'sipPort', 'transportType', 'webPassword', 'lineKeys', 'ataPorts', 'autoDialPorts'];
     const sets = [];

@@ -8,19 +8,19 @@ import { Home, PhoneCall, Brain, Inbox, User, Smartphone, LayoutDashboard, Chevr
 import styles from './Sidebar.module.css'
 import { NavLinks, SidebarFrame, UserCard, type NavEntry } from './SidebarFrame'
 import { useUser } from '@/hooks/use-user'
-import { useCompanyContext } from '@/contexts/CompanyContext'
 import { canUseApp, isAdmin, isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useMyAsteriskWebphone } from '@/hooks/use-asterisk-extensions'
 import apiClient from '@/lib/api-client'
 import { hardNavigate } from '@/lib/navigation'
+import { setActiveAccountId } from '@/lib/active-account'
+import { formatRole } from '@/lib/member-display'
 
 export default function AppSidebar() {
   const pathname = usePathname()
   const { data: session } = useSession()
   const { data: currentUser } = useUser()
   const { data: myPermissions } = useMyPermissions({ enabled: !!currentUser })
-  const { selectedCompanyAccountId, selectCompanyAccount, clearCompanyAccount } = useCompanyContext()
   const { data: myWebphone } = useMyAsteriskWebphone({ enabled: canUseApp(currentUser) })
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -39,22 +39,6 @@ export default function AppSidebar() {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
-
-  useEffect(() => {
-    if (!currentUser || platformAdmin) return
-    const accessibleAccounts = currentUser.accessibleAccounts || []
-    if (accessibleAccounts.length <= 1) {
-      clearCompanyAccount()
-      return
-    }
-    if (selectedCompanyAccountId && accessibleAccounts.some((account) => account.accountId === selectedCompanyAccountId)) {
-      return
-    }
-    const defaultAccountId = currentUser.defaultAccountId || currentUser.accountId || null
-    if (defaultAccountId) {
-      selectCompanyAccount(defaultAccountId)
-    }
-  }, [currentUser, platformAdmin, selectedCompanyAccountId, selectCompanyAccount, clearCompanyAccount])
 
   const openWebphone = () => {
     // Reuse the webphone window by NAME so a reopen never spawns a duplicate and never reloads an
@@ -83,22 +67,22 @@ export default function AppSidebar() {
       ]
     : []
 
-  const companies = (currentUser?.accessibleAccounts || []).filter((account) => account.accountId)
+  const companies = (currentUser?.memberships || []).filter(
+    (account) => account.status === 'active' && account.canUseApp && account.accountStatus === 'active'
+  )
   const isMultiCompanyUser = !platformAdmin && companies.length > 1
-  const activeCompany = companies.find((account) => account.accountId === selectedCompanyAccountId)
-    || currentUser?.defaultMembership
-    || companies.find((account) => account.accountId === currentUser?.accountId)
-    || null
+  const activeCompany = currentUser?.membership || null
   const filteredCompanies = companies.filter((account) => {
     const query = searchQuery.trim().toLowerCase()
     return !query || account.accountName.toLowerCase().includes(query)
   })
 
+  // Switches this tab only; the choice also becomes the default for new sessions.
   const handleSelectCompany = async (accountId: string) => {
     try {
       setIsSwitchingCompany(true)
-      await apiClient.post('/api/v1/user/switch-account', { accountId })
-      selectCompanyAccount(accountId)
+      await apiClient.put('/api/v1/user/default-account', { accountId })
+      setActiveAccountId(accountId)
       setDropdownOpen(false)
       setSearchQuery('')
       hardNavigate('/home')
@@ -108,7 +92,7 @@ export default function AppSidebar() {
   }
 
   const email = session?.user?.email || 'User'
-  const accountLine = activeCompany?.accountName || currentUser?.companyName || 'Your account'
+  const accountLine = currentUser?.accountName || 'Your account'
   const nameLine = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ').trim() || 'User'
 
   const footer = isMultiCompanyUser ? (
@@ -155,7 +139,7 @@ export default function AppSidebar() {
                   <div className={styles.userDropdownDetails}>
                     <div className={styles.userDropdownEmail}>{account.accountName}</div>
                     <div className={styles.userDropdownPlan}>
-                      {account.role}{account.isDefault ? ' · Default' : ''}
+                      {formatRole(account.role)}{account.isDefault ? ' · Default' : ''}
                     </div>
                   </div>
                 </button>
@@ -170,7 +154,7 @@ export default function AppSidebar() {
   )
 
   return (
-    <SidebarFrame footer={footer} onSignOut={clearCompanyAccount}>
+    <SidebarFrame footer={footer} onSignOut={() => setActiveAccountId(null)}>
       {myWebphone?.enabled && (
         <button
           type="button"

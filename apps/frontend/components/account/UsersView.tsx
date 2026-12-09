@@ -3,10 +3,10 @@
 // -----------------------------------------------------------------------------------------
 // Users page — native Asterisk accounts.
 //
-// It presents the Users UI (table + create/edit
-// modal) and reuses the SAME core identity backend (account members live in the core DB — name,
-// email, role, status, site, timezone, app/portal access are platform identity, not PBX
-// data, so they are never duplicated).
+// It presents the Users UI (table + create/edit modal) on the account members API in the core
+// DB: name, email and timezone belong to the person; role, site, status and app/portal access
+// belong to their membership in this account. None of it is PBX data, so it is never
+// duplicated.
 //
 // The only Asterisk-specific part is the derived "Extension" and "Devices" columns: an
 // account user's extensions live in wisecall_asterisk (asterisk_extensions, keyed
@@ -22,15 +22,13 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useTenantAccountId } from '@/contexts/TenantScopeContext'
 import { getCommonTimezones } from '@/lib/timezone'
-import { usePrimaryAccountMembers, useCreateAdminMember, useUpdateAdminMember, useDeleteAdminMember } from '@/hooks/use-admin-members'
-import type { AdminMember, AdminMemberRole, AsteriskExtension } from '@wisecall/types'
-import { useAdminSites } from '@/hooks/use-admin-sites'
+import type { AccountMember, AccountRole, AsteriskExtension, MemberStatus } from '@wisecall/types'
 import {
-  useAccountPrimaryMembers,
-  useAccountUserSites,
-  useCreateAccountUser,
-  useUpdateAccountUser,
-  useDeleteAccountUser,
+  useAccountMembers,
+  useAccountMemberSites,
+  useCreateAccountMember,
+  useUpdateAccountMember,
+  useDeleteAccountMember,
 } from '@/hooks/use-account-management'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import { SquarePen, Trash, SquareCheck, Square } from 'lucide-react'
@@ -41,8 +39,8 @@ interface UserForm {
   firstName: string
   lastName: string
   email: string
-  role: AdminMemberRole
-  status: string
+  role: AccountRole
+  status: MemberStatus
   siteId: string
   timezone: string
   canUseApp: boolean
@@ -70,32 +68,16 @@ export default function UsersView() {
   const canDelete = hasPermission(myPermissions, 'users.delete')
 
   const tenantAccountId = useTenantAccountId()
-  const effectiveAccountId = tenantAccountId || currentUser?.accountId || null
-  const targetAccountId = effectiveAccountId
   const timezones = useMemo(() => getCommonTimezones(), [])
 
-  // Identity (core): platform admins use the admin-members API; account users use the
-  // account-scoped API. Both target the account being managed.
-  const adminMembersQuery = usePrimaryAccountMembers(targetAccountId, {
-    enabled: !!targetAccountId && isPlatformAdmin,
-  })
-  const accountMembersQuery = useAccountPrimaryMembers(targetAccountId, {
-    enabled: !!targetAccountId && !isPlatformAdmin,
-  })
-  const adminSitesQuery = useAdminSites(targetAccountId, {
-    enabled: !!targetAccountId && isPlatformAdmin,
-  })
-  const accountSitesQuery = useAccountUserSites(targetAccountId, {
-    enabled: !!targetAccountId && !isPlatformAdmin,
-  })
-
-  const members = isPlatformAdmin ? (adminMembersQuery.data || []) : (accountMembersQuery.data || [])
-  const sites = useMemo(
-    () => (isPlatformAdmin ? adminSitesQuery.data : accountSitesQuery.data) || [],
-    [isPlatformAdmin, adminSitesQuery.data, accountSitesQuery.data]
-  )
-  const isLoading = isPlatformAdmin ? adminMembersQuery.isLoading : accountMembersQuery.isLoading
-  const listError = isPlatformAdmin ? adminMembersQuery.error : accountMembersQuery.error
+  // Core identity and this account's role/site/status/app access. In the console the account
+  // comes from the URL; in the app, from the tab's account.
+  const membersQuery = useAccountMembers(tenantAccountId, { enabled: isAllowed })
+  const sitesQuery = useAccountMemberSites(tenantAccountId, { enabled: isAllowed })
+  const members = membersQuery.data || []
+  const sites = useMemo(() => sitesQuery.data || [], [sitesQuery.data])
+  const isLoading = membersQuery.isLoading
+  const listError = membersQuery.error
 
   // Asterisk-specific: the tenant's extensions (with devices), mapped to users by assignee.
   const { data: asteriskData } = useAsteriskExtensions({ enabled: isAllowed })
@@ -110,18 +92,12 @@ export default function UsersView() {
     return map
   }, [asteriskData])
 
-  const adminCreateMutation = useCreateAdminMember(targetAccountId || '')
-  const accountCreateMutation = useCreateAccountUser(targetAccountId || '')
   const [editingUserId, setEditingUserId] = useState('')
-  const adminUpdateMutation = useUpdateAdminMember(targetAccountId || '', editingUserId || 'pending')
-  const accountUpdateMutation = useUpdateAccountUser(editingUserId || 'pending', targetAccountId || '')
-  const adminDeleteMutation = useDeleteAdminMember(targetAccountId || '')
-  const accountDeleteMutation = useDeleteAccountUser(targetAccountId || '')
-  const createMutation = isPlatformAdmin ? adminCreateMutation : accountCreateMutation
-  const updateMutation = isPlatformAdmin ? adminUpdateMutation : accountUpdateMutation
-  const deleteMutation = isPlatformAdmin ? adminDeleteMutation : accountDeleteMutation
+  const createMutation = useCreateAccountMember(tenantAccountId)
+  const updateMutation = useUpdateAccountMember(editingUserId || 'pending', tenantAccountId)
+  const deleteMutation = useDeleteAccountMember(tenantAccountId)
 
-  const [editTarget, setEditTarget] = useState<AdminMember | null>(null)
+  const [editTarget, setEditTarget] = useState<AccountMember | null>(null)
   const [isCreating, setIsCreating] = useState(false)
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [modalError, setModalError] = useState<string | null>(null)
@@ -155,7 +131,7 @@ export default function UsersView() {
     setIsCreating(true)
   }, [defaultSiteId, sites])
 
-  const handleOpenEdit = useCallback((member: AdminMember) => {
+  const handleOpenEdit = useCallback((member: AccountMember) => {
     setModalError(null)
     setEditingUserId(member.id)
     setForm({
@@ -163,7 +139,7 @@ export default function UsersView() {
       lastName: member.lastName || '',
       email: getDisplayEmail(member.email),
       role: member.role,
-      status: member.status || 'active',
+      status: member.status,
       siteId: member.siteId || defaultSiteId,
       timezone: member.timezone || 'UTC',
       canUseApp: member.canUseApp,
@@ -220,7 +196,7 @@ export default function UsersView() {
     }
   }, [form, isCreating, editTarget, createMutation, updateMutation, handleCloseModal])
 
-  const handleDelete = useCallback(async (member: AdminMember) => {
+  const handleDelete = useCallback(async (member: AccountMember) => {
     if (member.role === 'account_owner') {
       setNotification({ type: 'error', message: 'Transfer ownership before deleting the account owner.' })
       return
@@ -297,7 +273,7 @@ export default function UsersView() {
                 {members.map((member) => {
                   const fullName = [member.firstName, member.lastName].filter(Boolean).join(' ').trim()
                   const siteName = member.siteId ? (siteNameById.get(member.siteId) || member.siteName || 'Unknown') : (member.siteName || 'Unassigned')
-                  const isActive = (member.status || 'active') === 'active'
+                  const isActive = member.status === 'active'
                   const userExtensions = extensionsByUser.get(member.id) || []
                   const extDisplay = userExtensions.length
                     ? userExtensions.map((e) => e.extension).join(', ')
@@ -395,7 +371,7 @@ export default function UsersView() {
                 className="text-input"
                 value={form.role}
                 disabled={editTarget !== null && editTarget.role === 'account_owner'}
-                onChange={(e) => setForm((p) => ({ ...p, role: e.target.value as AdminMemberRole }))}
+                onChange={(e) => setForm((p) => ({ ...p, role: e.target.value as AccountRole }))}
               >
                 {form.role === 'account_owner' && <option value="account_owner">Owner</option>}
                 <option value="account_admin">Admin</option>
@@ -408,7 +384,7 @@ export default function UsersView() {
               <select
                 className="text-input"
                 value={form.status}
-                onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
+                onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as MemberStatus }))}
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>

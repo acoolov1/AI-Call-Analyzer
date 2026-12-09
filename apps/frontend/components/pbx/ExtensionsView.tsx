@@ -27,7 +27,7 @@ import { useUser } from '@/hooks/use-user'
 import { useTenantAccountId } from '@/contexts/TenantScopeContext'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
-import { usePrimaryAccountMembers } from '@/hooks/use-admin-members'
+import { useAccountMembers } from '@/hooks/use-account-management'
 import { getExtensionTypePermissionKey } from '@/lib/permission-definitions'
 import {
   useAsteriskExtensions,
@@ -179,7 +179,7 @@ export default function ExtensionsView() {
   const { data: statuses } = useAsteriskExtensionStatuses({ enabled: isAllowed })
   const { data: cosData } = useAsteriskCos({ enabled: isAllowed })
   const classes = useMemo(() => cosData?.classes || [], [cosData])
-  const { data: members } = usePrimaryAccountMembers(effectiveAccountId, { enabled: !!effectiveAccountId })
+  const { data: members } = useAccountMembers(effectiveAccountId, { enabled: !!effectiveAccountId })
 
   const createMutation = useCreateAsteriskExtension()
   const updateMutation = useUpdateAsteriskExtension()

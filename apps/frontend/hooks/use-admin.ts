@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import type { AdminUser, UserDetails, AdminUserMembership, AdminUserAccountSite } from '@wisecall/types';
+import type { AccountMembership, AccountRole, AdminUser, AdminUserAccountSite, MemberStatus, User } from '@wisecall/types';
 
 // Fetch all users (admin only)
 export function useAllUsers(options?: { enabled?: boolean }) {
@@ -17,7 +17,7 @@ export function useAllUsers(options?: { enabled?: boolean }) {
 
 // Fetch specific user details (admin only)
 export function useUserDetails(userId: string | null) {
-  return useQuery<UserDetails>({
+  return useQuery<User>({
     queryKey: ['admin', 'users', userId],
     queryFn: async () => {
       if (!userId) throw new Error('User ID required');
@@ -30,7 +30,7 @@ export function useUserDetails(userId: string | null) {
 }
 
 export function useUserMemberships(userId: string | null, options?: { enabled?: boolean }) {
-  return useQuery<AdminUserMembership[]>({
+  return useQuery<AccountMembership[]>({
     queryKey: ['admin', 'users', userId, 'memberships'],
     queryFn: async () => {
       if (!userId) throw new Error('User ID required');
@@ -49,7 +49,7 @@ export function useUpsertUserMembership(userId: string) {
     mutationFn: async (payload: {
       accountId: string;
       siteId?: string | null;
-      role: AdminUserMembership['role'];
+      role: AccountRole;
       isDefault?: boolean;
     }) => {
       const { data } = await apiClient.put(`/api/v1/admin/users/${userId}/memberships`, payload);
@@ -94,21 +94,14 @@ export function useAdminUserAccountSites(accountId: string | null, options?: { e
   });
 }
 
-export function useUpdateUserAccess() {
+/** Activate or deactivate a person everywhere (platform staff and customers alike). */
+export function useUpdateUserStatus() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      userId,
-      canUseApp,
-    }: {
-      userId: string;
-      canUseApp?: boolean;
-    }) => {
-      const { data } = await apiClient.patch(`/api/v1/admin/users/${userId}/access`, {
-        ...(typeof canUseApp === 'boolean' ? { canUseApp } : {}),
-      });
-      return data.data;
+    mutationFn: async ({ userId, status }: { userId: string; status: MemberStatus }) => {
+      const { data } = await apiClient.patch(`/api/v1/admin/users/${userId}/status`, { status });
+      return data.data as User;
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
@@ -127,10 +120,9 @@ export function useCreateAdminUser() {
       email: string;
       password: string;
       role: 'admin' | 'super_admin';
-      canUseApp: boolean;
     }) => {
       const { data } = await apiClient.post('/api/v1/admin/users', payload);
-      return data.data as AdminUser;
+      return data.data as User;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
