@@ -17,11 +17,11 @@ import { requirePerm } from '../../utils/require-permission.ts';
 
 const router = express.Router();
 
-// --- Per-account tenant info (Asterisk Integration page, read-only) ---
+// --- Per-account tenant info (console account details and Create Account) ---
 // Tenant creation/teardown is automatic with account create/delete; there is no manual
-// connect/disconnect. These endpoints only expose status for the Integration page.
-router.get('/tenant', requirePerm('asterisk_integration.view'), AsteriskTenantController.getTenant);
-router.get('/available-servers', requirePerm('asterisk_integration.view'), AsteriskTenantController.availableServers);
+// connect/disconnect. These endpoints only expose status and server capacity.
+router.get('/tenant', requirePerm('accounts.view'), AsteriskTenantController.getTenant);
+router.get('/available-servers', requirePerm('accounts.edit'), AsteriskTenantController.availableServers);
 
 // --- Per-account extensions (promoted top-level Extensions page) ---
 // Permission enforcement lives in the controller (base extensions.view|edit|delete PLUS
@@ -85,43 +85,43 @@ router.patch('/class-of-service/:id', requirePerm('class_of_service.edit'), Aste
 router.delete('/class-of-service/:id', requirePerm('class_of_service.delete'), AsteriskCosController.remove);
 
 // --- Fleet management (Servers tab) ---
-router.get('/servers', requirePerm('asterisk_servers.manage'), AsteriskServersController.list);
-router.post('/servers', requirePerm('asterisk_servers.manage'), AsteriskServersController.create);
-router.get('/servers/:id', requirePerm('asterisk_servers.manage'), AsteriskServersController.get);
-router.patch('/servers/:id', requirePerm('asterisk_servers.manage'), AsteriskServersController.update);
-router.delete('/servers/:id', requirePerm('asterisk_servers.manage'), AsteriskServersController.remove);
-router.put('/servers/:id/signups', requirePerm('asterisk_servers.manage'), AsteriskServersController.setSignups);
-router.get('/servers/:id/health', requirePerm('asterisk_servers.manage'), AsteriskServersController.health);
-router.post('/servers/:id/provision', requirePerm('asterisk_servers.manage'), AsteriskServersController.provision);
-router.post('/servers/:id/tls/verify-dns', requirePerm('asterisk_servers.manage'), AsteriskServersController.verifyDns);
-router.post('/servers/:id/tls/issue', requirePerm('asterisk_servers.manage'), AsteriskServersController.issueCert);
+router.get('/servers', requirePerm('asterisk_servers.view'), AsteriskServersController.list);
+router.post('/servers', requirePerm('asterisk_servers.edit'), AsteriskServersController.create);
+router.get('/servers/:id', requirePerm('asterisk_servers.view'), AsteriskServersController.get);
+router.patch('/servers/:id', requirePerm('asterisk_servers.edit'), AsteriskServersController.update);
+router.delete('/servers/:id', requirePerm('asterisk_servers.delete'), AsteriskServersController.remove);
+router.put('/servers/:id/signups', requirePerm('asterisk_servers.edit'), AsteriskServersController.setSignups);
+router.get('/servers/:id/health', requirePerm('asterisk_servers.view'), AsteriskServersController.health);
+router.post('/servers/:id/provision', requirePerm('asterisk_servers.edit'), AsteriskServersController.provision);
+router.post('/servers/:id/tls/verify-dns', requirePerm('asterisk_servers.edit'), AsteriskServersController.verifyDns);
+router.post('/servers/:id/tls/issue', requirePerm('asterisk_servers.edit'), AsteriskServersController.issueCert);
 
 // --- Per-box firewall (ufw over SSH) ---
-router.get('/servers/:id/section-status', requirePerm('asterisk_servers.manage'), AsteriskServerSectionStatusController.get);
-router.get('/servers/:id/firewall', requirePerm('asterisk_servers.manage'), AsteriskServerFirewallController.getStatus);
-router.get('/servers/:id/firewall/listening-ports', requirePerm('asterisk_servers.manage'), AsteriskServerFirewallController.listeningPorts);
-router.get('/servers/:id/resources', requirePerm('asterisk_servers.manage'), AsteriskServerResourcesController.get);
-router.get('/servers/:id/resources/processes', requirePerm('asterisk_servers.manage'), AsteriskServerResourcesController.processes);
-router.get('/servers/:id/logs', requirePerm('asterisk_servers.manage'), AsteriskServerLogsController.list);
-router.get('/servers/:id/logs/tail', requirePerm('asterisk_servers.manage'), AsteriskServerLogsController.tail);
-router.post('/servers/:id/logs/debug', requirePerm('asterisk_servers.manage'), AsteriskServerLogsController.setDebug);
-router.put('/servers/:id/logs/rotation', requirePerm('asterisk_servers.manage'), AsteriskServerLogsController.setRotation);
-router.put('/servers/:id/logs/alert', requirePerm('asterisk_servers.manage'), AsteriskServerLogsController.setAlert);
-router.post('/servers/:id/firewall/whitelist', requirePerm('asterisk_servers.manage'), AsteriskServerFirewallController.whitelist);
-router.post('/servers/:id/firewall/port', requirePerm('asterisk_servers.manage'), AsteriskServerFirewallController.port);
+router.get('/servers/:id/section-status', requirePerm('asterisk_servers.view'), AsteriskServerSectionStatusController.get);
+router.get('/servers/:id/firewall', requirePerm('asterisk_servers.view'), AsteriskServerFirewallController.getStatus);
+router.get('/servers/:id/firewall/listening-ports', requirePerm('asterisk_servers.view'), AsteriskServerFirewallController.listeningPorts);
+router.get('/servers/:id/resources', requirePerm('asterisk_servers.view'), AsteriskServerResourcesController.get);
+router.get('/servers/:id/resources/processes', requirePerm('asterisk_servers.view'), AsteriskServerResourcesController.processes);
+router.get('/servers/:id/logs', requirePerm('asterisk_servers.view'), AsteriskServerLogsController.list);
+router.get('/servers/:id/logs/tail', requirePerm('asterisk_servers.view'), AsteriskServerLogsController.tail);
+router.post('/servers/:id/logs/debug', requirePerm('asterisk_servers.edit'), AsteriskServerLogsController.setDebug);
+router.put('/servers/:id/logs/rotation', requirePerm('asterisk_servers.edit'), AsteriskServerLogsController.setRotation);
+router.put('/servers/:id/logs/alert', requirePerm('asterisk_servers.edit'), AsteriskServerLogsController.setAlert);
+router.post('/servers/:id/firewall/whitelist', requirePerm('asterisk_servers.edit'), AsteriskServerFirewallController.whitelist);
+router.post('/servers/:id/firewall/port', requirePerm('asterisk_servers.edit'), AsteriskServerFirewallController.port);
 
 // --- Per-box fail2ban (fail2ban-client over SSH; live-only, writes to jail.d drop-in) ---
-router.get('/servers/:id/fail2ban', requirePerm('asterisk_servers.manage'), AsteriskServerFail2banController.getStatus);
-router.post('/servers/:id/fail2ban/unban', requirePerm('asterisk_servers.manage'), AsteriskServerFail2banController.unban);
-router.post('/servers/:id/fail2ban/whitelist', requirePerm('asterisk_servers.manage'), AsteriskServerFail2banController.whitelist);
-router.post('/servers/:id/fail2ban/settings', requirePerm('asterisk_servers.manage'), AsteriskServerFail2banController.settings);
+router.get('/servers/:id/fail2ban', requirePerm('asterisk_servers.view'), AsteriskServerFail2banController.getStatus);
+router.post('/servers/:id/fail2ban/unban', requirePerm('asterisk_servers.edit'), AsteriskServerFail2banController.unban);
+router.post('/servers/:id/fail2ban/whitelist', requirePerm('asterisk_servers.edit'), AsteriskServerFail2banController.whitelist);
+router.post('/servers/:id/fail2ban/settings', requirePerm('asterisk_servers.edit'), AsteriskServerFail2banController.settings);
 
 // --- Per-box system trunks (shared SIP provider lines for the whole box) ---
-router.get('/servers/:id/trunks', requirePerm('asterisk_servers.manage'), AsteriskServerTrunkController.list);
-router.get('/servers/:id/trunks/status', requirePerm('asterisk_servers.manage'), AsteriskServerTrunkController.status);
-router.post('/servers/:id/trunks', requirePerm('asterisk_servers.manage'), AsteriskServerTrunkController.create);
-router.patch('/servers/:id/trunks/:trunkId', requirePerm('asterisk_servers.manage'), AsteriskServerTrunkController.update);
-router.get('/servers/:id/trunks/:trunkId/secret', requirePerm('asterisk_servers.manage'), AsteriskServerTrunkController.secret);
-router.delete('/servers/:id/trunks/:trunkId', requirePerm('asterisk_servers.manage'), AsteriskServerTrunkController.remove);
+router.get('/servers/:id/trunks', requirePerm('asterisk_servers.view'), AsteriskServerTrunkController.list);
+router.get('/servers/:id/trunks/status', requirePerm('asterisk_servers.view'), AsteriskServerTrunkController.status);
+router.post('/servers/:id/trunks', requirePerm('asterisk_servers.edit'), AsteriskServerTrunkController.create);
+router.patch('/servers/:id/trunks/:trunkId', requirePerm('asterisk_servers.edit'), AsteriskServerTrunkController.update);
+router.get('/servers/:id/trunks/:trunkId/secret', requirePerm('asterisk_servers.edit'), AsteriskServerTrunkController.secret);
+router.delete('/servers/:id/trunks/:trunkId', requirePerm('asterisk_servers.delete'), AsteriskServerTrunkController.remove);
 
 export default router;

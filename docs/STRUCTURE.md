@@ -70,6 +70,10 @@ The frontend has two separate areas, each with its own layout and sidebar (`comp
   `/settings/account`.
 - Inside an account, `TenantScopeProvider` supplies the account id and `useTenantScope()` adds
   `?accountId=` to every API call. The URL is the only thing that selects the account.
+- Permission toggles (`lib/permission-definitions.ts`) follow the same three areas: Customer App,
+  Account Workspace and Console. Each console page has its own keys: `customer_users.*` (Users),
+  `admins.*` (Admins, staff via `/admin/staff`), `asterisk_servers.*` (Servers). `super_admin`
+  passes every check.
 
 `/` sends platform staff to `/console/accounts` and everyone else to `/home`. Old URLs (`/admin/...`,
 `/settings/asterisk`, `/settings/system`, `/pbx-call-history`, `/extensions`, ...) redirect from

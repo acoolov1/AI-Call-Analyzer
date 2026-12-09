@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
 import Toggle from '@/components/ui/Toggle'
-import { useAllUsers, useCreateAdminUser, useDeleteUser, useUpdateUserStatus } from '@/hooks/use-admin'
+import { useCreateStaff, useDeleteStaff, useStaff, useUpdateStaffStatus } from '@/hooks/use-admin'
+import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { Shield, Trash2 } from 'lucide-react'
@@ -20,12 +21,18 @@ export default function AdminsPage() {
     password: '',
   })
 
-  const { data: allUsers = [], isLoading } = useAllUsers({ enabled: isSuperAdmin(currentUser) })
-  const createUserMutation = useCreateAdminUser()
-  const updateStatusMutation = useUpdateUserStatus()
-  const deleteUserMutation = useDeleteUser()
+  const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
+  const can = (key: string) => isSuperAdmin(currentUser) || hasPermission(myPermissions, key)
+  const canView = can('admins.view')
+  const canEdit = can('admins.edit')
+  const canDelete = can('admins.delete')
 
-  if (status === 'loading' || isUserLoading) {
+  const { data: staff = [], isLoading } = useStaff({ enabled: canView })
+  const createUserMutation = useCreateStaff()
+  const updateStatusMutation = useUpdateStaffStatus()
+  const deleteUserMutation = useDeleteStaff()
+
+  if (status === 'loading' || isUserLoading || (!!currentUser && !isSuperAdmin(currentUser) && isPermsLoading)) {
     return null
   }
 
@@ -33,11 +40,9 @@ export default function AdminsPage() {
     redirect('/login')
   }
 
-  if (!isSuperAdmin(currentUser)) {
+  if (!canView) {
     redirect('/console')
   }
-
-  const staff = allUsers.filter((user) => Boolean(user.platformRole))
 
   const handleCreateAdmin = async () => {
     try {
@@ -87,32 +92,34 @@ export default function AdminsPage() {
 
         {notice ? <div className="notice">{notice}</div> : null}
 
-        <div className="create-card">
-          <div className="section-heading">Create Platform Admin</div>
-          <div className="create-grid">
-            <input
-              className="text-input"
-              placeholder="Email"
-              value={form.email}
-              onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
-            />
-            <input
-              className="text-input"
-              type="password"
-              placeholder="Initial password"
-              value={form.password}
-              onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
-            />
-            <button
-              type="button"
-              className="primary-btn"
-              disabled={createUserMutation.isPending || !form.email.trim() || form.password.length < 8}
-              onClick={handleCreateAdmin}
-            >
-              {createUserMutation.isPending ? 'Creating...' : 'Create Admin'}
-            </button>
+        {canEdit && (
+          <div className="create-card">
+            <div className="section-heading">Create Platform Admin</div>
+            <div className="create-grid">
+              <input
+                className="text-input"
+                placeholder="Email"
+                value={form.email}
+                onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
+              />
+              <input
+                className="text-input"
+                type="password"
+                placeholder="Initial password"
+                value={form.password}
+                onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
+              />
+              <button
+                type="button"
+                className="primary-btn"
+                disabled={createUserMutation.isPending || !form.email.trim() || form.password.length < 8}
+                onClick={handleCreateAdmin}
+              >
+                {createUserMutation.isPending ? 'Creating...' : 'Create Admin'}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="table-shell">
           <table className="data-table">
@@ -147,6 +154,7 @@ export default function AdminsPage() {
                       <span className="static-access">Always on</span>
                     ) : (
                       <Toggle
+                        disabled={!canEdit || updateStatusMutation.isPending}
                         checked={user.status === 'active'}
                         onChange={(active) => handleToggleActive(user.id, active)}
                         label={user.status === 'active' ? 'Active' : 'Inactive'}
@@ -157,7 +165,7 @@ export default function AdminsPage() {
                   <td>
                     {user.platformRole === 'super_admin' ? (
                       <span className="static-access">Protected</span>
-                    ) : (
+                    ) : !canDelete ? null : (
                       <button
                         type="button"
                         className="delete-btn"

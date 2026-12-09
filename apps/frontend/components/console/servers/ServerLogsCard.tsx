@@ -39,7 +39,7 @@ const shortDate = (ms: number | null): string =>
  * per-log button tails the latest output on demand. Mirrors the compact Firewall/Trunks styling.
  * Collapsed by default; only queries the box when expanded.
  */
-export default function ServerLogsCard({ server }: { server: AsteriskServer }) {
+export default function ServerLogsCard({ server, canEdit }: { server: AsteriskServer; canEdit: boolean }) {
   const [open, setOpen] = useState(false)
   const [tailKey, setTailKey] = useState<string | null>(null)
   const { data, isLoading, error } = useServerLogs(server.id, { enabled: open })
@@ -159,7 +159,7 @@ export default function ServerLogsCard({ server }: { server: AsteriskServer }) {
                           ? `${rotation.sizeMB} MB × ${rotation.keep} copies, compressed`
                           : 'not configured'}
                       </span>
-                      <button className="txt" onClick={startEditRotation}>edit</button>
+                      {canEdit && <button className="txt" onClick={startEditRotation}>edit</button>}
                     </>
                   )}
                 </div>
@@ -186,7 +186,7 @@ export default function ServerLogsCard({ server }: { server: AsteriskServer }) {
                   ) : (
                     <>
                       <span className="ctrl-val">{alertGb != null ? `${alertGb} GB total` : '—'}</span>
-                      <button className="txt" onClick={startEditAlert}>edit</button>
+                      {canEdit && <button className="txt" onClick={startEditAlert}>edit</button>}
                     </>
                   )}
                 </div>
@@ -196,9 +196,11 @@ export default function ServerLogsCard({ server }: { server: AsteriskServer }) {
                   <span className="ctrl-val">
                     {debug?.enabled ? 'on · wisecall-debug.log' : 'off'}
                   </span>
-                  <button className="txt view" onClick={toggleDebug} disabled={setDebug.isPending}>
-                    {setDebug.isPending ? 'working…' : debug?.enabled ? 'disable' : 'enable'}
-                  </button>
+                  {canEdit && (
+                    <button className="txt view" onClick={toggleDebug} disabled={setDebug.isPending}>
+                      {setDebug.isPending ? 'working…' : debug?.enabled ? 'disable' : 'enable'}
+                    </button>
+                  )}
                 </div>
                 {(setRotation.error || setDebug.error || setAlert.error) && (
                   <div className="err sm">

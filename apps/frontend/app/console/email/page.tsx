@@ -7,7 +7,7 @@ import { useEmailIntegration, useDisconnectEmail, useTestEmail } from '@/hooks/u
 import { useSearchParam } from '@/hooks/use-search-param'
 import { useUser } from '@/hooks/use-user'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
-import { isAdmin } from '@/lib/permissions'
+import { isSuperAdmin } from '@/lib/permissions'
 import { apiErrorMessage } from '@/lib/api-errors'
 
 const GOOGLE_START_PATH = '/api/integrations/google/start'
@@ -40,13 +40,8 @@ export default function EmailIntegrationSettingsPage() {
   const { data: currentUser, isLoading: isLoadingUser } = useUser()
   const { data: myPermissions, isLoading: isLoadingPerms } = useMyPermissions({ enabled: !!currentUser })
 
-  const canView =
-    isAdmin(currentUser)
-    || hasPermission(myPermissions, 'email_integration.view')
-    || hasPermission(myPermissions, 'email_integration.edit')
-  const canEdit =
-    isAdmin(currentUser)
-    || hasPermission(myPermissions, 'email_integration.edit')
+  const canView = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'email_integration.view')
+  const canEdit = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'email_integration.edit')
 
   const {
     data: integration,

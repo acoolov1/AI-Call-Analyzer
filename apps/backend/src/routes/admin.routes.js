@@ -1,6 +1,7 @@
 import express from 'express';
 import { body, param } from 'express-validator';
 import { AdminUsersController } from '../core/controllers/admin-users.controller.js';
+import { AdminStaffController } from '../core/controllers/admin-staff.controller.js';
 import { AdminSystemController } from '../core/controllers/admin-system.controller.js';
 import { AdminDatabaseController } from '../core/controllers/admin-database.controller.js';
 import { AdminFilesystemController } from '../core/controllers/admin-filesystem.controller.js';
@@ -18,24 +19,20 @@ const router = express.Router();
 // All admin routes require authentication
 router.use(authenticate);
 
-// User management routes (managing platform staff is limited to super admins in the controller)
-router.get('/users', requirePerm('accounts.view'), AdminUsersController.listUsers);
-router.get('/users/:userId', requirePerm('accounts.view'), AdminUsersController.getUser);
-router.post('/users', requirePerm('accounts.edit'), AdminUsersController.createUser);
-router.patch(
-  '/users/:userId/status',
-  requirePerm('accounts.edit'),
-  [
-    param('userId').isUUID().withMessage('Invalid user id'),
-    body('status').isIn(['active', 'inactive']).withMessage('Status must be active or inactive'),
-  ],
-  AdminUsersController.updateUserStatus
-);
-router.delete('/users/:userId', requirePerm('accounts.delete'), AdminUsersController.deleteUser);
-router.get('/users/:userId/memberships', requirePerm('accounts.view'), AdminUsersController.listUserMemberships);
+const statusBody = [
+  param('userId').isUUID().withMessage('Invalid user id'),
+  body('status').isIn(['active', 'inactive']).withMessage('Status must be active or inactive'),
+];
+
+// Customer users across accounts (console Users page)
+router.get('/users', requirePerm('customer_users.view'), AdminUsersController.listUsers);
+router.get('/users/:userId', requirePerm('customer_users.view'), AdminUsersController.getUser);
+router.patch('/users/:userId/status', requirePerm('customer_users.edit'), statusBody, AdminUsersController.updateUserStatus);
+router.delete('/users/:userId', requirePerm('customer_users.delete'), AdminUsersController.deleteUser);
+router.get('/users/:userId/memberships', requirePerm('customer_users.view'), AdminUsersController.listUserMemberships);
 router.put(
   '/users/:userId/memberships',
-  requirePerm('accounts.edit'),
+  requirePerm('customer_users.edit'),
   [
     param('userId').isUUID().withMessage('Invalid user id'),
     body('accountId').isUUID().withMessage('Valid account id is required'),
@@ -46,7 +43,7 @@ router.put(
 );
 router.delete(
   '/users/:userId/memberships/:accountId',
-  requirePerm('accounts.edit'),
+  requirePerm('customer_users.edit'),
   [
     param('userId').isUUID().withMessage('Invalid user id'),
     param('accountId').isUUID().withMessage('Invalid account id'),
@@ -55,10 +52,25 @@ router.delete(
 );
 router.get(
   '/accounts/:accountId/sites-for-users',
-  requirePerm('accounts.view'),
+  requirePerm('customer_users.view'),
   [param('accountId').isUUID().withMessage('Invalid account id')],
   AdminUsersController.listAccountSites
 );
+
+// Platform staff (console Admins page). Super admins can only be managed by a super admin.
+router.get('/staff', requirePerm('admins.view'), AdminStaffController.listStaff);
+router.post(
+  '/staff',
+  requirePerm('admins.edit'),
+  [
+    body('email').isEmail().withMessage('A valid email is required'),
+    body('password').isString().isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
+    body('role').isIn(['admin', 'super_admin']).withMessage('Role must be admin or super_admin'),
+  ],
+  AdminStaffController.createStaff
+);
+router.patch('/staff/:userId/status', requirePerm('admins.edit'), statusBody, AdminStaffController.updateStaffStatus);
+router.delete('/staff/:userId', requirePerm('admins.delete'), AdminStaffController.deleteStaff);
 
 // Account-first admin routes
 router.get('/accounts', requirePerm('accounts.view'), AdminAccountsController.listAccounts);

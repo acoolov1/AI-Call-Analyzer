@@ -12,7 +12,7 @@ import { logger } from '../../../utils/logger.ts';
  * Box-level SYSTEM trunks (shared SIP provider lines for a whole Asterisk server, usable by
  * any tenant on that box). Same trunk model/generator as per-tenant trunks — only the scope
  * differs (scope='system', owned by server_id, PJSIP objects named "sys-<name>"). Gated by
- * asterisk_servers.manage (fleet admin), not the per-account asterisk_integration perms.
+ * asterisk_servers.* (fleet admin), not the per-account trunks.* perms.
  */
 
 function ensureConfigured() {

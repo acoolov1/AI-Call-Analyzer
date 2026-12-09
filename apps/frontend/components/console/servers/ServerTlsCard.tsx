@@ -36,7 +36,7 @@ function CopyField({ value }: { value: string }) {
  * sections of the server card. Shows cert status, and (when expanded) the exact DNS
  * A-record to add, a DNS-verify gate, and the one-click issue button.
  */
-export default function ServerTlsCard({ server }: { server: AsteriskServer }) {
+export default function ServerTlsCard({ server, canEdit }: { server: AsteriskServer; canEdit: boolean }) {
   const verifyMutation = useVerifyServerDns()
   const issueMutation = useIssueServerCert()
   const suggested = server.tlsFqdn || `${slugifyName(server.name)}.${server.baseDomain}`
@@ -88,12 +88,14 @@ export default function ServerTlsCard({ server }: { server: AsteriskServer }) {
       <div className="tls-head">
         <StatusDot on={tls.on} title={tls.title} />
         <span className="tls-title">TLS Certificate</span>
-        <button className="link-btn" onClick={() => setOpen((v) => !v)}>
-          {open ? 'Hide' : 'Show'}
-        </button>
+        {canEdit && (
+          <button className="link-btn" onClick={() => setOpen((v) => !v)}>
+            {open ? 'Hide' : 'Show'}
+          </button>
+        )}
       </div>
 
-      {open && (
+      {canEdit && open && (
         <div className="tls-body">
           <div className="field">
             <label className="col-head">Node FQDN</label>

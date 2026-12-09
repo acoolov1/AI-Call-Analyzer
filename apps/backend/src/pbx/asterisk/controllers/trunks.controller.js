@@ -32,7 +32,7 @@ async function resolveTenant(req) {
 
 /**
  * Per-account Asterisk trunks (external SIP provider lines). Gated by
- * asterisk_integration.view/edit. DB is the source of truth; every change regenerates +
+ * trunks.view/edit. DB is the source of truth; every change regenerates +
  * reloads the tenant's PJSIP/dialplan on the server.
  */
 export class AsteriskTrunkController {

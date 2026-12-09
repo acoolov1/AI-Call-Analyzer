@@ -1,6 +1,6 @@
 // Permission definitions and the permission matrix.
 
-export type PermissionAction = 'view' | 'edit' | 'delete' | 'manage'
+export type PermissionAction = 'view' | 'edit' | 'delete'
 
 export interface PermissionRestrictionDef {
   key: string

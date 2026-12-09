@@ -451,7 +451,7 @@ export interface AsteriskWebphoneGlobalConfig {
 
 /**
  * Box-level SYSTEM trunks for an Asterisk server (shared SIP provider lines usable by any
- * tenant on that box). Admin-only (asterisk_servers.manage), so these call the server-scoped
+ * tenant on that box). Admin-only (asterisk_servers.*), so these call the server-scoped
  * endpoints directly — no account scoping, mirroring use-asterisk-firewall.
  */
 

@@ -33,7 +33,7 @@ function statusTitle(state?: AsteriskTrunkStatus): string {
  * compact top-of-card styling; add/edit uses the standard wisecall route-style modal.
  * Collapsed by default; only queries the box when expanded.
  */
-export default function ServerTrunksCard({ server }: { server: AsteriskServer }) {
+export default function ServerTrunksCard({ server, canEdit, canDelete }: { server: AsteriskServer; canEdit: boolean; canDelete: boolean }) {
   const [open, setOpen] = useState(false)
   const { data: section } = useServerSectionStatus(server.id)
   const { data, isLoading, error } = useServerTrunks(server.id, { enabled: open })
@@ -110,16 +110,18 @@ export default function ServerTrunksCard({ server }: { server: AsteriskServer })
                       <span className="mono name">{t.name}</span>
                       <span className="meta">{authLabel(t)}{t.disabled ? ' · disabled' : ''}</span>
                       <span className="endpoint">{t.sipServer}:{t.sipServerPort} · {t.transport || 'udp'}</span>
-                      <button className="txt" onClick={() => openEdit(t)} disabled={busy || deleteMut.isPending}>edit</button>
-                      <button className="txt danger" onClick={() => { setActionError(null); setDeleteTarget(t) }} disabled={busy || deleteMut.isPending}>remove</button>
+                      {canEdit && <button className="txt" onClick={() => openEdit(t)} disabled={busy || deleteMut.isPending}>edit</button>}
+                      {canDelete && <button className="txt danger" onClick={() => { setActionError(null); setDeleteTarget(t) }} disabled={busy || deleteMut.isPending}>remove</button>}
                     </div>
                   ))
                 )}
               </div>
 
-              <div className="add-row">
-                <button className="txt add" onClick={openCreate} disabled={busy}>+ add trunk</button>
-              </div>
+              {canEdit && (
+                <div className="add-row">
+                  <button className="txt add" onClick={openCreate} disabled={busy}>+ add trunk</button>
+                </div>
+              )}
 
               <div className="foot">
                 System trunks are shared across all tenants on this box (object name <span className="mono">sys-&lt;name&gt;</span>). Tenants connect to them from their own Trunks page.

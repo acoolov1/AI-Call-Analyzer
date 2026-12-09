@@ -9,7 +9,7 @@ import { useAdminAccounts, useCreateAdminAccount } from '@/hooks/use-admin-accou
 import { useSignupSettings, useUpdateSignupSettings } from '@/hooks/use-signup-settings'
 import { useAsteriskAvailableServers } from '@/hooks/use-asterisk-tenant'
 import { useUser } from '@/hooks/use-user'
-import { isAdmin, isSuperAdmin } from '@/lib/permissions'
+import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { getCommonTimezones } from '@/lib/timezone'
 import { Building2, Plus, Search } from 'lucide-react'
@@ -19,7 +19,8 @@ export default function AdminAccountsOverviewPage() {
   const { status } = useSession()
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
-  const canEdit = hasPermission(myPermissions, 'accounts.edit')
+  const canView = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'accounts.view')
+  const canEdit = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'accounts.edit')
   const router = useRouter()
 
   const [searchQuery, setSearchQuery] = useState('')
@@ -45,13 +46,13 @@ export default function AdminAccountsOverviewPage() {
     ownerPortalAccess: false,
   })
 
-  const { data: accounts = [], isLoading } = useAdminAccounts(searchQuery, { enabled: isAdmin(currentUser) })
+  const { data: accounts = [], isLoading } = useAdminAccounts(searchQuery, { enabled: canView })
   const createAccountMutation = useCreateAdminAccount()
   const { data: signupSettings } = useSignupSettings({ enabled: isSuperAdmin(currentUser) })
   const updateSignupSettings = useUpdateSignupSettings()
   // Fetch available Asterisk servers while the admin is creating an account.
   const { data: availableServers = [] } = useAsteriskAvailableServers({
-    enabled: modalOpen,
+    enabled: canEdit && modalOpen,
   })
   const timezones = getCommonTimezones()
 
@@ -68,10 +69,10 @@ export default function AdminAccountsOverviewPage() {
   }, [status, router])
 
   useEffect(() => {
-    if (status === 'authenticated' && !isUserLoading && !isPermsLoading && !isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'accounts.view')) {
+    if (status === 'authenticated' && !isUserLoading && !isPermsLoading && !canView) {
       router.replace('/home')
     }
-  }, [status, isUserLoading, isPermsLoading, currentUser, myPermissions, router])
+  }, [status, isUserLoading, isPermsLoading, canView, router])
 
   if (status === 'loading' || isUserLoading) {
     return null
@@ -81,7 +82,7 @@ export default function AdminAccountsOverviewPage() {
     return null
   }
 
-  if (!isSuperAdmin(currentUser) && !hasPermission(myPermissions, 'accounts.view')) {
+  if (!canView) {
     return null
   }
 

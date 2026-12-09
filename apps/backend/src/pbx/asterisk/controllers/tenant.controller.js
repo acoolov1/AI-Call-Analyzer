@@ -31,7 +31,7 @@ async function serializeTenant(tenant) {
 }
 
 /**
- * Per-account Asterisk tenant connection. Gated by `asterisk_integration.view/edit`.
+ * Per-account Asterisk tenant connection, read by the console. Gated by `accounts.*`.
  */
 export class AsteriskTenantController {
   /**

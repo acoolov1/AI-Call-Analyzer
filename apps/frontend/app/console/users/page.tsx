@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { useAllUsers } from '@/hooks/use-admin'
+import { useCustomerUsers } from '@/hooks/use-admin'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -44,8 +44,8 @@ export default function AdminUsersOverviewPage() {
   const [notice, setNotice] = useState(() => peekFlashNotice(USERS_NOTICE_KEY))
 
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
-  const canViewUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'accounts.view')
-  const { data: allUsers = [], isLoading } = useAllUsers({ enabled: canViewUsers })
+  const canViewUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'customer_users.view')
+  const { data: tenantUsers = [], isLoading } = useCustomerUsers({ enabled: canViewUsers })
 
   useEffect(() => {
     if (!notice) return
@@ -79,7 +79,6 @@ export default function AdminUsersOverviewPage() {
     return null
   }
 
-  const tenantUsers = allUsers.filter((user) => !user.platformRole)
   const searchedUsers = tenantUsers.filter((user) => {
     const query = searchQuery.trim().toLowerCase()
     if (!query) return true

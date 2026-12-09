@@ -8,7 +8,6 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "setup-asterisk-db": "node src/pbx/asterisk/scripts/setup-database.js",
-    "migrate-asterisk-permissions": "node src/pbx/asterisk/scripts/seed-permissions.js",
     "create-env": "node src/scripts/create-env.js",
     "typecheck": "node node_modules/typescript-7/bin/tsc --noEmit"
   },

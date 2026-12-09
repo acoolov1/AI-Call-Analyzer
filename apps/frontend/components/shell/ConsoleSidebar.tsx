@@ -5,7 +5,7 @@ import { useSession } from 'next-auth/react'
 import { Building2, Users, Shield, Lock, Server, ServerCog, Mail, Phone, Smartphone, Brain } from 'lucide-react'
 import { NavLinks, SidebarFrame, UserCard, type NavEntry } from './SidebarFrame'
 import { useUser } from '@/hooks/use-user'
-import { isAdmin, isSuperAdmin } from '@/lib/permissions'
+import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 
 export default function ConsoleSidebar() {
@@ -18,11 +18,11 @@ export default function ConsoleSidebar() {
 
   const entries: NavEntry[] = [
     ...(can('accounts.view') ? [{ href: '/console/accounts', label: 'Accounts', icon: Building2 }] : []),
-    ...(can('accounts.view') ? [{ href: '/console/users', label: 'Users', icon: Users }] : []),
-    ...(superAdmin ? [{ href: '/console/admins', label: 'Admins', icon: Shield }] : []),
-    ...(can('permissions.view') || can('permissions.edit') ? [{ href: '/console/permissions', label: 'Permissions', icon: Lock }] : []),
-    ...(can('asterisk_servers.manage') ? [{ href: '/console/servers', label: 'Asterisk Servers', icon: Server }] : []),
-    ...(isAdmin(currentUser) || can('email_integration.view') || can('email_integration.edit') ? [{ href: '/console/email', label: 'Email Integration', icon: Mail }] : []),
+    ...(can('customer_users.view') ? [{ href: '/console/users', label: 'Users', icon: Users }] : []),
+    ...(can('admins.view') ? [{ href: '/console/admins', label: 'Admins', icon: Shield }] : []),
+    ...(can('permissions.view') ? [{ href: '/console/permissions', label: 'Permissions', icon: Lock }] : []),
+    ...(can('asterisk_servers.view') ? [{ href: '/console/servers', label: 'Asterisk Servers', icon: Server }] : []),
+    ...(can('email_integration.view') ? [{ href: '/console/email', label: 'Email Integration', icon: Mail }] : []),
     ...(can('yealink_provision.view') ? [{ href: '/console/yealink', label: 'Yealink Provision', icon: Phone }] : []),
     ...(can('webphone_settings.view') ? [{ href: '/console/webphone', label: 'Webphone', icon: Smartphone }] : []),
     ...(can('openai_integration.view') ? [{ href: '/console/openai', label: 'OpenAI Integration', icon: Brain }] : []),

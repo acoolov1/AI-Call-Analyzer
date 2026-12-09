@@ -1,9 +1,9 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-import type { AccountMembership, AccountRole, AdminUser, AdminUserAccountSite, MemberStatus, User } from '@wisecall/types';
+import type { AccountMembership, AccountRole, AdminUser, AdminUserAccountSite, MemberStatus, PlatformRole, User } from '@wisecall/types';
 
-// Fetch all users (admin only)
-export function useAllUsers(options?: { enabled?: boolean }) {
+/** Customer users across accounts (console Users page). */
+export function useCustomerUsers(options?: { enabled?: boolean }) {
   return useQuery<AdminUser[]>({
     queryKey: ['admin', 'users'],
     queryFn: async () => {
@@ -15,7 +15,6 @@ export function useAllUsers(options?: { enabled?: boolean }) {
   });
 }
 
-// Fetch specific user details (admin only)
 export function useUserDetails(userId: string | null) {
   return useQuery<User>({
     queryKey: ['admin', 'users', userId],
@@ -94,7 +93,7 @@ export function useAdminUserAccountSites(accountId: string | null, options?: { e
   });
 }
 
-/** Activate or deactivate a person everywhere (platform staff and customers alike). */
+/** Activate or deactivate a customer user in every account they belong to. */
 export function useUpdateUserStatus() {
   const queryClient = useQueryClient();
 
@@ -112,26 +111,6 @@ export function useUpdateUserStatus() {
   });
 }
 
-export function useCreateAdminUser() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (payload: {
-      email: string;
-      password: string;
-      role: 'admin' | 'super_admin';
-    }) => {
-      const { data } = await apiClient.post('/api/v1/admin/users', payload);
-      return data.data as User;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'accounts'] });
-    },
-  });
-}
-
-// Delete user (admin only)
 export function useDeleteUser() {
   const queryClient = useQueryClient();
   
@@ -146,5 +125,51 @@ export function useDeleteUser() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users', userId, 'memberships'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'accounts'] });
     },
+  });
+}
+
+/** Platform staff (console Admins page). */
+export function useStaff(options?: { enabled?: boolean }) {
+  return useQuery<AdminUser[]>({
+    queryKey: ['admin', 'staff'],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/api/v1/admin/staff');
+      return data.data;
+    },
+    enabled: options?.enabled ?? true,
+    retry: 1,
+  });
+}
+
+export function useCreateStaff() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { email: string; password: string; role: PlatformRole }) => {
+      const { data } = await apiClient.post('/api/v1/admin/staff', payload);
+      return data.data as User;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'staff'] }),
+  });
+}
+
+export function useUpdateStaffStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, status }: { userId: string; status: MemberStatus }) => {
+      const { data } = await apiClient.patch(`/api/v1/admin/staff/${userId}/status`, { status });
+      return data.data as User;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'staff'] }),
+  });
+}
+
+export function useDeleteStaff() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => {
+      const { data } = await apiClient.delete(`/api/v1/admin/staff/${userId}`);
+      return data.data;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'staff'] }),
   });
 }

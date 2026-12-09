@@ -62,9 +62,11 @@ export default function AsteriskServersPage() {
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
   const superAdmin = isSuperAdmin(currentUser)
-  const canManage = superAdmin || hasPermission(myPermissions, 'asterisk_servers.manage')
+  const canView = superAdmin || hasPermission(myPermissions, 'asterisk_servers.view')
+  const canEdit = superAdmin || hasPermission(myPermissions, 'asterisk_servers.edit')
+  const canDelete = superAdmin || hasPermission(myPermissions, 'asterisk_servers.delete')
 
-  const { data: servers, isLoading, error } = useAsteriskServers({ enabled: canManage })
+  const { data: servers, isLoading, error } = useAsteriskServers({ enabled: canView })
   const createMutation = useCreateAsteriskServer()
   const deleteMutation = useDeleteAsteriskServer()
   const healthMutation = useCheckAsteriskServerHealth()
@@ -83,7 +85,7 @@ export default function AsteriskServersPage() {
     return <div />
   }
   if (status === 'unauthenticated') redirect('/login')
-  if (!canManage) {
+  if (!canView) {
     if (!isPermsLoading) redirect('/console')
     return null
   }
@@ -227,11 +229,13 @@ export default function AsteriskServersPage() {
               provision it to install Asterisk 22, harden it, and lay down the wisecall config tree.
             </p>
           </div>
-          <div className="header-actions">
-            <button className="primary-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setShowForm((v) => !v)}>
-              <Plus size={16} /> Add Server
-            </button>
-          </div>
+          {canEdit && (
+            <div className="header-actions">
+              <button className="primary-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setShowForm((v) => !v)}>
+                <Plus size={16} /> Add Server
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="settings-content">
@@ -243,7 +247,7 @@ export default function AsteriskServersPage() {
             </div>
           )}
 
-          {showForm && (
+          {canEdit && showForm && (
             <div className="settings-section">
               <h2 className="section-title">Register a Server</h2>
               <div className="settings-grid" style={{ gap: 16 }}>
@@ -346,21 +350,27 @@ export default function AsteriskServersPage() {
                         <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleHealth(server.id)} disabled={busyId === server.id || isProvisioning}>
                           <RefreshCw size={14} /> Check Health
                         </button>
-                        <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleProvision(server.id)} disabled={busyId === server.id || isProvisioning}>
-                          <Rocket size={14} /> {isProvisioning ? 'Provisioning…' : 'Provision'}
-                        </button>
-                        <button
-                          className="ghost-btn"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                          onClick={() => handleSignups(server)}
-                          disabled={busyId === server.id}
-                          title={server.acceptsSignups ? 'Stop placing new sign-ups on this server' : 'Place new sign-ups on this server'}
-                        >
-                          <UserPlus size={14} /> {server.acceptsSignups ? 'Stop Sign-ups' : 'Take Sign-ups'}
-                        </button>
-                        <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#b91c1c' }} onClick={() => { setConfirmDelete(server.id); setConfirmText('') }} disabled={busyId === server.id || isProvisioning}>
-                          <Trash size={14} /> Delete
-                        </button>
+                        {canEdit && (
+                          <>
+                            <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleProvision(server.id)} disabled={busyId === server.id || isProvisioning}>
+                              <Rocket size={14} /> {isProvisioning ? 'Provisioning…' : 'Provision'}
+                            </button>
+                            <button
+                              className="ghost-btn"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                              onClick={() => handleSignups(server)}
+                              disabled={busyId === server.id}
+                              title={server.acceptsSignups ? 'Stop placing new sign-ups on this server' : 'Place new sign-ups on this server'}
+                            >
+                              <UserPlus size={14} /> {server.acceptsSignups ? 'Stop Sign-ups' : 'Take Sign-ups'}
+                            </button>
+                          </>
+                        )}
+                        {canDelete && (
+                          <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#b91c1c' }} onClick={() => { setConfirmDelete(server.id); setConfirmText('') }} disabled={busyId === server.id || isProvisioning}>
+                            <Trash size={14} /> Delete
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -369,23 +379,23 @@ export default function AsteriskServersPage() {
                     )}
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
-                      <ServerTlsCard server={server} />
+                      <ServerTlsCard server={server} canEdit={canEdit} />
                     )}
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
-                      <ServerFirewallCard server={server} />
+                      <ServerFirewallCard server={server} canEdit={canEdit} />
                     )}
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
-                      <ServerFail2banCard server={server} />
+                      <ServerFail2banCard server={server} canEdit={canEdit} />
                     )}
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
-                      <ServerLogsCard server={server} />
+                      <ServerLogsCard server={server} canEdit={canEdit} />
                     )}
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
-                      <ServerTrunksCard server={server} />
+                      <ServerTrunksCard server={server} canEdit={canEdit} canDelete={canDelete} />
                     )}
 
                   </div>

@@ -7,8 +7,7 @@ import Toggle from '@/components/ui/Toggle'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { hasPermission, useMyPermissions, usePermissionsCatalog, useSaveRolePermissions } from '@/hooks/use-permissions'
-import { ADMIN_PERMISSION_MODULES, CLIENT_PERMISSION_MODULES } from '@/lib/permission-definitions'
-import type { PermissionModuleDef } from '@wisecall/types'
+import { ALL_PERMISSION_MODULES, PERMISSION_SECTIONS } from '@/lib/permission-definitions'
 import { apiErrorMessage } from '@/lib/api-errors'
 
 const ROLES = ['super_admin', 'admin', 'account_owner', 'account_admin', 'user'] as const
@@ -22,7 +21,6 @@ const ROLE_LABELS: Record<Role, string> = {
   user: 'User',
 }
 
-const ALL_PERMISSION_MODULES = [...CLIENT_PERMISSION_MODULES, ...ADMIN_PERMISSION_MODULES]
 
 function permKey(module: string, action: string) {
   return `${module}.${action}`
@@ -191,11 +189,6 @@ export default function PermissionsPage() {
     setDirty(false)
   }
 
-  const moduleSections: { title: string; modules: PermissionModuleDef[] }[] = [
-    { title: 'Client-Facing Modules', modules: CLIENT_PERMISSION_MODULES },
-    { title: 'Admin Modules', modules: ADMIN_PERMISSION_MODULES },
-  ]
-
   return (
     <>
       <div className="page-shell">
@@ -228,7 +221,7 @@ export default function PermissionsPage() {
           <div className="loading-state">Loading permissions...</div>
         ) : (
           <>
-            {moduleSections.map((section) => (
+            {PERMISSION_SECTIONS.map((section) => (
               <div key={section.title} className="section-card">
                 <div className="section-header">
                   <h2 className="section-title">{section.title}</h2>

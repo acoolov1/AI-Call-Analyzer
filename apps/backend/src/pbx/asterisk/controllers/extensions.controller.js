@@ -154,7 +154,7 @@ async function getScopedExtensionOrThrow(req, tenant, id, action, { requireDevic
 }
 
 /**
- * Per-account Asterisk extensions. Gated by asterisk_integration.view/edit. Operates on
+ * Per-account Asterisk extensions. Gated by extensions.* plus the per-type keys. Operates on
  * the account's active tenant; DB is the source of truth and every change regenerates +
  * reloads the tenant's PJSIP/dialplan on the server.
  */

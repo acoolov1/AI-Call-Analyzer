@@ -17,7 +17,7 @@ const errMessage = (e: unknown, fallback: string): string => {
  * (ignoreip), and the asterisk jail ban settings. Mirrors the compact Firewall card styling.
  * Collapsed by default; only queries the box when expanded.
  */
-export default function ServerFail2banCard({ server }: { server: AsteriskServer }) {
+export default function ServerFail2banCard({ server, canEdit }: { server: AsteriskServer; canEdit: boolean }) {
   const [open, setOpen] = useState(false)
   const { data: section } = useServerSectionStatus(server.id)
   const { data: f2b, isLoading, error } = useServerFail2ban(server.id, { enabled: open })
@@ -137,7 +137,7 @@ export default function ServerFail2banCard({ server }: { server: AsteriskServer 
                       f2b.jail.bannedIps.map((ip) => (
                         <div key={ip} className="row">
                           <span className="mono">{ip}</span>
-                          <button className="txt" onClick={() => unban(ip)} disabled={busy}>unban</button>
+                          {canEdit && <button className="txt" onClick={() => unban(ip)} disabled={busy}>unban</button>}
                         </div>
                       ))
                     )}
@@ -156,7 +156,7 @@ export default function ServerFail2banCard({ server }: { server: AsteriskServer 
                           <span className="mono">{w.ip}</span>
                           {w.protected ? (
                             <span className="lock">locked</span>
-                          ) : (
+                          ) : canEdit && (
                             <button
                               className="txt danger"
                               onClick={() => { setConfirmText(''); setRemoveTarget(w) }}
@@ -169,17 +169,19 @@ export default function ServerFail2banCard({ server }: { server: AsteriskServer 
                       ))
                     )}
                   </div>
-                  <div className="add-row">
-                    <input
-                      className="in flex"
-                      placeholder="IP or CIDR"
-                      value={newIp}
-                      onChange={(e) => setNewIp(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && addIp()}
-                      disabled={busy}
-                    />
-                    <button className="txt add" onClick={addIp} disabled={busy || !newIp.trim()}>+ add</button>
-                  </div>
+                  {canEdit && (
+                    <div className="add-row">
+                      <input
+                        className="in flex"
+                        placeholder="IP or CIDR"
+                        value={newIp}
+                        onChange={(e) => setNewIp(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && addIp()}
+                        disabled={busy}
+                      />
+                      <button className="txt add" onClick={addIp} disabled={busy || !newIp.trim()}>+ add</button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -193,7 +195,7 @@ export default function ServerFail2banCard({ server }: { server: AsteriskServer 
                     value={bantime}
                     inputMode="numeric"
                     onChange={(e) => setBantime(e.target.value.replace(/[^0-9]/g, ''))}
-                    disabled={busy}
+                    disabled={busy || !canEdit}
                   />
                 </label>
                 <label className="field">
@@ -203,7 +205,7 @@ export default function ServerFail2banCard({ server }: { server: AsteriskServer 
                     value={findtime}
                     inputMode="numeric"
                     onChange={(e) => setFindtime(e.target.value.replace(/[^0-9]/g, ''))}
-                    disabled={busy}
+                    disabled={busy || !canEdit}
                   />
                 </label>
                 <label className="field">
@@ -213,12 +215,14 @@ export default function ServerFail2banCard({ server }: { server: AsteriskServer 
                     value={maxretry}
                     inputMode="numeric"
                     onChange={(e) => setMaxretry(e.target.value.replace(/[^0-9]/g, ''))}
-                    disabled={busy}
+                    disabled={busy || !canEdit}
                   />
                 </label>
-                <button className="txt add save" onClick={saveSettings} disabled={busy || !settingsDirty}>
-                  {settingsMut.isPending ? 'Saving…' : 'Save'}
-                </button>
+                {canEdit && (
+                  <button className="txt add save" onClick={saveSettings} disabled={busy || !settingsDirty}>
+                    {settingsMut.isPending ? 'Saving…' : 'Save'}
+                  </button>
+                )}
               </div>
 
               <div className="foot">

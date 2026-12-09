@@ -161,12 +161,17 @@ export class User {
   }
 
   /** Console users list: everyone, with the accounts they belong to. */
-  static async findAll() {
-    const users = await query('SELECT * FROM users ORDER BY created_at DESC');
-    const memberships = await Promise.all(
-      users.rows.map((row) => (row.platform_role ? [] : UserAccountMembership.listByUserId(row.id)))
-    );
+  /** Customer users (everyone without a platform role), with the accounts they belong to. */
+  static async listCustomers() {
+    const users = await query('SELECT * FROM users WHERE platform_role IS NULL ORDER BY created_at DESC');
+    const memberships = await Promise.all(users.rows.map((row) => UserAccountMembership.listByUserId(row.id)));
     return users.rows.map((row, index) => ({ ...mapIdentity(row), memberships: memberships[index] }));
+  }
+
+  /** Platform staff (super_admin / admin). */
+  static async listStaff() {
+    const users = await query('SELECT * FROM users WHERE platform_role IS NOT NULL ORDER BY created_at DESC');
+    return users.rows.map((row) => ({ ...mapIdentity(row), memberships: [] }));
   }
 
   /** Everyone in an account, with this account's role, site, status and app access. */

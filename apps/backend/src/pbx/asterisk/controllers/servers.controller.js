@@ -17,7 +17,7 @@ function ensureConfigured() {
 }
 
 /**
- * Fleet management of Asterisk servers. Gated by `asterisk_servers.manage`
+ * Fleet management of Asterisk servers. Gated by `asterisk_servers.view/edit/delete`
  * (super-admin / platform operator), not per-account.
  */
 export class AsteriskServersController {

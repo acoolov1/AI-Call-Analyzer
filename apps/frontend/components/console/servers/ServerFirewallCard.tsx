@@ -19,7 +19,7 @@ const PORT_RE = /^\d{1,5}(:\d{1,5})?$/
  * top-of-card styling. Collapsed by default; only queries the box when expanded. Supports
  * single ports and ranges (e.g. 10000:20000).
  */
-export default function ServerFirewallCard({ server }: { server: AsteriskServer }) {
+export default function ServerFirewallCard({ server, canEdit }: { server: AsteriskServer; canEdit: boolean }) {
   const [open, setOpen] = useState(false)
   const [showPorts, setShowPorts] = useState(false)
   const { data: section } = useServerSectionStatus(server.id)
@@ -172,7 +172,7 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                           {w.comment && <span className="note" title={w.comment}>{w.comment}</span>}
                           {w.protected ? (
                             <span className="lock">locked</span>
-                          ) : (
+                          ) : canEdit && (
                             <button
                               className="txt danger"
                               onClick={() => { setConfirmText(''); setRemoveTarget(w) }}
@@ -185,40 +185,42 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                       ))
                     )}
                   </div>
-                  <div className="add-row">
-                    <input
-                      className="in flex"
-                      placeholder="IP or CIDR"
-                      value={newIp}
-                      onChange={(e) => setNewIp(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && addIp()}
-                      disabled={busy}
-                    />
-                    <input
-                      className="in flex"
-                      placeholder="note"
-                      value={wlDesc}
-                      maxLength={120}
-                      onChange={(e) => setWlDesc(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && addIp()}
-                      disabled={busy}
-                    />
-                    <input
-                      className="in port"
-                      placeholder="port (all)"
-                      value={wlPort}
-                      inputMode="numeric"
-                      onChange={(e) => setWlPort(e.target.value.replace(/[^0-9:]/g, ''))}
-                      onKeyDown={(e) => e.key === 'Enter' && addIp()}
-                      disabled={busy}
-                    />
-                    <select className="in sel" value={wlProto} onChange={(e) => setWlProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
-                      <option value="tcp">tcp</option>
-                      <option value="udp">udp</option>
-                      <option value="both">both</option>
-                    </select>
-                    <button className="txt add" onClick={addIp} disabled={busy || !newIp.trim()}>+ add</button>
-                  </div>
+                  {canEdit && (
+                    <div className="add-row">
+                      <input
+                        className="in flex"
+                        placeholder="IP or CIDR"
+                        value={newIp}
+                        onChange={(e) => setNewIp(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && addIp()}
+                        disabled={busy}
+                      />
+                      <input
+                        className="in flex"
+                        placeholder="note"
+                        value={wlDesc}
+                        maxLength={120}
+                        onChange={(e) => setWlDesc(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && addIp()}
+                        disabled={busy}
+                      />
+                      <input
+                        className="in port"
+                        placeholder="port (all)"
+                        value={wlPort}
+                        inputMode="numeric"
+                        onChange={(e) => setWlPort(e.target.value.replace(/[^0-9:]/g, ''))}
+                        onKeyDown={(e) => e.key === 'Enter' && addIp()}
+                        disabled={busy}
+                      />
+                      <select className="in sel" value={wlProto} onChange={(e) => setWlProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
+                        <option value="tcp">tcp</option>
+                        <option value="udp">udp</option>
+                        <option value="both">both</option>
+                      </select>
+                      <button className="txt add" onClick={addIp} disabled={busy || !newIp.trim()}>+ add</button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Open ports */}
@@ -234,39 +236,41 @@ export default function ServerFirewallCard({ server }: { server: AsteriskServer 
                           {p.comment && <span className="note" title={p.comment}>{p.comment}</span>}
                           {p.protected ? (
                             <span className="lock">locked</span>
-                          ) : (
+                          ) : canEdit && (
                             <button className="txt danger" onClick={() => closePort(p.portSpec, p.proto)} disabled={busy}>close</button>
                           )}
                         </div>
                       ))
                     )}
                   </div>
-                  <div className="add-row">
-                    <input
-                      className="in port"
-                      placeholder="port / range"
-                      value={newPort}
-                      inputMode="numeric"
-                      onChange={(e) => setNewPort(e.target.value.replace(/[^0-9:]/g, ''))}
-                      onKeyDown={(e) => e.key === 'Enter' && openPort()}
-                      disabled={busy}
-                    />
-                    <input
-                      className="in flex"
-                      placeholder="note"
-                      value={newPortDesc}
-                      maxLength={120}
-                      onChange={(e) => setNewPortDesc(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && openPort()}
-                      disabled={busy}
-                    />
-                    <select className="in sel" value={newProto} onChange={(e) => setNewProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
-                      <option value="tcp">tcp</option>
-                      <option value="udp">udp</option>
-                      <option value="both">both</option>
-                    </select>
-                    <button className="txt add" onClick={openPort} disabled={busy || !newPort.trim()}>+ open</button>
-                  </div>
+                  {canEdit && (
+                    <div className="add-row">
+                      <input
+                        className="in port"
+                        placeholder="port / range"
+                        value={newPort}
+                        inputMode="numeric"
+                        onChange={(e) => setNewPort(e.target.value.replace(/[^0-9:]/g, ''))}
+                        onKeyDown={(e) => e.key === 'Enter' && openPort()}
+                        disabled={busy}
+                      />
+                      <input
+                        className="in flex"
+                        placeholder="note"
+                        value={newPortDesc}
+                        maxLength={120}
+                        onChange={(e) => setNewPortDesc(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && openPort()}
+                        disabled={busy}
+                      />
+                      <select className="in sel" value={newProto} onChange={(e) => setNewProto(e.target.value as 'tcp' | 'udp' | 'both')} disabled={busy}>
+                        <option value="tcp">tcp</option>
+                        <option value="udp">udp</option>
+                        <option value="both">both</option>
+                      </select>
+                      <button className="txt add" onClick={openPort} disabled={busy || !newPort.trim()}>+ open</button>
+                    </div>
+                  )}
                 </div>
               </div>
 

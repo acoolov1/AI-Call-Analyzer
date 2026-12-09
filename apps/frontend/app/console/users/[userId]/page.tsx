@@ -54,13 +54,13 @@ export default function AdminUserDetailPage() {
   const userId = typeof params?.userId === 'string' ? params.userId : ''
 
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })
-  const canViewUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'accounts.view')
-  const canEditUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'accounts.edit')
-  const canDeleteUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'accounts.delete')
+  const canViewUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'customer_users.view')
+  const canEditUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'customer_users.edit')
+  const canDeleteUsers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'customer_users.delete')
 
   const { data: userDetail } = useUserDetails(userId || null)
   const { data: memberships = [], isLoading: membershipsLoading } = useUserMemberships(userId || null, { enabled: !!userId && canViewUsers })
-  const { data: allAccounts = [] } = useAdminAccounts('', { enabled: canViewUsers })
+  const { data: allAccounts = [] } = useAdminAccounts('', { enabled: canEditUsers })
 
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [membershipModalOpen, setMembershipModalOpen] = useState(false)
