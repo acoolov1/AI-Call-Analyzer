@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Trunks page — native Asterisk backend.
 //
-// Rendered by app/console/accounts/[accountId]/trunks/page.tsx. Mirrors the Extensions page layout: one table of the
+// Mirrors the Extensions page layout: one table of the
 // tenant's trunks. A trunk is either OWNED (scope='tenant', editable here) or a SHARED system
 // trunk the tenant is connected to (scope='system', read-only — connect/disconnect only).
 // Add/edit uses the exact same dialog as the server-side system trunks (TrunkFormModal).
@@ -51,7 +51,7 @@ function statusTitle(st?: AsteriskTrunkStatus): string {
   return st?.rttMs != null ? `${label} · ${st.rttMs} ms` : label
 }
 
-export default function AsteriskTrunksView() {
+export default function TrunksView() {
   const { status } = useSession()
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!currentUser })

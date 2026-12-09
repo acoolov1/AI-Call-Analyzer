@@ -39,7 +39,7 @@ export default function TenantSidebar({ accountId }: { accountId: string }) {
     can(permKey) ? [{ href: `${base}/${path}`, label, icon }] : []
 
   return (
-    <SidebarFrame footer={<UserCard title={account?.name || 'Account'} name="Managed from the console" email={account?.billingEmail || ''} />}>
+    <SidebarFrame footer={<UserCard title={account?.name || 'Account'} name="Managed from the console" email={account?.owner?.email || ''} />}>
       <NavLinks entries={[{ href: base, label: 'Home', icon: Home, exact: true }]} pathname={pathname} />
       <NavSection
         title="People & Devices"

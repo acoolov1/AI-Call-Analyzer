@@ -1,7 +1,6 @@
 import { query } from '../../config/database.ts';
 import { NotFoundError } from '../../utils/errors.ts';
 import { isValidUuid } from '../../utils/uuid.ts';
-import { Account } from './Account.js';
 import { UserAccountMembership } from './UserAccountMembership.js';
 import { UserPortalInvitation } from './UserPortalInvitation.js';
 
@@ -110,13 +109,6 @@ export class User {
       `SELECT
         u.*,
         a.name AS account_name,
-        a.phone AS account_phone,
-        a.address_line1 AS account_address_line1,
-        a.address_line2 AS account_address_line2,
-        a.city AS account_city,
-        a.state AS account_state,
-        a.postal_code AS account_postal_code,
-        a.country AS account_country,
         a.subscription_tier AS account_subscription_tier,
         a.status AS account_status,
         a.stripe_customer_id AS account_stripe_customer_id,
@@ -442,8 +434,6 @@ export class User {
   }
 
   static async update(id, updates) {
-    const current = await this.findById(id);
-    const nextAccountId = updates.accountId ?? updates.account_id ?? current.accountId ?? null;
     const userFields = [
       'email',
       'timezone',
@@ -476,59 +466,7 @@ export class User {
       }
     });
 
-    let wroteExternalState = false;
-    if (nextAccountId) {
-      const accountPatch = {};
-      if (updates.companyName !== undefined || updates.company_name !== undefined) {
-        accountPatch.name = updates.companyName ?? updates.company_name;
-      }
-      if (updates.phone !== undefined) accountPatch.phone = updates.phone;
-      if (updates.addressLine1 !== undefined || updates.address_line1 !== undefined) {
-        accountPatch.addressLine1 = updates.addressLine1 ?? updates.address_line1;
-      }
-      if (updates.addressLine2 !== undefined || updates.address_line2 !== undefined) {
-        accountPatch.addressLine2 = updates.addressLine2 ?? updates.address_line2;
-      }
-      if (updates.city !== undefined) accountPatch.city = updates.city;
-      if (updates.state !== undefined) accountPatch.state = updates.state;
-      if (updates.postalCode !== undefined || updates.postal_code !== undefined) {
-        accountPatch.postalCode = updates.postalCode ?? updates.postal_code;
-      }
-      if (updates.country !== undefined) accountPatch.country = updates.country;
-      if (updates.subscriptionTier !== undefined || updates.subscription_tier !== undefined) {
-        accountPatch.subscriptionTier = updates.subscriptionTier ?? updates.subscription_tier;
-      }
-      if (updates.stripeCustomerId !== undefined || updates.stripe_customer_id !== undefined) {
-        accountPatch.stripeCustomerId = updates.stripeCustomerId ?? updates.stripe_customer_id;
-      }
-      if (updates.stripeSubscriptionId !== undefined || updates.stripe_subscription_id !== undefined) {
-        accountPatch.stripeSubscriptionId = updates.stripeSubscriptionId ?? updates.stripe_subscription_id;
-      }
-      if (updates.billingSettings !== undefined || updates.billing_settings !== undefined) {
-        accountPatch.billingSettings = updates.billingSettings ?? updates.billing_settings;
-      }
-      if (updates.tosAcceptedAt !== undefined || updates.tos_accepted_at !== undefined) {
-        accountPatch.tosAcceptedAt = updates.tosAcceptedAt ?? updates.tos_accepted_at;
-      }
-      if (updates.privacyAcceptedAt !== undefined || updates.privacy_accepted_at !== undefined) {
-        accountPatch.privacyAcceptedAt = updates.privacyAcceptedAt ?? updates.privacy_accepted_at;
-      }
-      if (updates.tosVersion !== undefined || updates.tos_version !== undefined) {
-        accountPatch.tosVersion = updates.tosVersion ?? updates.tos_version;
-      }
-      if (updates.privacyVersion !== undefined || updates.privacy_version !== undefined) {
-        accountPatch.privacyVersion = updates.privacyVersion ?? updates.privacy_version;
-      }
-      if (Object.keys(accountPatch).length > 0) {
-        await Account.update(nextAccountId, accountPatch);
-        wroteExternalState = true;
-      }
-    }
-
     if (fields.length === 0) {
-      if (wroteExternalState) {
-        return this.findById(id);
-      }
       throw new Error('No valid fields to update');
     }
 
@@ -608,13 +546,6 @@ export class User {
       firstName: row.first_name || '',
       lastName: row.last_name || '',
       companyName: row.account_name || '',
-      phone: row.account_phone || '',
-      addressLine1: row.account_address_line1 || '',
-      addressLine2: row.account_address_line2 || '',
-      city: row.account_city || '',
-      state: row.account_state || '',
-      postalCode: row.account_postal_code || '',
-      country: row.account_country || '',
       tosAcceptedAt: row.account_tos_accepted_at
         ? row.account_tos_accepted_at.toISOString()
         : null,

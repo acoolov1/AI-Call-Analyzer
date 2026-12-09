@@ -2,7 +2,6 @@ import type { AdminAccount } from '@wisecall/types'
 
 export const emptyAccountForm = {
   name: '',
-  billingEmail: '',
   phone: '',
   addressLine1: '',
   addressLine2: '',
@@ -17,7 +16,6 @@ export type AccountFormState = typeof emptyAccountForm
 export function toAccountForm(account: AdminAccount): AccountFormState {
   return {
     name: account.name || '',
-    billingEmail: account.billingEmail || '',
     phone: account.phone || '',
     addressLine1: account.addressLine1 || '',
     addressLine2: account.addressLine2 || '',

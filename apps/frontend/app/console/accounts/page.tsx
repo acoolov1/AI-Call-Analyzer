@@ -28,7 +28,6 @@ export default function AdminAccountsOverviewPage() {
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [form, setForm] = useState({
     accountName: '',
-    billingEmail: '',
     phone: '',
     addressLine1: '',
     addressLine2: '',
@@ -97,7 +96,6 @@ export default function AdminAccountsOverviewPage() {
   const resetForm = () => {
     setForm({
       accountName: '',
-      billingEmail: '',
       phone: '',
       addressLine1: '',
       addressLine2: '',
@@ -128,7 +126,6 @@ export default function AdminAccountsOverviewPage() {
       const created = await createAccountMutation.mutateAsync({
         account: {
           name: form.accountName.trim(),
-          billingEmail: form.billingEmail.trim() || undefined,
           phone: form.phone.trim() || undefined,
           addressLine1: form.addressLine1.trim() || undefined,
           addressLine2: form.addressLine2.trim() || undefined,
@@ -273,7 +270,7 @@ export default function AdminAccountsOverviewPage() {
                         <Link href={`/console/accounts/details/${account.id}`} className="account-link">
                           {account.name}
                         </Link>
-                        <div className="identity-subtitle">{account.billingEmail || account.phone || account.slug}</div>
+                        <div className="identity-subtitle">{account.phone || account.slug}</div>
                       </div>
                     </div>
                   </td>
@@ -349,10 +346,6 @@ export default function AdminAccountsOverviewPage() {
                 <label className="modal-field">
                   <span>Account name</span>
                   <input value={form.accountName} onChange={(event) => setForm((prev) => ({ ...prev, accountName: event.target.value }))} />
-                </label>
-                <label className="modal-field">
-                  <span>Billing email</span>
-                  <input value={form.billingEmail} onChange={(event) => setForm((prev) => ({ ...prev, billingEmail: event.target.value }))} />
                 </label>
                 <label className="modal-field">
                   <span>Phone</span>

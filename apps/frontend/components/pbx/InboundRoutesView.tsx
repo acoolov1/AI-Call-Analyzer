@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Inbound Routes page — native Asterisk backend.
 //
-// Rendered by app/console/accounts/[accountId]/inbound-routes/page.tsx. The Inbound Routes UI (table + modal)
+// The Inbound Routes UI (table + modal)
 // talks to the per-account Asterisk tenant. Destinations are limited to an extension or hangup (native
 // Asterisk Goto / Hangup), and a DID is required (specific DIDs merge into the trunk landing
 // contexts and win over the catch-all).
@@ -36,7 +36,7 @@ interface RouteForm {
 
 const emptyForm: RouteForm = { did: '', cid: '', description: '', destType: 'extension', destValue: '' }
 
-export default function AsteriskInboundRoutesView() {
+export default function InboundRoutesView() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()

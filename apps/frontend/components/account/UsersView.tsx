@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Users page — native Asterisk accounts.
 //
-// Rendered by app/console/accounts/[accountId]/users/page.tsx. It presents the Users UI (table + create/edit
+// It presents the Users UI (table + create/edit
 // modal) and reuses the SAME core identity backend (account members live in the core DB — name,
 // email, role, status, site, timezone, app/portal access are platform identity, not PBX
 // data, so they are never duplicated).
@@ -33,31 +33,9 @@ import {
   useDeleteAccountUser,
 } from '@/hooks/use-account-management'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
-
 import { SquarePen, Trash, SquareCheck, Square } from 'lucide-react'
-
-const ROLE_LABELS: Record<string, string> = {
-  account_owner: 'Owner',
-  account_admin: 'Admin',
-  user: 'User',
-}
-
-function formatRole(role: string) {
-  return ROLE_LABELS[role] || role
-}
-
-function apiErrorMessage(e: unknown, fallback = 'Request failed.') {
-  const v = e as { response?: { data?: { error?: string; message?: string } }; message?: string }
-  return v?.response?.data?.error || v?.response?.data?.message || v?.message || fallback
-}
-
-function isPlaceholderPortalEmail(value: string) {
-  return String(value || '').trim().toLowerCase().endsWith('@portal-disabled.wisecall.invalid')
-}
-
-function getDisplayEmail(value: string) {
-  return isPlaceholderPortalEmail(value) ? '' : String(value || '').trim()
-}
+import { apiErrorMessage } from '@/lib/api-errors'
+import { formatRole, getDisplayEmail } from '@/lib/member-display'
 
 interface UserForm {
   firstName: string
@@ -81,7 +59,7 @@ const emptyForm: UserForm = {
   canUseApp: true,
 }
 
-export default function AsteriskUsersView() {
+export default function UsersView() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()

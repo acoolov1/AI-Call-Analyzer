@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Outbound Routes page — native Asterisk backend.
 //
-// Rendered by app/console/accounts/[accountId]/outbound-routes/page.tsx. The Outbound Routes UI (table + wide
+// The Outbound Routes UI (table + wide
 // modal with dial patterns + ordered trunk failover) talks to the per-account Asterisk tenant. Native
 // Asterisk dialplan: each pattern becomes `exten => _<prefix><match>` dialed to the ordered
 // trunks; the dialed prefix is stripped and `prepend` concatenated. Per-extension access is
@@ -51,7 +51,7 @@ function toPatternForm(p: AsteriskOutboundRoutePattern): PatternForm {
   return { prepend: p.prepend || '', prefix: p.prefix || '', matchPattern: p.matchPattern || '' }
 }
 
-export default function AsteriskOutboundRoutesView() {
+export default function OutboundRoutesView() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()

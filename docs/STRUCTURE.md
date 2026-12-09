@@ -73,6 +73,22 @@ The frontend has two separate areas, each with its own layout and sidebar (`comp
 `/settings/asterisk`, `/settings/system`, `/pbx-call-history`, `/extensions`, ...) redirect from
 `next.config.js`.
 
+Route files stay thin: each `page.tsx` renders one view from `components/`, grouped by area.
+- `components/account/`: Account Settings (`AccountSettingsView`), the workspace Users page
+  (`UsersView`), and the console's Asterisk tenant card (`AccountTenantDetails`).
+- `components/pbx/`: workspace phone-system pages (`ExtensionsView`, `DevicesView`, `NumbersView`,
+  `InboundRoutesView`, `OutboundRoutesView`, `ClassOfServiceView`, `TrunksView`).
+- `components/console/`: console-only pieces (servers, system, shared trunk form).
+- `components/shell/`, `components/home/`, `components/ui/`: layouts and sidebars, the home
+  dashboard, and small shared widgets.
+- Shared helpers live in `lib/` (for example `lib/api-errors.ts` for API error messages and
+  `lib/member-display.ts` for member roles, names and emails) instead of being copied into views.
+
+Account Settings has four cards. Profile is the signed-in member's own record (name, timezone,
+read-only email, terms and privacy acceptance). Account is the business record (name, phone,
+address, read-only plan and status). Sites and Users follow. Account fields are only edited
+through the Account card (`PATCH /account/profile`); `PATCH /user/profile` only changes names.
+
 ---
 
 ## Roadmap — planned folders

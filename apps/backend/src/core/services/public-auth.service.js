@@ -128,7 +128,6 @@ export class PublicAuthService {
     const { accountId } = await AccountProvisioningService.createSelfServiceAccountWithOwner({
       account: {
         name: companyName,
-        billingEmail: email,
         phone,
         addressLine1,
         addressLine2,

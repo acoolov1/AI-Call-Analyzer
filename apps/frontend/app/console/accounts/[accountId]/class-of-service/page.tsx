@@ -1,7 +1,5 @@
-'use client'
-
-import AsteriskClassOfServiceView from './AsteriskClassOfServiceView'
+import ClassOfServiceView from '@/components/pbx/ClassOfServiceView'
 
 export default function ClassOfServicePage() {
-  return <AsteriskClassOfServiceView />
+  return <ClassOfServiceView />
 }

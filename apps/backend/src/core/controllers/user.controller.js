@@ -1,6 +1,6 @@
 import { User } from '../models/User.js';
 import { logger } from '../../utils/logger.ts';
-import { ForbiddenError } from '../../utils/errors.ts';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
 import { decryptSecret } from '../../utils/crypto.ts';
 import { AccountSettings } from '../models/AccountSettings.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
@@ -100,70 +100,20 @@ export class UserController {
 
   /**
    * PATCH /api/v1/user/profile
-   * Update user contact + company profile fields
+   * Update the user's own name. Account details are edited through /api/v1/account/profile.
    */
   static async updateProfile(req, res, next) {
     try {
       await requirePermission(req, 'account_settings.profile.edit');
       const userId = await resolveTargetUserId(req);
 
-      const {
-        firstName, lastName, companyName, phone,
-        addressLine1, addressLine2, city, state, postalCode, country,
-        first_name, last_name, company_name, address_line1, address_line2, postal_code,
-      } = req.body || {};
-
-      const normalized = {
-        first_name: (typeof firstName === 'string' ? firstName : first_name) ?? '',
-        last_name: (typeof lastName === 'string' ? lastName : last_name) ?? '',
-        company_name: (typeof companyName === 'string' ? companyName : company_name) ?? '',
-        phone: phone ?? '',
-        address_line1: (typeof addressLine1 === 'string' ? addressLine1 : address_line1) ?? '',
-        address_line2: (typeof addressLine2 === 'string' ? addressLine2 : address_line2) ?? null,
-        city: city ?? '',
-        state: state ?? '',
-        postal_code: (typeof postalCode === 'string' ? postalCode : postal_code) ?? '',
-        country: country ?? '',
-      };
-
-      const requiredFields = [
-        ['first_name', normalized.first_name],
-        ['last_name', normalized.last_name],
-        ['company_name', normalized.company_name],
-        ['phone', normalized.phone],
-        ['address_line1', normalized.address_line1],
-        ['city', normalized.city],
-        ['state', normalized.state],
-        ['postal_code', normalized.postal_code],
-        ['country', normalized.country],
-      ];
-
-      for (const [key, value] of requiredFields) {
-        if (typeof value !== 'string' || value.trim().length === 0) {
-          return res.status(400).json({
-            success: false,
-            message: `${key} is required`,
-          });
-        }
+      const firstName = String(req.body?.firstName ?? '').trim();
+      const lastName = String(req.body?.lastName ?? '').trim();
+      if (!firstName || !lastName) {
+        throw new BadRequestError('First name and last name are required');
       }
 
-      const updates = {
-        first_name: normalized.first_name.trim(),
-        last_name: normalized.last_name.trim(),
-        company_name: normalized.company_name.trim(),
-        phone: String(normalized.phone).trim(),
-        address_line1: normalized.address_line1.trim(),
-        address_line2:
-          typeof normalized.address_line2 === 'string' && normalized.address_line2.trim().length > 0
-            ? normalized.address_line2.trim()
-            : null,
-        city: String(normalized.city).trim(),
-        state: String(normalized.state).trim(),
-        postal_code: normalized.postal_code.trim(),
-        country: String(normalized.country).trim(),
-      };
-
-      const user = await User.update(userId, updates);
+      const user = await User.update(userId, { firstName, lastName });
 
       res.json({
         success: true,

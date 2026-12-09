@@ -1,7 +1,5 @@
-'use client'
-
-import AsteriskOutboundRoutesView from './AsteriskOutboundRoutesView'
+import OutboundRoutesView from '@/components/pbx/OutboundRoutesView'
 
 export default function OutboundRoutesPage() {
-  return <AsteriskOutboundRoutesView />
+  return <OutboundRoutesView />
 }

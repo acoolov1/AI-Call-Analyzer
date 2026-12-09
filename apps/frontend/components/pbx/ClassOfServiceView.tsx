@@ -33,7 +33,7 @@ interface CosForm {
 
 const emptyForm: CosForm = { name: '', routeIds: [] }
 
-export default function AsteriskClassOfServiceView() {
+export default function ClassOfServiceView() {
   const { status } = useSession()
   const router = useRouter()
   const { data: currentUser, isLoading: isUserLoading } = useUser()

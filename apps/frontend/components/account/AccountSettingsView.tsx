@@ -102,7 +102,7 @@ function formatDateShort(value: string | null | undefined) {
 }
 
 export default function AccountSettingsView() {
-  const { data: session, status } = useSession()
+  const { status } = useSession()
   const { accountId: scopedAccountId = null } = useTenantScope()
   const { data: user, isLoading: isUserLoading, error } = useScopedUser()
   const queryClient = useQueryClient()
@@ -162,14 +162,6 @@ export default function AccountSettingsView() {
     () => ({
       firstName: user?.firstName || '',
       lastName: user?.lastName || '',
-      companyName: user?.companyName || '',
-      phone: user?.phone || '',
-      addressLine1: user?.addressLine1 || '',
-      addressLine2: user?.addressLine2 || '',
-      city: user?.city || '',
-      state: user?.state || '',
-      postalCode: user?.postalCode || '',
-      country: user?.country || '',
       timezone: user?.timezone || 'UTC',
     }),
     [user]
@@ -307,41 +299,17 @@ export default function AccountSettingsView() {
   }
 
   const handleSaveProfile = async () => {
-    setIsSavingProfile(true)
     setProfileError(null)
-
-    const requiredFields: Array<[string, string]> = [
-      ['First name', profileForm.firstName],
-      ['Last name', profileForm.lastName],
-      ['Company name', profileForm.companyName],
-      ['Phone', profileForm.phone],
-      ['Address line 1', profileForm.addressLine1],
-      ['City', profileForm.city],
-      ['State', profileForm.state],
-      ['ZIP / Postal', profileForm.postalCode],
-      ['Country', profileForm.country],
-    ]
-    for (const [label, value] of requiredFields) {
-      if (!value || value.trim().length === 0) {
-        setProfileError(`${label} is required`)
-        setIsSavingProfile(false)
-        return
-      }
+    if (!profileForm.firstName.trim() || !profileForm.lastName.trim()) {
+      setProfileError('First name and last name are required')
+      return
     }
 
+    setIsSavingProfile(true)
     try {
-      const url = buildApiUrl('/api/v1/user/profile', { accountId: scopedAccountId })
-      await apiClient.patch(url, {
-        firstName: profileForm.firstName,
-        lastName: profileForm.lastName,
-        companyName: profileForm.companyName,
-        phone: profileForm.phone,
-        addressLine1: profileForm.addressLine1,
-        addressLine2: profileForm.addressLine2,
-        city: profileForm.city,
-        state: profileForm.state,
-        postalCode: profileForm.postalCode,
-        country: profileForm.country,
+      await apiClient.patch(buildApiUrl('/api/v1/user/profile', { accountId: scopedAccountId }), {
+        firstName: profileForm.firstName.trim(),
+        lastName: profileForm.lastName.trim(),
       })
       if (profileForm.timezone !== initialProfile.timezone) {
         await apiClient.patch(buildApiUrl('/api/v1/user/preferences', { accountId: scopedAccountId }), {
@@ -350,7 +318,6 @@ export default function AccountSettingsView() {
       }
 
       await queryClient.invalidateQueries({ queryKey: ['user'] })
-      await queryClient.invalidateQueries({ queryKey: ['user', scopedAccountId || 'current'] })
       setNotice({ type: 'success', message: 'Profile updated successfully.' })
     } catch (err) {
       setProfileError(apiErrorMessage(err, 'Failed to save profile'))
@@ -364,7 +331,6 @@ export default function AccountSettingsView() {
     try {
       await updateAccountMutation.mutateAsync({
         name: accountForm.name.trim(),
-        billingEmail: accountForm.billingEmail.trim() || undefined,
         phone: accountForm.phone.trim() || undefined,
         addressLine1: accountForm.addressLine1.trim() || undefined,
         addressLine2: accountForm.addressLine2.trim() || undefined,
@@ -506,7 +472,7 @@ export default function AccountSettingsView() {
             <div className="section-header">
               <div>
                 <h2 className="section-title">Profile</h2>
-                <p className="section-subtitle">Personal contact and account profile information.</p>
+                <p className="section-subtitle">Your name, sign-in email, and timezone.</p>
               </div>
               {canEditProfile && (
                 <button type="button" className="primary-btn" disabled={isSavingProfile} onClick={handleSaveProfile}>
@@ -534,73 +500,9 @@ export default function AccountSettingsView() {
                   onChange={(event) => handleProfileChange('lastName', event.target.value)}
                 />
               </label>
-              <label className="field-group">
+              <label className="field-group full">
                 <span className="field-label">Email</span>
-                <input value={user?.email || session?.user?.email || ''} disabled />
-              </label>
-              <label className="field-group">
-                <span className="field-label">Company name</span>
-                <input
-                  value={profileForm.companyName}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('companyName', event.target.value)}
-                />
-              </label>
-              <label className="field-group full">
-                <span className="field-label">Phone</span>
-                <input
-                  value={profileForm.phone}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('phone', event.target.value)}
-                />
-              </label>
-              <label className="field-group full">
-                <span className="field-label">Address line 1</span>
-                <input
-                  value={profileForm.addressLine1}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('addressLine1', event.target.value)}
-                />
-              </label>
-              <label className="field-group full">
-                <span className="field-label">Address line 2</span>
-                <input
-                  value={profileForm.addressLine2}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('addressLine2', event.target.value)}
-                />
-              </label>
-              <label className="field-group">
-                <span className="field-label">City</span>
-                <input
-                  value={profileForm.city}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('city', event.target.value)}
-                />
-              </label>
-              <label className="field-group">
-                <span className="field-label">State</span>
-                <input
-                  value={profileForm.state}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('state', event.target.value)}
-                />
-              </label>
-              <label className="field-group">
-                <span className="field-label">Postal code</span>
-                <input
-                  value={profileForm.postalCode}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('postalCode', event.target.value)}
-                />
-              </label>
-              <label className="field-group">
-                <span className="field-label">Country</span>
-                <input
-                  value={profileForm.country}
-                  disabled={!canEditProfile}
-                  onChange={(event) => handleProfileChange('country', event.target.value)}
-                />
+                <input value={getDisplayEmail(user?.email || '')} disabled />
               </label>
               <label className="field-group full">
                 <span className="field-label">Timezone</span>
@@ -637,7 +539,7 @@ export default function AccountSettingsView() {
             <div className="section-header">
               <div>
                 <h2 className="section-title">Account</h2>
-                <p className="section-subtitle">Business profile, billing details, and account status.</p>
+                <p className="section-subtitle">Business details and account status.</p>
               </div>
               {canEditAccount && (
                 <button
@@ -660,14 +562,6 @@ export default function AccountSettingsView() {
                   value={accountForm.name}
                   disabled={!canEditAccount}
                   onChange={(event) => setAccountForm((prev) => ({ ...prev, name: event.target.value }))}
-                />
-              </label>
-              <label className="field-group">
-                <span className="field-label">Billing email</span>
-                <input
-                  value={accountForm.billingEmail}
-                  disabled={!canEditAccount}
-                  onChange={(event) => setAccountForm((prev) => ({ ...prev, billingEmail: event.target.value }))}
                 />
               </label>
               <label className="field-group">

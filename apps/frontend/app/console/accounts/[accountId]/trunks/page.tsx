@@ -1,7 +1,5 @@
-'use client'
-
-import AsteriskTrunksView from './AsteriskTrunksView'
+import TrunksView from '@/components/pbx/TrunksView'
 
 export default function TrunksPage() {
-  return <AsteriskTrunksView />
+  return <TrunksView />
 }

@@ -265,7 +265,6 @@ async function provisionAccountShell(client, payload) {
       name,
       slug,
       status,
-      billing_email,
       phone,
       address_line1,
       address_line2,
@@ -282,15 +281,14 @@ async function provisionAccountShell(client, payload) {
       created_at,
       updated_at
     ) VALUES (
-      $1, $2, COALESCE($3, 'active'), $4, $5, $6, $7, $8, $9, $10, $11,
-      COALESCE($12, 'free'), COALESCE($13::jsonb, '{}'::jsonb), $14, $15, $16, $17, NOW(), NOW()
+      $1, $2, COALESCE($3, 'active'), $4, $5, $6, $7, $8, $9, $10,
+      COALESCE($11, 'free'), COALESCE($12::jsonb, '{}'::jsonb), $13, $14, $15, $16, NOW(), NOW()
     )
     RETURNING id`,
     [
       accountName,
       accountSlug,
       payload.account?.status || 'active',
-      payload.account?.billingEmail || null,
       payload.account?.phone || null,
       payload.account?.addressLine1 || null,
       payload.account?.addressLine2 || null,

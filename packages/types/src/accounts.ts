@@ -23,13 +23,6 @@ export interface User {
   siteId?: string | null;
   accountName?: string;
   siteName?: string;
-  phone?: string;
-  addressLine1?: string;
-  addressLine2?: string;
-  city?: string;
-  state?: string;
-  postalCode?: string;
-  country?: string;
   tosAcceptedAt?: string | null;
   privacyAcceptedAt?: string | null;
   tosVersion?: string;
@@ -150,7 +143,6 @@ export interface AdminAccount {
   name: string
   slug: string
   status: string
-  billingEmail: string
   phone: string
   addressLine1: string
   addressLine2: string
@@ -189,7 +181,6 @@ export interface CreateAdminAccountPayload {
   account: {
     name: string
     status?: string
-    billingEmail?: string
     phone?: string
     addressLine1?: string
     addressLine2?: string

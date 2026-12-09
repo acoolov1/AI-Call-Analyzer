@@ -1,7 +1,5 @@
-'use client'
-
-import AsteriskUsersView from './AsteriskUsersView'
+import UsersView from '@/components/account/UsersView'
 
 export default function UsersPage() {
-  return <AsteriskUsersView />
+  return <UsersView />
 }

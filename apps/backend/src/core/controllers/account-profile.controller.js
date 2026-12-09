@@ -4,7 +4,7 @@ import { resolveTargetAccountId } from '../../utils/account-scope.ts';
 import { requirePermission } from '../../utils/require-permission.ts';
 
 const CUSTOMER_EDITABLE_FIELDS = [
-  'name', 'billingEmail', 'phone', 'addressLine1', 'addressLine2', 'city', 'state', 'postalCode', 'country',
+  'name', 'phone', 'addressLine1', 'addressLine2', 'city', 'state', 'postalCode', 'country',
 ];
 
 export class AccountProfileController {

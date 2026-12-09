@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------------------
 // Extensions page — native Asterisk backend.
 //
-// Rendered by app/console/accounts/[accountId]/extensions/page.tsx. It presents the Extensions UI (grouped-by-type
+// It presents the Extensions UI (grouped-by-type
 // table, per-type permission gating, create/edit/delete modal with a clear field order,
 // labels, hints and checkbox look) and talks to the per-account Asterisk tenant. The code is
 // written fresh for our data model: no GraphQL, no physical-device/ATA provisioning, no
@@ -47,6 +47,7 @@ import { ASTERISK_EXTENSION_TYPES } from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
 
 import { Globe, SquarePen, Trash, Eye, EyeOff, SquareCheck, Square, RotateCw, Plus } from 'lucide-react'
+import { apiErrorMessage } from '@/lib/api-errors'
 
 const TYPE_LABELS: Record<AsteriskExtensionType, string> = {
   user: 'User',
@@ -63,11 +64,6 @@ function generateRandomSecret(length = 24) {
   const arr = new Uint8Array(length)
   crypto.getRandomValues(arr)
   return Array.from(arr, (b) => chars[b % chars.length]).join('')
-}
-
-function apiErrorMessage(e: unknown, fallback = 'Request failed.') {
-  const v = e as { response?: { data?: { error?: string; message?: string } }; message?: string }
-  return v?.response?.data?.error || v?.response?.data?.message || v?.message || fallback
 }
 
 /** Role label for a device within its extension (primary desk line / webphone / extra). */
@@ -157,7 +153,7 @@ const EMPTY_FORM: ExtForm = {
   webphoneEnabled: false,
 }
 
-export default function AsteriskExtensionsView() {
+export default function ExtensionsView() {
   const { status } = useSession()
   const { data: currentUser, isLoading: isUserLoading } = useUser()
   const tenantAccountId = useTenantAccountId()

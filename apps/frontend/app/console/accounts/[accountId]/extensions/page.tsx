@@ -1,7 +1,5 @@
-'use client'
-
-import AsteriskExtensionsView from './AsteriskExtensionsView'
+import ExtensionsView from '@/components/pbx/ExtensionsView'
 
 export default function ExtensionsPage() {
-  return <AsteriskExtensionsView />
+  return <ExtensionsView />
 }
