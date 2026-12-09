@@ -500,11 +500,11 @@ export default function AccountSettingsView() {
                   onChange={(event) => handleProfileChange('lastName', event.target.value)}
                 />
               </label>
-              <label className="field-group full">
+              <label className="field-group">
                 <span className="field-label">Email</span>
                 <input value={getDisplayEmail(user?.email || '')} disabled />
               </label>
-              <label className="field-group full">
+              <label className="field-group">
                 <span className="field-label">Timezone</span>
                 <select
                   value={profileForm.timezone}
@@ -576,7 +576,7 @@ export default function AccountSettingsView() {
                 <span className="field-label">Plan</span>
                 <input value={account?.subscriptionTier || 'free'} disabled />
               </label>
-              <label className="field-group full">
+              <label className="field-group row-start">
                 <span className="field-label">Address line 1</span>
                 <input
                   value={accountForm.addressLine1}
@@ -584,7 +584,7 @@ export default function AccountSettingsView() {
                   onChange={(event) => setAccountForm((prev) => ({ ...prev, addressLine1: event.target.value }))}
                 />
               </label>
-              <label className="field-group full">
+              <label className="field-group">
                 <span className="field-label">Address line 2</span>
                 <input
                   value={accountForm.addressLine2}
@@ -1045,6 +1045,9 @@ export default function AccountSettingsView() {
         }
         .field-group.full {
           grid-column: 1 / -1;
+        }
+        .field-group.row-start {
+          grid-column: 1;
         }
         .field-hint {
           display: block;
