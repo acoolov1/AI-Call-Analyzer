@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { useUser } from '@/hooks/use-user'
-import { isSuperAdmin } from '@/lib/permissions'
+import { isAdmin, isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useTenantAccountId } from '@/contexts/TenantScopeContext'
 import { getCommonTimezones } from '@/lib/timezone'
@@ -66,6 +66,7 @@ export default function UsersView() {
   const isAllowed = isPlatformAdmin || hasPermission(myPermissions, 'users.view')
   const canEdit = hasPermission(myPermissions, 'users.edit')
   const canDelete = hasPermission(myPermissions, 'users.delete')
+  const isPlatformStaff = isAdmin(currentUser)
 
   const tenantAccountId = useTenantAccountId()
   const timezones = useMemo(() => getCommonTimezones(), [])
@@ -309,7 +310,8 @@ export default function UsersView() {
                       <td className="text-cell">{siteName}</td>
                       <td>
                         <div className="actions-cell">
-                          {canEdit && (
+                          {/* Only the owner (or platform staff) may change the owner; the API enforces the same. */}
+                          {canEdit && (member.role !== 'account_owner' || isPlatformStaff || member.id === currentUser?.id) && (
                             <button className="icon-action" onClick={() => handleOpenEdit(member)} title="Edit user">
                               <SquarePen size={13} />
                             </button>

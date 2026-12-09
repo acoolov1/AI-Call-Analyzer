@@ -27,6 +27,8 @@ import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useTenantScope } from '@/hooks/use-tenant-scope'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import { useUser } from '@/hooks/use-user'
+import { isAdmin } from '@/lib/permissions'
 import { getCommonTimezones } from '@/lib/timezone'
 import { apiErrorMessage } from '@/lib/api-errors'
 import { formatRole, getDisplayEmail, formatMemberName } from '@/lib/member-display'
@@ -105,6 +107,7 @@ export default function AccountSettingsView() {
   const { status } = useSession()
   const { accountId: scopedAccountId = null } = useTenantScope()
   const { data: user, isLoading: isUserLoading, error } = useScopedUser()
+  const { data: signedInUser } = useUser()
   const queryClient = useQueryClient()
   const { data: myPermissions, isLoading: isPermsLoading } = useMyPermissions({ enabled: !!user })
   const timezones = getCommonTimezones()
@@ -214,7 +217,12 @@ export default function AccountSettingsView() {
 
   const owner = members.find((member) => member.role === 'account_owner') || null
   const ownershipCandidates = members.filter((member) => member.role !== 'account_owner')
-  const canAssignOwnerOnCreate = !owner
+  // Ownership decisions belong to the owner or platform staff (the API enforces the same).
+  const isPlatformStaff = isAdmin(signedInUser)
+  const canManageOwnership = isPlatformStaff || (!!owner && owner.id === signedInUser?.id)
+  const canAssignOwnerOnCreate = !owner && isPlatformStaff
+  const canEditMember = (member: AccountMember) =>
+    canEditUsers && (member.role !== 'account_owner' || canManageOwnership)
   const isLoadingPage =
     isAccountLoading
     || (canViewSites && isSitesLoading)
@@ -715,7 +723,7 @@ export default function AccountSettingsView() {
                 <p className="section-subtitle">Manage account ownership, user roles, and access flags.</p>
               </div>
               <div className="header-actions">
-                {canEditUsers && (
+                {canEditUsers && canManageOwnership && (
                   <button type="button" className="ghost-btn" disabled={ownershipCandidates.length === 0} onClick={() => setTransferModalOpen(true)}>
                     Transfer Ownership
                   </button>
@@ -757,7 +765,7 @@ export default function AccountSettingsView() {
                       <td>{formatPortalAccess(member)}</td>
                       <td>
                         <div className="row-actions">
-                          {canEditUsers && (
+                          {canEditMember(member) && (
                             <button type="button" className="icon-action" onClick={() => openEditMemberModal(member)}>
                               <SquarePen size={15} />
                               Edit

@@ -13,6 +13,10 @@ async function requireAccountId(req) {
   return accountId;
 }
 
+function actorOf(req) {
+  return { userId: req.user.id, isPlatformStaff: Boolean(req.user.isPlatformStaff) };
+}
+
 /**
  * The people in an account (users.*). Serves the account's Users page and Account Settings,
  * for the account's own members and for platform staff working inside the account.
@@ -46,7 +50,7 @@ export class AccountMembersController {
       const { userId, inviteWarning } = await AccountProvisioningService.createMember({
         ...(req.body || {}),
         accountId,
-        createdByUserId: req.user.id,
+        actor: actorOf(req),
       });
       res.status(201).json({
         success: true,
@@ -67,7 +71,7 @@ export class AccountMembersController {
         accountId,
         userId: req.params.userId,
         patch: req.body || {},
-        actorUserId: req.user.id,
+        actor: actorOf(req),
       });
       res.json({ success: true, data: member, message: 'User updated successfully' });
     } catch (error) {
@@ -98,7 +102,7 @@ export class AccountMembersController {
       if (!newOwnerUserId) {
         throw new BadRequestError('newOwnerUserId is required');
       }
-      const transfer = await AccountProvisioningService.transferOwnership({ accountId, newOwnerUserId });
+      const transfer = await AccountProvisioningService.transferOwnership({ accountId, newOwnerUserId, actor: actorOf(req) });
       res.json({
         success: true,
         data: await AccountMembersService.getMember(accountId, transfer.newOwnerId),

@@ -4,7 +4,7 @@ import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
 import { BadRequestError } from '../../utils/errors.ts';
 import { UserLifecycleService } from './user-lifecycle.service.js';
-import { buildPlaceholderEmail, isPlaceholderEmail, normalizeEmail } from './account-provisioning.service.js';
+import { assertMayActForOwner, buildPlaceholderEmail, isPlaceholderEmail, normalizeEmail } from './account-provisioning.service.js';
 
 const ACCESS_FIELDS = ['role', 'status', 'canUseApp'];
 
@@ -44,11 +44,14 @@ export class AccountMembersService {
     return withUiEmail(await User.findMember(accountId, userId));
   }
 
-  static async updateMember({ accountId, userId, patch = {}, actorUserId = null }) {
+  static async updateMember({ accountId, userId, patch = {}, actor }) {
     const membership = await UserAccountMembership.requireByUserAndAccount(userId, accountId);
+    if (membership.role === 'account_owner') {
+      assertMayActForOwner(actor, userId, 'Only the account owner can change the owner\'s details');
+    }
     const current = await User.findMember(accountId, userId);
 
-    const changesOwnAccess = userId === actorUserId
+    const changesOwnAccess = userId === actor.userId
       && ACCESS_FIELDS.some((field) => patch[field] !== undefined && patch[field] !== membership[field]);
     if (changesOwnAccess) {
       throw new BadRequestError('You cannot change your own role, status or app access');

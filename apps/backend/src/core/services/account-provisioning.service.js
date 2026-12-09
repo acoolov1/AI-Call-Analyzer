@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getPool } from '../../config/database.ts';
-import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../utils/errors.ts';
 import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
 import { EmailIntegrationService } from './email-integration.service.js';
 import { createPasswordResetToken } from './auth.service.js';
@@ -386,6 +386,16 @@ async function trySendPortalInvite(invite) {
   }
 }
 
+/**
+ * Ownership decisions (making, transferring or changing the owner) belong to the owner, or to
+ * platform staff; users.edit alone isn't enough. `actor` is { userId, isPlatformStaff }.
+ */
+export function assertMayActForOwner(actor, ownerUserId, message) {
+  if (actor?.isPlatformStaff) return;
+  if (ownerUserId && actor?.userId === ownerUserId) return;
+  throw new ForbiddenError(message);
+}
+
 export class AccountProvisioningService {
   /**
    * Console: create an account with its owner. Owners without portal access may have no
@@ -484,8 +494,11 @@ export class AccountProvisioningService {
     const userId = randomUUID();
     const account = await withTransaction(async (client) => {
       const context = await getAccountContext(client, accountId);
-      if (role === 'account_owner' && await hasOwner(client, accountId)) {
-        throw new BadRequestError('This account already has an owner. Use transfer ownership instead.');
+      if (role === 'account_owner') {
+        if (await hasOwner(client, accountId)) {
+          throw new BadRequestError('This account already has an owner. Use transfer ownership instead.');
+        }
+        assertMayActForOwner(payload.actor, null, 'Only platform staff can assign an owner');
       }
       const selectedSite = await assertSiteInAccount(client, accountId, payload.siteId || null);
       const siteId = selectedSite?.id || context.primary_site_id;
@@ -511,7 +524,7 @@ export class AccountProvisioningService {
           firstName,
           accountId,
           accountName: account.name,
-          createdByUserId: payload.createdByUserId || null,
+          createdByUserId: payload.actor?.userId || null,
         })
       : null;
     return { userId, inviteWarning };
@@ -539,6 +552,7 @@ export class AccountProvisioningService {
       if (!currentOwner) {
         throw new BadRequestError('This account does not have a current owner');
       }
+      assertMayActForOwner(payload.actor, currentOwner.user_id, 'Only the account owner can transfer ownership');
       if (!newOwner) {
         throw new BadRequestError('New owner must already be a member of this account');
       }
