@@ -10,7 +10,6 @@ import {
   PhoneCall,
   PhoneMissed,
   Radio,
-  Clock3,
   CalendarCheck,
   CalendarX,
   RefreshCw,
@@ -397,13 +396,7 @@ export default function HomeDashboard() {
           ))
         )}
 
-        {summary?.viewType === 'empty' ? (
-          <div className={styles.emptyState}>
-            <Clock3 size={18} />
-            <div className={styles.emptyStateTitle}>No account selected</div>
-            <p>{summary.message}</p>
-          </div>
-        ) : summary?.viewType === 'account' ? (
+        {summary?.viewType === 'account' ? (
           <AccountHome summary={summary} />
         ) : summary?.viewType === 'user' ? (
           <UserHome summary={summary} />

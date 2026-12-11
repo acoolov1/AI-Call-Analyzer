@@ -55,27 +55,13 @@
   border-color: #f1d7a1;
 }
 
-.loadingState,
-.emptyState {
+.loadingState {
   background: #fff;
   border: 1px solid #e9e9e7;
   border-radius: 8px;
   padding: 36px 28px;
   color: #787774;
   text-align: center;
-}
-
-.emptyState {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.emptyStateTitle {
-  color: #37352f;
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .summaryGrid {

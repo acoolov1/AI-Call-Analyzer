@@ -81,12 +81,4 @@ export type UserHomeSummary = {
   warnings: string[]
 }
 
-export type EmptyHomeSummary = {
-  viewType: 'empty'
-  role: string
-  context: null
-  message: string
-  warnings: string[]
-}
-
-export type HomeSummary = AccountHomeSummary | UserHomeSummary | EmptyHomeSummary
+export type HomeSummary = AccountHomeSummary | UserHomeSummary

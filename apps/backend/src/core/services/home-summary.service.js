@@ -1,6 +1,7 @@
 import { User } from '../models/User.js';
 import { Account } from '../models/Account.js';
 import { Site } from '../models/Site.js';
+import { BadRequestError } from '../../utils/errors.ts';
 
 // Home summary.
 //
@@ -15,13 +16,7 @@ export class HomeSummaryService {
 
     if (req.user.isPlatformStaff) {
       if (!accountId) {
-        return {
-          viewType: 'empty',
-          role: req.user.role,
-          context: null,
-          message: 'Open an account from the console to see its home page.',
-          warnings: [],
-        };
+        throw new BadRequestError('No account context available');
       }
 
       // Staff see the account through its preferred member, in the account's local time.
@@ -60,12 +55,7 @@ export class HomeSummaryService {
   }
 
   static async getSummary(req) {
-    const resolved = await this.resolveView(req);
-    if (resolved.viewType === 'empty') {
-      return resolved;
-    }
-
-    const { targetUser, accountId } = resolved;
+    const { targetUser, accountId } = await this.resolveView(req);
     const timeZone = targetUser?.timezone || 'UTC';
 
     const context = {

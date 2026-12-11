@@ -47,7 +47,8 @@ wisecall/
 ## Frontend routes
 The frontend has two separate areas, each with its own layout and sidebar (`components/shell/`).
 
-**User app** (`app/(app)/`, `AppShell`): for customers and their users.
+**User app** (`app/(app)/`, `AppShell`): for customers and their users. Platform staff who open
+it are sent to `/console/accounts`; they see an account's home from its workspace instead.
 - `/home`, `/call-history`, `/interactions`, `/voicemail`, `/settings/account` (profile, timezone, account,
   sites, users)
 - `/webphone` opens in its own window from the sidebar's Webphone button.

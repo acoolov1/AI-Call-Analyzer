@@ -1,14 +1,13 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { useEffect, useRef, useState } from 'react'
-import { Home, PhoneCall, Brain, Inbox, User, Smartphone, LayoutDashboard, ChevronDown, Search } from 'lucide-react'
+import { Home, PhoneCall, Brain, Inbox, User, Smartphone, ChevronDown, Search } from 'lucide-react'
 import styles from './Sidebar.module.css'
 import { NavLinks, SidebarFrame, UserCard, type NavEntry } from './SidebarFrame'
 import { useUser } from '@/hooks/use-user'
-import { canUseApp, isAdmin, isSuperAdmin } from '@/lib/permissions'
+import { canUseApp } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useMyAsteriskWebphone } from '@/hooks/use-asterisk-extensions'
 import apiClient from '@/lib/api-client'
@@ -27,8 +26,7 @@ export default function AppSidebar() {
   const [isSwitchingCompany, setIsSwitchingCompany] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
-  const platformAdmin = isAdmin(currentUser)
-  const can = (permKey: string) => isSuperAdmin(currentUser) || hasPermission(myPermissions, permKey)
+  const can = (permKey: string) => hasPermission(myPermissions, permKey)
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -70,7 +68,7 @@ export default function AppSidebar() {
   const companies = (currentUser?.memberships || []).filter(
     (account) => account.status === 'active' && account.canUseApp && account.accountStatus === 'active'
   )
-  const isMultiCompanyUser = !platformAdmin && companies.length > 1
+  const isMultiCompanyUser = companies.length > 1
   const activeCompany = currentUser?.membership || null
   const filteredCompanies = companies.filter((account) => {
     const query = searchQuery.trim().toLowerCase()
@@ -167,12 +165,6 @@ export default function AppSidebar() {
         </button>
       )}
       <NavLinks entries={entries} pathname={pathname} />
-      {platformAdmin && (
-        <Link href="/console/accounts" className={styles.navItem}>
-          <LayoutDashboard className={styles.navIcon} size={18} strokeWidth={1.8} />
-          <span className={styles.navLabel}>Console</span>
-        </Link>
-      )}
     </SidebarFrame>
   )
 }
