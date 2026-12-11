@@ -38,6 +38,7 @@ const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct
 
 const ROUTING_HINTS: Record<PhoneNumberType, string> = {
   main: 'Calls from this site’s extensions go out with this number unless the extension or route picks another. The primary site’s Main is the account default.',
+  shared: 'A line like Sales or Support. Route it anywhere; extensions and outbound routes can also pick it as their caller ID.',
   direct: 'Calls to this number ring the extension, and it becomes the extension’s outbound caller ID.',
   toll_free: 'Where calls to this number go.',
   fax: 'Calls to this number ring the fax extension, and it becomes the fax extension’s caller ID.',

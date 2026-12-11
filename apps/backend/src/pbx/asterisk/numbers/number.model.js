@@ -6,8 +6,8 @@ import { asteriskQuery, getAsteriskPool } from '../db.js';
  * destination type; null = not routed), with `extensionId` set for 'extension'.
  * An extension owns at most one number — a Direct number, or a Fax number for a fax
  * extension — which is also its caller ID. Each site has at most one 'main' number, the
- * default caller ID for its extensions. Assigning an owned number to an extension releases
- * the one it had.
+ * default caller ID for its extensions; 'shared' lines (Sales, Support) route anywhere, as
+ * many as needed. Assigning an owned number to an extension releases the one it had.
  */
 
 function mapNumber(row) {

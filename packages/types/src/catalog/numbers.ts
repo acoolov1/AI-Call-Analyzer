@@ -1,11 +1,12 @@
 import type { AsteriskExtensionType } from './extensions.ts'
 
-export const PHONE_NUMBER_TYPES = ['main', 'direct', 'fax', 'toll_free'] as const
+export const PHONE_NUMBER_TYPES = ['main', 'shared', 'direct', 'fax', 'toll_free'] as const
 
 export type PhoneNumberType = (typeof PHONE_NUMBER_TYPES)[number]
 
 export const PHONE_NUMBER_TYPE_LABELS: Record<PhoneNumberType, string> = {
   main: 'Main',
+  shared: 'Shared',
   direct: 'Direct',
   fax: 'Fax',
   toll_free: 'Toll-free',
