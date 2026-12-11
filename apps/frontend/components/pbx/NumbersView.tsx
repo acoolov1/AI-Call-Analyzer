@@ -9,6 +9,7 @@ import { useTenantAccountId } from '@/contexts/TenantScopeContext'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAdminSites } from '@/hooks/use-admin-sites'
+import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 import { useNumbersList, useCreateNumber, useUpdateNumber, useDeleteNumber } from '@/hooks/use-numbers'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import {
@@ -76,7 +77,7 @@ export default function NumbersView() {
   const [modalError, setModalError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
 
-  const primarySiteId = sites.find((site) => site.isPrimary)?.id || ''
+  const primarySiteId = defaultSiteId(sites)
   const siteMain = (siteId: string) =>
     numbers.find((n) => n.type === 'main' && n.siteId === siteId && n.id !== editTarget?.id) || null
   const otherMain = form.siteId ? siteMain(form.siteId) : null
@@ -321,10 +322,7 @@ export default function NumbersView() {
                 value={form.siteId}
                 onChange={(e) => setForm((prev) => ({ ...prev, siteId: e.target.value }))}
               >
-                {form.type !== 'main' && <option value="">No site</option>}
-                {sites.map((site) => (
-                  <option key={site.id} value={site.id}>{site.name}</option>
-                ))}
+                <SiteOptions sites={sites} noneLabel={form.type === 'main' ? undefined : 'No site'} />
               </select>
             </div>
 

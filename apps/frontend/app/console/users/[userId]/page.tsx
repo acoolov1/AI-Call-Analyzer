@@ -12,6 +12,7 @@ import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
 import { USERS_NOTICE_KEY, setFlashNotice } from '@/lib/flash-notice'
+import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 
 type MembershipFormState = {
   accountId: string
@@ -76,7 +77,7 @@ export default function AdminUserDetailPage() {
     enabled: membershipModalOpen && !!selectedAccountIdForModal && canViewUsers,
   })
   const membershipSiteId =
-    membershipForm.siteId || accountSites.find((site) => site.isPrimary)?.id || accountSites[0]?.id || ''
+    membershipForm.siteId || defaultSiteId(accountSites)
 
   const updateStatusMutation = useUpdateUserStatus()
   const deleteUserMutation = useDeleteUser()
@@ -425,12 +426,7 @@ export default function AdminUserDetailPage() {
                     onChange={(event) => setMembershipForm((prev) => ({ ...prev, siteId: event.target.value }))}
                     disabled={!selectedAccountIdForModal}
                   >
-                    <option value="">Select a site</option>
-                    {accountSites.map((site) => (
-                      <option key={site.id} value={site.id}>
-                        {site.name}{site.isPrimary ? ' (Primary)' : ''}
-                      </option>
-                    ))}
+                    <SiteOptions sites={accountSites} />
                   </select>
                 </label>
                 <label className="modal-field full checkbox-field">

@@ -10,6 +10,7 @@ import { useTenantScope } from '@/hooks/use-tenant-scope'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useAccountSites } from '@/hooks/use-account-management'
+import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import apiClient from '@/lib/api-client'
@@ -268,7 +269,7 @@ export default function DevicesView() {
     if (selectedSiteId && sites.some((site) => site.id === selectedSiteId)) {
       return selectedSiteId
     }
-    return sites.find((site) => site.isPrimary)?.id || sites[0]?.id || ''
+    return defaultSiteId(sites)
   }, [selectedUser, sites])
   const deviceSiteId = form.siteId || defaultDeviceSiteId
   const siteNameById = useMemo(() => {
@@ -981,12 +982,7 @@ export default function DevicesView() {
                 onChange={(e) => setForm((p) => ({ ...p, siteId: e.target.value }))}
                 disabled={sites.length === 0}
               >
-                <option value="">{sites.length === 0 ? 'No sites available' : 'Select a site...'}</option>
-                {sites.map((site) => (
-                  <option key={site.id} value={site.id}>
-                    {site.name}{site.isPrimary ? ' (Primary)' : ''}
-                  </option>
-                ))}
+                <SiteOptions sites={sites} />
               </select>
             </div>
 

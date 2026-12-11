@@ -44,6 +44,7 @@ import {
 import { useAsteriskCos } from '@/hooks/use-asterisk-cos'
 import { useNumbersList } from '@/hooks/use-numbers'
 import { useAdminSites } from '@/hooks/use-admin-sites'
+import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 import { callerIdNumbers, formatPhoneNumber, phoneNumberLabel } from '@/lib/phone-numbers'
 import { EXTENSION_TYPES, EXTENSION_TYPE_LABELS as TYPE_LABELS, extensionTypePermissionKey } from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
@@ -183,7 +184,6 @@ export default function ExtensionsView() {
   const numbers = useMemo(() => numbersData?.numbers || [], [numbersData])
   const { data: members } = useAccountMembers(effectiveAccountId, { enabled: !!effectiveAccountId })
   const { data: sites = [] } = useAdminSites(effectiveAccountId, { enabled: !!effectiveAccountId && isAllowed })
-  const primarySiteId = sites.find((site) => site.isPrimary)?.id || ''
 
   const createMutation = useCreateAsteriskExtension()
   const updateMutation = useUpdateAsteriskExtension()
@@ -198,6 +198,7 @@ export default function ExtensionsView() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<AsteriskExtension | null>(null)
   const [form, setForm] = useState<ExtForm>(EMPTY_FORM)
+  const formSiteId = form.siteId || defaultSiteId(sites)
   const [showSecret, setShowSecret] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<AsteriskExtension | null>(null)
   const [notification, setNotification] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null)
@@ -422,7 +423,7 @@ export default function ExtensionsView() {
           assignedUserId,
           displayName,
           email: email || undefined,
-          siteId: form.siteId || null,
+          siteId: formSiteId || null,
           ...numberPicks,
           cosId: form.cosId || null,
           webrtc: false, // desk SIP line; the browser webphone is a separate -wp device
@@ -443,7 +444,7 @@ export default function ExtensionsView() {
             assignedUserId,
             displayName,
             email: email ?? '',
-            siteId: form.siteId || null,
+            siteId: formSiteId || null,
             ...numberPicks,
             cosId: form.cosId || null,
             transport: form.transport,
@@ -758,21 +759,17 @@ export default function ExtensionsView() {
               </div>
             )}
 
-            {sites.length > 1 && (
-              <div className="modal-field">
-                <label>Site</label>
-                <select
-                  className="text-input"
-                  value={form.siteId || primarySiteId}
-                  onChange={(e) => setForm((p) => ({ ...p, siteId: e.target.value }))}
-                >
-                  {sites.map((site) => (
-                    <option key={site.id} value={site.id}>{site.isPrimary ? `${site.name} (primary)` : site.name}</option>
-                  ))}
-                </select>
-                <span className="field-hint">Calls go out with this site&apos;s Main number unless the extension or route picks another.</span>
-              </div>
-            )}
+            <div className="modal-field">
+              <label>Site</label>
+              <select
+                className="text-input"
+                value={formSiteId}
+                onChange={(e) => setForm((p) => ({ ...p, siteId: e.target.value }))}
+              >
+                <SiteOptions sites={sites} />
+              </select>
+              <span className="field-hint">Calls go out with this site&apos;s Main number unless the extension or route picks another.</span>
+            </div>
 
             <div className="modal-field">
               <label>Class of Service</label>

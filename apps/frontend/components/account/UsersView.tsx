@@ -34,6 +34,7 @@ import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import { SquarePen, Trash, SquareCheck, Square } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
 import { formatRole, getDisplayEmail, isIdentityLocked } from '@/lib/member-display'
+import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 
 interface UserForm {
   firstName: string
@@ -107,9 +108,8 @@ export default function UsersView() {
 
   const showModal = isCreating || editTarget !== null
 
-  const defaultSiteId = useMemo(() => {
-    return sites.find((s) => s.isPrimary)?.id || sites[0]?.id || ''
-  }, [sites])
+  const primarySiteId = defaultSiteId(sites)
+  const formSiteId = form.siteId || primarySiteId
 
   const siteNameById = useMemo(() => {
     const map = new Map<string, string>()
@@ -125,12 +125,12 @@ export default function UsersView() {
   }, [notification])
 
   const handleOpenCreate = useCallback(() => {
-    const defaultSiteTimezone = sites.find((site) => site.id === defaultSiteId)?.timezone || 'UTC'
-    setForm({ ...emptyForm, siteId: defaultSiteId, timezone: defaultSiteTimezone })
+    const primarySiteTimezone = sites.find((site) => site.id === primarySiteId)?.timezone || 'UTC'
+    setForm({ ...emptyForm, siteId: primarySiteId, timezone: primarySiteTimezone })
     setEditingUserId('')
     setModalError(null)
     setIsCreating(true)
-  }, [defaultSiteId, sites])
+  }, [primarySiteId, sites])
 
   const handleOpenEdit = useCallback((member: AccountMember) => {
     setModalError(null)
@@ -141,12 +141,12 @@ export default function UsersView() {
       email: getDisplayEmail(member.email),
       role: member.role,
       status: member.status,
-      siteId: member.siteId || defaultSiteId,
+      siteId: member.siteId || '',
       timezone: member.timezone || 'UTC',
       canUseApp: member.canUseApp,
     })
     setEditTarget(member)
-  }, [defaultSiteId])
+  }, [])
 
   const handleCloseModal = useCallback(() => {
     setIsCreating(false)
@@ -178,7 +178,7 @@ export default function UsersView() {
           ...identity,
           role: form.role,
           status: form.status,
-          siteId: form.siteId || null,
+          siteId: formSiteId || null,
           canUseApp: form.canUseApp,
         })
         setNotification({ type: 'success', message: 'User updated.' })
@@ -189,7 +189,7 @@ export default function UsersView() {
           email: form.email.trim() || undefined,
           timezone: form.timezone,
           role: form.role,
-          siteId: form.siteId || null,
+          siteId: formSiteId || null,
           canUseApp: form.canUseApp,
         })
         setNotification({
@@ -203,7 +203,7 @@ export default function UsersView() {
     } finally {
       setIsSaving(false)
     }
-  }, [form, isCreating, editTarget, currentUser, createMutation, updateMutation, handleCloseModal])
+  }, [form, formSiteId, isCreating, editTarget, currentUser, createMutation, updateMutation, handleCloseModal])
 
   const handleDelete = useCallback(async (member: AccountMember) => {
     if (member.role === 'account_owner') {
@@ -426,19 +426,14 @@ export default function UsersView() {
               <label>Site</label>
               <select
                 className="text-input"
-                value={form.siteId}
+                value={formSiteId}
                 onChange={(e) => {
                   const siteId = e.target.value
                   const siteTimezone = sites.find((site) => site.id === siteId)?.timezone || 'UTC'
                   setForm((p) => ({ ...p, siteId, timezone: identityLocked ? p.timezone : siteTimezone }))
                 }}
               >
-                <option value="">Select a site...</option>
-                {sites.map((site) => (
-                  <option key={site.id} value={site.id}>
-                    {site.name}{site.isPrimary ? ' (Primary)' : ''}
-                  </option>
-                ))}
+                <SiteOptions sites={sites} />
               </select>
             </div>
 

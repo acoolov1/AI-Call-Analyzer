@@ -32,6 +32,7 @@ import { isAdmin } from '@/lib/permissions'
 import { getCommonTimezones } from '@/lib/timezone'
 import { apiErrorMessage } from '@/lib/api-errors'
 import { formatRole, getDisplayEmail, formatMemberName, isIdentityLocked } from '@/lib/member-display'
+import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 
 type SiteFormState = {
   name: string
@@ -156,6 +157,7 @@ export default function AccountSettingsView() {
   const [transferUserId, setTransferUserId] = useState('')
   const [siteForm, setSiteForm] = useState<SiteFormState>(emptySiteForm)
   const [memberForm, setMemberForm] = useState<MemberFormState>(emptyMemberForm)
+  const memberSiteId = memberForm.siteId || defaultSiteId(sites)
 
   const initialProfile = useMemo(
     () => ({
@@ -275,7 +277,7 @@ export default function AccountSettingsView() {
   }
 
   const openCreateMemberModal = () => {
-    const defaultSite = sites.find((site) => site.isPrimary) || sites[0] || null
+    const defaultSite = sites.find((site) => site.id === defaultSiteId(sites))
     setEditingMemberId('')
     setMemberModalError(null)
     setMemberForm({
@@ -401,7 +403,7 @@ export default function AccountSettingsView() {
         await updateMemberMutation.mutateAsync({
           ...identity,
           role: memberForm.role,
-          siteId: memberForm.siteId || null,
+          siteId: memberSiteId || null,
           canUseApp: memberForm.canUseApp,
         })
       } else {
@@ -410,7 +412,7 @@ export default function AccountSettingsView() {
           lastName: memberForm.lastName.trim() || undefined,
           email: memberForm.email.trim() || undefined,
           role: memberForm.role,
-          siteId: memberForm.siteId || null,
+          siteId: memberSiteId || null,
           timezone: memberForm.timezone,
           canUseApp: memberForm.canUseApp,
         })
@@ -917,12 +919,8 @@ export default function AccountSettingsView() {
                 </label>
                 <label className="modal-field">
                   <span>Site</span>
-                  <select value={memberForm.siteId} onChange={(event) => handleMemberSiteChange(event.target.value)}>
-                    {sites.map((site) => (
-                      <option key={site.id} value={site.id}>
-                        {site.name}
-                      </option>
-                    ))}
+                  <select value={memberSiteId} onChange={(event) => handleMemberSiteChange(event.target.value)}>
+                    <SiteOptions sites={sites} />
                   </select>
                 </label>
                 <label className="modal-field">
