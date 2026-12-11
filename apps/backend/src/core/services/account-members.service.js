@@ -5,6 +5,7 @@ import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
 import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
 import { UserLifecycleService } from './user-lifecycle.service.js';
 import { assertMayActForOwner, buildPlaceholderEmail, isPlaceholderEmail, normalizeEmail } from './account-provisioning.service.js';
+import { applyAccountConfig } from '../../pbx/asterisk/apply.service.js';
 
 const ACCESS_FIELDS = ['role', 'status', 'canUseApp'];
 
@@ -113,7 +114,10 @@ export class AccountMembersService {
     if (patch.canUseApp === false) {
       await UserPortalInvitation.withdrawPending(userId, accountId);
     }
-    return this.getMember(accountId, userId);
+    // The member's extensions are at their site, which decides their outbound caller ID.
+    const siteChanged = access.siteId !== undefined && (access.siteId || null) !== membership.siteId;
+    const warning = siteChanged ? await applyAccountConfig(accountId) : null;
+    return { member: await this.getMember(accountId, userId), warning };
   }
 
   /**

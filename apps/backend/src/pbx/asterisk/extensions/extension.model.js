@@ -161,14 +161,17 @@ function groupRows(rows, { internal = false } = {}) {
 }
 
 // Extension columns joined with ALL of its devices (one row per device).
+// site_id: an assigned extension is at its user's site in the account; others store their own.
 const SELECT_JOINED = `
-  SELECT e.id, e.tenant_id, e.extension, e.type, e.assigned_user_id, e.display_name, e.email, e.site_id,
+  SELECT e.id, e.tenant_id, e.extension, e.type, e.assigned_user_id, e.display_name, e.email,
+         CASE WHEN e.assigned_user_id IS NULL THEN e.site_id ELSE m.site_id END AS site_id,
          e.outbound_number_id, e.voicemail_enabled, e.voicemail_pin, e.cos_id, e.status, e.created_at, e.updated_at,
          t.tenant_id_tag, own.id AS assigned_number_id,
          d.id AS device_id, d.tech, d.sip_username, d.sip_secret, d.webrtc,
          d.max_contacts, d.codecs, d.transport, d.label, d.ring, d.extra
   FROM extensions e
   LEFT JOIN tenants t ON t.id = e.tenant_id
+  LEFT JOIN core.user_account_memberships m ON m.user_id = e.assigned_user_id AND m.account_id = t.account_id
   LEFT JOIN numbers own ON own.extension_id = e.id AND own.type IN ('direct', 'fax')
   LEFT JOIN sip_devices d ON d.extension_id = e.id
 `;

@@ -174,14 +174,14 @@ export default function UsersView() {
               lastName: form.lastName.trim() || undefined,
               timezone: form.timezone,
             }
-        await updateMutation.mutateAsync({
+        const { warning } = await updateMutation.mutateAsync({
           ...identity,
           role: form.role,
           status: form.status,
           siteId: formSiteId || null,
           canUseApp: form.canUseApp,
         })
-        setNotification({ type: 'success', message: 'User updated.' })
+        setNotification(warning ? { type: 'error', message: warning } : { type: 'success', message: 'User updated.' })
       } else {
         const { addedExistingUser } = await createMutation.mutateAsync({
           firstName: form.firstName.trim() || undefined,

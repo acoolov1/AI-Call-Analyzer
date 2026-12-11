@@ -160,14 +160,16 @@ export default function AdminUserDetailPage() {
   const handleSaveMembership = async () => {
     setMembershipModalError(null)
     try {
-      await upsertMembershipMutation.mutateAsync({
+      const { warning } = await upsertMembershipMutation.mutateAsync({
         accountId: membershipForm.accountId,
         siteId: membershipSiteId || null,
         role: membershipForm.role,
         isDefault: membershipForm.isDefault,
       })
       setMembershipModalOpen(false)
-      setNotice({ type: 'success', message: editingMembershipAccountId ? 'Account access updated.' : 'Account access added.' })
+      setNotice(warning
+        ? { type: 'error', message: warning }
+        : { type: 'success', message: editingMembershipAccountId ? 'Account access updated.' : 'Account access added.' })
     } catch (error) {
       setMembershipModalError(apiErrorMessage(error, 'Failed to save account access.'))
     }

@@ -164,7 +164,7 @@ export function useUpdateAccountMember(userId: string, accountId?: string | null
   return useMutation({
     mutationFn: async (payload: UpdateAccountMemberPayload) => {
       const { data } = await apiClient.patch(scopedUrl(`/api/v1/account/members/${userId}`, accountId), payload)
-      return data.data as AccountMember
+      return { member: data.data as AccountMember, warning: data.warning as string | undefined }
     },
     onSuccess: invalidate,
   })

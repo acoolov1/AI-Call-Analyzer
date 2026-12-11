@@ -272,7 +272,7 @@ export class AsteriskExtensionController {
 
       // Class of Service (optional): must be one of the tenant's classes; null = default.
       const cosId = await resolveCosId(tenant.id, b.cosId);
-      const siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
+      const siteId = assignedUserId ? null : await Site.requireInAccount(tenant.accountId, b.siteId);
       const outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
       const assignedNumberId = await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: null, type });
 
@@ -356,7 +356,13 @@ export class AsteriskExtensionController {
 
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
       if (b.email !== undefined) patch.email = String(b.email || '') || null;
-      if (b.siteId !== undefined) patch.siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
+      // An assigned extension is at its user's site; only unassigned ones store a site.
+      const assignedUserId = 'assignedUserId' in patch ? patch.assignedUserId : ext.assignedUserId;
+      if (assignedUserId) {
+        if (assignedUserId !== ext.assignedUserId) patch.siteId = null;
+      } else if (b.siteId !== undefined) {
+        patch.siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
+      }
       if (b.outboundNumberId !== undefined) patch.outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
       const assignedNumberId = b.assignedNumberId !== undefined
         ? await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: ext.id, type: effectiveType })

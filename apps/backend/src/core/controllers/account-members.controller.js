@@ -68,13 +68,13 @@ export class AccountMembersController {
     try {
       await requirePermission(req, 'users.edit');
       const accountId = await requireAccountId(req);
-      const member = await AccountMembersService.updateMember({
+      const { member, warning } = await AccountMembersService.updateMember({
         accountId,
         userId: req.params.userId,
         patch: req.body || {},
         actor: actorOf(req),
       });
-      res.json({ success: true, data: member, message: 'User updated successfully' });
+      res.json({ success: true, data: member, message: 'User updated successfully', ...(warning ? { warning } : {}) });
     } catch (error) {
       next(error);
     }

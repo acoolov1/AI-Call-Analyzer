@@ -52,7 +52,7 @@ export function useUpsertUserMembership(userId: string) {
       isDefault?: boolean;
     }) => {
       const { data } = await apiClient.put(`/api/v1/admin/users/${userId}/memberships`, payload);
-      return data.data;
+      return { membership: data.data as AccountMembership, warning: data.warning as string | undefined };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });

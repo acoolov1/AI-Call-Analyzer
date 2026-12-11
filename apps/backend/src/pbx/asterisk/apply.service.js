@@ -5,6 +5,7 @@ import { AsteriskTenant } from './tenant/tenant.model.js';
 import { AsteriskCos } from './routing/cos.model.js';
 import { renderTenantConfig, renderSystemConfig, tenantDir } from './config-renderer.js';
 import { voicemailContext } from './extensions/extension.generator.js';
+import { isAsteriskDbConfigured } from './db.js';
 import { logger } from '../../utils/logger.ts';
 
 /**
@@ -187,6 +188,24 @@ async function removeTenantContacts(session, tenant) {
     .map((line) => line.slice(CONTACT_FAMILY.length + 2, line.indexOf(':')).trim());
   for (const key of keys) {
     await asteriskCli(session, `database del ${CONTACT_FAMILY} ${key}`);
+  }
+}
+
+/**
+ * Re-apply an account's phone config after an account-side change it depends on: sites and
+ * members' sites decide each extension's site Main, and the primary site's Main is the account
+ * default caller ID. Returns a warning when the apply fails; the change itself is kept.
+ */
+export async function applyAccountConfig(accountId) {
+  if (!isAsteriskDbConfigured()) return null;
+  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
+  if (!tenant) return null;
+  try {
+    await applyTenantConfig(tenant.id);
+    return null;
+  } catch (error) {
+    logger.error({ accountId, tenantId: tenant.id, error: error.message }, 'Account change apply failed');
+    return `Saved, but updating the phone system failed: ${error.message}`;
   }
 }
 

@@ -5,6 +5,7 @@ import { logger } from '../../utils/logger.ts';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { Site } from '../models/Site.js';
 import { UserLifecycleService } from '../services/user-lifecycle.service.js';
+import { applyAccountConfig } from '../../pbx/asterisk/apply.service.js';
 
 function ensureValid(req) {
   const result = validationResult(req);
@@ -81,6 +82,7 @@ export class AdminUsersController {
     try {
       ensureValid(req);
       const { accountId, siteId, role, isDefault } = req.body;
+      const before = await UserAccountMembership.findByUserAndAccount(req.params.userId, accountId);
       const membership = await UserAccountMembership.upsert({
         userId: req.params.userId,
         accountId,
@@ -88,7 +90,9 @@ export class AdminUsersController {
         role,
         isDefault: isDefault === true,
       });
-      res.json({ success: true, data: membership, message: 'User account access updated' });
+      // The user's extensions are at their site, which decides their outbound caller ID.
+      const warning = before && before.siteId !== membership.siteId ? await applyAccountConfig(accountId) : null;
+      res.json({ success: true, data: membership, message: 'User account access updated', ...(warning ? { warning } : {}) });
     } catch (error) {
       next(error);
     }

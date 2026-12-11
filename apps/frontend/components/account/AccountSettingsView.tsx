@@ -391,6 +391,7 @@ export default function AccountSettingsView() {
     setMemberModalError(null)
     try {
       let message = 'User updated.'
+      let warning: string | undefined
       if (editingMemberId) {
         const identity = memberIdentityLocked
           ? {}
@@ -400,12 +401,13 @@ export default function AccountSettingsView() {
               lastName: memberForm.lastName.trim() || undefined,
               timezone: memberForm.timezone,
             }
-        await updateMemberMutation.mutateAsync({
+        const updated = await updateMemberMutation.mutateAsync({
           ...identity,
           role: memberForm.role,
           siteId: memberSiteId || null,
           canUseApp: memberForm.canUseApp,
         })
+        warning = updated.warning
       } else {
         const { addedExistingUser } = await createMemberMutation.mutateAsync({
           firstName: memberForm.firstName.trim() || undefined,
@@ -419,7 +421,7 @@ export default function AccountSettingsView() {
         message = addedExistingUser ? 'Existing WiseCall user added to this account.' : 'User created.'
       }
       setMemberModalOpen(false)
-      setNotice({ type: 'success', message })
+      setNotice(warning ? { type: 'error', message: warning } : { type: 'success', message })
     } catch (error) {
       setMemberModalError(apiErrorMessage(error, 'Failed to save user.'))
     }
