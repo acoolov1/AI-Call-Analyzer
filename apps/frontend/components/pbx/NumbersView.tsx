@@ -104,7 +104,7 @@ export default function NumbersView() {
 
   const handleOpenCreate = useCallback(() => {
     const primaryHasMain = numbers.some((n) => n.type === 'main' && n.siteId === primarySiteId)
-    setForm({ ...emptyForm, siteId: primarySiteId, type: primaryHasMain ? 'direct' : 'main' })
+    setForm({ ...emptyForm, siteId: primarySiteId, type: primaryHasMain ? 'shared' : 'main' })
     setModalError(null)
     setIsCreating(true)
   }, [numbers, primarySiteId])
