@@ -76,7 +76,6 @@ const counts = (await db.query(`SELECT
 await db.end();
 
 const token = jwt.sign({ id: su.id, email: su.email }, process.env.JWT_SECRET, { expiresIn: '5m' });
-const acc = `accountId=${tenantRow.account_id}`;
 
 const call = async (p) => {
   const res = await fetch(`${API}${p}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -85,13 +84,15 @@ const call = async (p) => {
 };
 
 // 4. Provisioning endpoint must reject unauthenticated phones
-if (tenantRow.mac) {
+if (tenantRow?.mac) {
   const res = await fetch(`http://127.0.0.1:3000/provision/${tenantRow.mac}.cfg`);
   report(res.status === 401, 'provisioning rejects anonymous request', String(res.status));
 }
 
-// 5. Authenticated API surface
-const endpoints = [
+// 5. Authenticated API surface. Account-scoped endpoints need an account with a live tenant.
+const acc = tenantRow ? `accountId=${tenantRow.account_id}` : null;
+if (!acc) console.log('skip  account-scoped API checks (no account with an active tenant)');
+const accountEndpoints = acc ? [
   `/integrations/asterisk/tenant?${acc}`,
   `/integrations/asterisk/extensions?${acc}`,
   `/integrations/asterisk/extensions/status?${acc}`,
@@ -105,6 +106,9 @@ const endpoints = [
   `/devices?${acc}`,
   `/yealink/provision-logs?limit=5&${acc}`,
   `/home/summary?${acc}`,
+] : [];
+const endpoints = [
+  ...accountEndpoints,
   '/integrations/asterisk/servers',
   '/admin/users',
   '/admin/accounts',
