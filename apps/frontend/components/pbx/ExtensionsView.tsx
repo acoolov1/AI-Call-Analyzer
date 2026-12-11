@@ -223,16 +223,14 @@ export default function ExtensionsView() {
           id: m.id,
           fullName,
           email: m.email || '',
-          siteId: m.siteId,
           label: fullName && m.email ? `${fullName} (${m.email})` : display,
         }
       })
       .sort((a, b) => a.label.localeCompare(b.label))
   }, [members])
 
-  // An extension assigned to a user is at that user's site; others pick their own.
-  const siteUser = form.type === 'user' ? assignableUsers.find((u) => u.id === form.assignedUserId) || null : null
-  const formSiteId = (siteUser ? siteUser.siteId : form.siteId) || defaultSiteId(sites)
+  // User extensions are at their assigned user's site; other types pick their own.
+  const formSiteId = form.type === 'user' ? null : form.siteId || defaultSiteId(sites)
 
   const memberName = useCallback(
     (userId: string | null) => {
@@ -427,7 +425,7 @@ export default function ExtensionsView() {
           assignedUserId,
           displayName,
           email: email || undefined,
-          siteId: formSiteId || null,
+          siteId: formSiteId,
           ...numberPicks,
           cosId: form.cosId || null,
           webrtc: false, // desk SIP line; the browser webphone is a separate -wp device
@@ -448,7 +446,7 @@ export default function ExtensionsView() {
             assignedUserId,
             displayName,
             email: email ?? '',
-            siteId: formSiteId || null,
+            siteId: formSiteId,
             ...numberPicks,
             cosId: form.cosId || null,
             transport: form.transport,
@@ -763,22 +761,19 @@ export default function ExtensionsView() {
               </div>
             )}
 
-            <div className="modal-field">
-              <label>Site</label>
-              <select
-                className="text-input"
-                value={formSiteId}
-                onChange={(e) => setForm((p) => ({ ...p, siteId: e.target.value }))}
-                disabled={!!siteUser}
-              >
-                <SiteOptions sites={sites} />
-              </select>
-              <span className="field-hint">
-                {siteUser
-                  ? `Follows ${siteUser.fullName || siteUser.email}'s site. Change it on the Users page.`
-                  : 'Calls go out with this site\'s Main number unless the extension or route picks another.'}
-              </span>
-            </div>
+            {formSiteId !== null && (
+              <div className="modal-field">
+                <label>Site</label>
+                <select
+                  className="text-input"
+                  value={formSiteId}
+                  onChange={(e) => setForm((p) => ({ ...p, siteId: e.target.value }))}
+                >
+                  <SiteOptions sites={sites} />
+                </select>
+                <span className="field-hint">Calls go out with this site&apos;s Main number unless the extension or route picks another.</span>
+              </div>
+            )}
 
             <div className="modal-field">
               <label>Class of Service</label>
@@ -1174,7 +1169,6 @@ export default function ExtensionsView() {
         .modal-field label { display: block; font-size: 12px; font-weight: 600; color: #37352f; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.3px; }
         .text-input { width: 100%; border: 1px solid #e9e9e7; border-radius: 7px; padding: 9px 12px; background: #fff; font-size: 13px; color: #37352f; box-sizing: border-box; font-family: inherit; }
         .text-input:focus { outline: none; border-color: var(--app-accent); box-shadow: 0 0 0 2px var(--app-accent-ring); }
-        .text-input:disabled { background: #f7f6f3; color: #787774; cursor: not-allowed; }
         .input-disabled { background: #f7f6f3 !important; color: #a5a5a0 !important; cursor: not-allowed; }
         .field-hint { display: block; font-size: 11px; color: #a5a5a0; margin-top: 4px; }
         .check-row { display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 14px; color: #37352f; }

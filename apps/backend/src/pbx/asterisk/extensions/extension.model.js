@@ -161,10 +161,10 @@ function groupRows(rows, { internal = false } = {}) {
 }
 
 // Extension columns joined with ALL of its devices (one row per device).
-// site_id: an assigned extension is at its user's site in the account; others store their own.
+// site_id: a user extension is at its assigned user's site in the account; other types store their own.
 const SELECT_JOINED = `
   SELECT e.id, e.tenant_id, e.extension, e.type, e.assigned_user_id, e.display_name, e.email,
-         CASE WHEN e.assigned_user_id IS NULL THEN e.site_id ELSE m.site_id END AS site_id,
+         CASE WHEN e.type = 'user' THEN m.site_id ELSE e.site_id END AS site_id,
          e.outbound_number_id, e.voicemail_enabled, e.voicemail_pin, e.cos_id, e.status, e.created_at, e.updated_at,
          t.tenant_id_tag, own.id AS assigned_number_id,
          d.id AS device_id, d.tech, d.sip_username, d.sip_secret, d.webrtc,

@@ -272,7 +272,8 @@ export class AsteriskExtensionController {
 
       // Class of Service (optional): must be one of the tenant's classes; null = default.
       const cosId = await resolveCosId(tenant.id, b.cosId);
-      const siteId = assignedUserId ? null : await Site.requireInAccount(tenant.accountId, b.siteId);
+      // User extensions are at their assigned user's site; other types store their own.
+      const siteId = type === 'user' ? null : await Site.requireInAccount(tenant.accountId, b.siteId);
       const outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
       const assignedNumberId = await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: null, type });
 
@@ -325,8 +326,8 @@ export class AsteriskExtensionController {
    * Editable: type, assignedUserId, displayName, email, siteId, outboundNumberId, assignedNumberId, voicemail(+pin),
    * transport + password (primary device). Changing `type` requires per-type edit on BOTH
    * the old and new type. Re-applies to Asterisk only when a field that affects generated
-   * config (display/voicemail/transport/password) changed; pure UI metadata (type/assigned
-   * user) does not reload.
+   * config (display/voicemail/transport/password/site, or the assigned user, whose site the
+   * extension is at) changed; pure UI metadata (type) does not reload.
    */
   static async update(req, res, next) {
     try {
@@ -356,13 +357,13 @@ export class AsteriskExtensionController {
 
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
       if (b.email !== undefined) patch.email = String(b.email || '') || null;
-      // An assigned extension is at its user's site; only unassigned ones store a site.
-      const assignedUserId = 'assignedUserId' in patch ? patch.assignedUserId : ext.assignedUserId;
-      if (assignedUserId) {
-        if (assignedUserId !== ext.assignedUserId) patch.siteId = null;
-      } else if (b.siteId !== undefined) {
-        patch.siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
+      // User extensions are at their assigned user's site; other types store their own.
+      if (effectiveType !== 'user') {
+        if (b.siteId !== undefined) patch.siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
+      } else if (ext.type !== 'user') {
+        patch.siteId = null;
       }
+      const assignedUserChanged = 'assignedUserId' in patch && patch.assignedUserId !== ext.assignedUserId;
       if (b.outboundNumberId !== undefined) patch.outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
       const assignedNumberId = b.assignedNumberId !== undefined
         ? await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: ext.id, type: effectiveType })
@@ -429,7 +430,7 @@ export class AsteriskExtensionController {
         : false;
 
       // Only reload Asterisk when the change affects generated config.
-      const needsApply = Boolean(newSecret) || webphoneRemoved || assignedNumberChanged ||
+      const needsApply = Boolean(newSecret) || webphoneRemoved || assignedNumberChanged || assignedUserChanged ||
         ['displayName', 'email', 'siteId', 'outboundNumberId', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
           .some((k) => k in patch);
       if (needsApply) {

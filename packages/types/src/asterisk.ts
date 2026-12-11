@@ -143,7 +143,7 @@ export interface AsteriskExtension {
   assignedUserId: string | null
   displayName: string
   email: string | null
-  // The extension's site: its assigned user's site, else its own; null = the account's primary site.
+  // The extension's site: a user extension's is its assigned user's; null = the account's primary site.
   siteId: string | null
   // Caller ID override (one of the tenant's numbers); null = its own number, else the route's
   // number, else its site's Main.
