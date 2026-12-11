@@ -8,11 +8,13 @@ import type { NumbersListResponse, PhoneNumberInput } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/numbers'
 
-// Extensions show their direct number and routes their caller ID, both read from numbers.
+// Extensions show their direct number, routes their caller ID, and Inbound Routes the
+// routes numbers create, all read from numbers.
 function invalidateNumberViews(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
   queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
   queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] })
+  queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
 }
 
 export function useNumbersList(options?: { enabled?: boolean }) {

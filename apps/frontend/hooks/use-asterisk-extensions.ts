@@ -83,6 +83,7 @@ export function useCreateAsteriskExtension() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
       queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
     },
   })
 }
@@ -99,6 +100,7 @@ export function useUpdateAsteriskExtension() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
       queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
     },
   })
 }
@@ -114,6 +116,7 @@ export function useDeleteAsteriskExtension() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
       queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
     },
   })
 }

@@ -379,9 +379,24 @@ export interface AsteriskInboundRoute {
   updatedAt: string
 }
 
+/** The inbound route a routed number creates (managed on the Numbers page). */
+export interface NumberInboundRoute {
+  numberId: string
+  /** E.164, as stored on the number. */
+  number: string
+  type: PhoneNumberType
+  label: string
+  /** The digits the dialplan matches. */
+  did: string
+  destType: DestinationType
+  /** Extension number for 'extension', '' for 'hangup'. */
+  destValue: string
+}
+
 export interface AsteriskInboundRoutesResponse {
   tenant: { id: string; domain: string; tenantIdTag: string }
   routes: AsteriskInboundRoute[]
+  numberRoutes: NumberInboundRoute[]
 }
 
 export interface AsteriskInboundRouteInput {

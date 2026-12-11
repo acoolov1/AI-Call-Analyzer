@@ -6,7 +6,7 @@ import { AsteriskOutboundRoute } from './routing/outbound-route.model.js';
 import { AsteriskInboundRoute } from './routing/inbound-route.model.js';
 import { AsteriskNumber } from './numbers/number.model.js';
 import { callerIdResolver } from './numbers/caller-id.js';
-import { sipDigits } from './numbers/phone-number.js';
+import { numberInboundRoutes } from './numbers/number-routes.js';
 import { generateTenantExtensionFiles } from './extensions/extension.generator.js';
 import { generateTrunkFiles, trunkObjectName, tenantOwner, systemOwner } from './trunks/trunk.generator.js';
 import { generateRoutingFiles } from './routing/route.generator.js';
@@ -75,15 +75,7 @@ export async function renderTenantConfig(tenant, profile) {
     callerId: callerIds.forRoute(r),
   }));
 
-  // Routed numbers land like inbound routes; carriers deliver the DID as E.164 digits.
-  const extensionById = new Map(exts.map((e) => [e.id, e.extension]));
-  const numbers = numbersRaw
-    .filter((n) => n.destType === 'hangup' || (n.destType === 'extension' && extensionById.has(n.extensionId)))
-    .map((n) => ({
-      did: sipDigits(n.number),
-      destType: n.destType,
-      destValue: n.destType === 'extension' ? extensionById.get(n.extensionId) : '',
-    }));
+  const numbers = numberInboundRoutes(numbersRaw, exts);
 
   return [
     ...generateTenantExtensionFiles(tenant, exts, dir),

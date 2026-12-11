@@ -3,6 +3,7 @@ import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
 import { tryE164 } from '../numbers/phone-number.js';
+import { numberInboundRoutes } from '../numbers/number-routes.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
@@ -82,6 +83,8 @@ async function guardDid(tenant, did, cid) {
 /**
  * Per-account Asterisk inbound routes (DID -> extension|hangup). Gated by
  * inbound_routes.view|edit|delete. DB is the source of truth; writes regenerate + reload.
+ * The list also returns the routes the account's numbers create (read-only here; they are
+ * managed on the Numbers page).
  */
 export class AsteriskInboundRouteController {
   /** GET /integrations/asterisk/inbound-routes */
@@ -89,10 +92,18 @@ export class AsteriskInboundRouteController {
     try {
       ensureConfigured();
       const tenant = await resolveTenant(req);
-      const routes = await AsteriskInboundRoute.listByTenant(tenant.id);
+      const [routes, numbers, extensions] = await Promise.all([
+        AsteriskInboundRoute.listByTenant(tenant.id),
+        AsteriskNumber.listByTenant(tenant.id),
+        AsteriskExtension.listByTenant(tenant.id),
+      ]);
       res.json({
         success: true,
-        data: { tenant: { id: tenant.id, domain: tenant.domain, tenantIdTag: tenant.tenantIdTag }, routes },
+        data: {
+          tenant: { id: tenant.id, domain: tenant.domain, tenantIdTag: tenant.tenantIdTag },
+          routes,
+          numberRoutes: numberInboundRoutes(numbers, extensions),
+        },
       });
     } catch (error) {
       next(error);
