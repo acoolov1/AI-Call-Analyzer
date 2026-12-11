@@ -192,6 +192,11 @@ export class User {
          m.is_default,
          m.site_id,
          s.name AS site_name,
+         (u.password_hash IS NOT NULL) AS has_password,
+         EXISTS (
+           SELECT 1 FROM user_account_memberships other
+           WHERE other.user_id = u.id AND other.account_id <> m.account_id
+         ) AS belongs_to_other_accounts,
          COALESCE(ext_agg.extensions, '[]'::jsonb) AS extensions,
          COALESCE(dev_agg.devices, '[]'::jsonb) AS devices
        FROM user_account_memberships m
@@ -251,8 +256,10 @@ export class User {
       siteName: row.site_name || '',
       extensions: Array.isArray(row.extensions) ? row.extensions : [],
       devices: Array.isArray(row.devices) ? row.devices : [],
+      belongsToOtherAccounts: row.belongs_to_other_accounts === true,
       portalInvitation: invitations.get(row.id) || null,
-      portalInviteState: invitations.get(row.id)?.inviteState || 'not_invited',
+      // Someone who already has a password has a login, however they got it.
+      portalInviteState: row.has_password ? 'accepted' : invitations.get(row.id)?.inviteState || 'not_invited',
       createdAt: toIso(row.created_at),
       updatedAt: toIso(row.updated_at),
     }));

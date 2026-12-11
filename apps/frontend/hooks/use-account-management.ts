@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import type { AccountMember, AdminAccount, AdminSite, AdminSitePayload, CreateAccountMemberPayload, UpdateAccountMemberPayload } from '@wisecall/types'
+import type { AccountMember, AdminAccount, AdminSite, AdminSitePayload, CreateAccountMemberPayload, CreateAccountMemberResult, UpdateAccountMemberPayload } from '@wisecall/types'
 
 function scopedUrl(path: string, accountId?: string | null) {
   return buildApiUrl(path, { accountId: accountId || null })
@@ -150,9 +150,9 @@ export function useCreateAccountMember(accountId?: string | null) {
   const invalidate = useInvalidateMembers(accountId)
 
   return useMutation({
-    mutationFn: async (payload: CreateAccountMemberPayload) => {
+    mutationFn: async (payload: CreateAccountMemberPayload): Promise<CreateAccountMemberResult> => {
       const { data } = await apiClient.post(scopedUrl('/api/v1/account/members', accountId), payload)
-      return data.data as AccountMember
+      return { member: data.data as AccountMember, addedExistingUser: data.addedExistingUser === true }
     },
     onSuccess: invalidate,
   })

@@ -47,7 +47,7 @@ export class AccountMembersController {
     try {
       await requirePermission(req, 'users.edit');
       const accountId = await requireAccountId(req);
-      const { userId, inviteWarning } = await AccountProvisioningService.createMember({
+      const { userId, addedExistingUser, inviteWarning } = await AccountProvisioningService.createMember({
         ...(req.body || {}),
         accountId,
         actor: actorOf(req),
@@ -55,7 +55,8 @@ export class AccountMembersController {
       res.status(201).json({
         success: true,
         data: await AccountMembersService.getMember(accountId, userId),
-        message: 'User created successfully',
+        addedExistingUser,
+        message: addedExistingUser ? 'Existing user added to this account' : 'User created successfully',
         ...(inviteWarning ? { warning: inviteWarning } : {}),
       });
     } catch (error) {

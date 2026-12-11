@@ -189,6 +189,8 @@ export interface AccountMember {
   siteName: string
   extensions: MemberExtension[]
   devices: MemberDevice[]
+  /** Also a member elsewhere: name, email and timezone are then theirs, not this account's, to change. */
+  belongsToOtherAccounts: boolean
   portalInviteState: 'not_invited' | 'invited_pending' | 'accepted'
   portalInvitation: {
     id: string
@@ -216,6 +218,12 @@ export interface CreateAccountMemberPayload {
   siteId?: string | null
   timezone?: string
   canUseApp?: boolean
+}
+
+/** Creating a member either creates the person or adds someone who already has a login. */
+export interface CreateAccountMemberResult {
+  member: AccountMember
+  addedExistingUser: boolean
 }
 
 export interface UpdateAccountMemberPayload {

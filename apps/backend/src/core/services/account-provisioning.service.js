@@ -66,6 +66,23 @@ function buildPortalInviteEmail({ firstName, accountName, actionLink }) {
   `;
 }
 
+function buildAddedToAccountEmail({ firstName, accountName, loginLink }) {
+  const safeName = escapeHtml(firstName || 'there');
+  const safeAccountName = escapeHtml(accountName || 'an account');
+  const safeLink = escapeHtml(loginLink);
+
+  return `
+    <p>Hi ${safeName},</p>
+    <p>You have been added to ${safeAccountName} in WiseCall.</p>
+    <p>Sign in with your usual WiseCall login; you can switch between your accounts from the sidebar.</p>
+    <p>
+      <a href="${safeLink}" style="display:inline-block;padding:12px 18px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">
+        Sign in
+      </a>
+    </p>
+  `;
+}
+
 function slugify(value, fallback) {
   return String(value || '')
     .trim()
@@ -157,6 +174,18 @@ async function emailInUse(email) {
   return result.rows.length > 0;
 }
 
+/** The person who already has this email, locked so they can't be deleted while being added. */
+async function findPersonByEmail(client, email) {
+  const result = await client.query(
+    `SELECT id, first_name, platform_role, (password_hash IS NOT NULL) AS has_password
+     FROM users
+     WHERE lower(email) = lower($1)
+     FOR SHARE`,
+    [email]
+  );
+  return result.rows[0] || null;
+}
+
 async function hasOwner(client, accountId) {
   const result = await client.query(
     `SELECT 1 FROM user_account_memberships WHERE account_id = $1 AND role = 'account_owner' LIMIT 1`,
@@ -181,13 +210,15 @@ async function insertUserRow(client, payload) {
   );
 }
 
-/** A new person's first membership, which is also their default account. */
-async function insertFirstMembershipRow(client, payload) {
-  await client.query(
+/** Add a membership; false when the person is already in the account. */
+async function insertMembershipRow(client, payload) {
+  const result = await client.query(
     `INSERT INTO user_account_memberships (user_id, account_id, site_id, role, status, can_use_app, is_default, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, 'active', $5, true, NOW(), NOW())`,
-    [payload.userId, payload.accountId, payload.siteId || null, payload.role, payload.canUseApp !== false]
+     VALUES ($1, $2, $3, $4, 'active', $5, $6, NOW(), NOW())
+     ON CONFLICT (user_id, account_id) DO NOTHING`,
+    [payload.userId, payload.accountId, payload.siteId || null, payload.role, payload.canUseApp !== false, payload.isDefault === true]
   );
+  return result.rowCount === 1;
 }
 
 async function provisionAccountShell(client, payload) {
@@ -308,12 +339,13 @@ async function provisionAccountWithOwner(client, payload) {
     passwordHash: owner.passwordHash || null,
     timezone: shell.siteTimezone || 'UTC',
   });
-  await insertFirstMembershipRow(client, {
+  await insertMembershipRow(client, {
     userId: owner.id,
     accountId: shell.accountId,
     siteId: shell.siteId,
     role: 'account_owner',
     canUseApp: owner.canUseApp,
+    isDefault: true,
   });
 
   return {
@@ -383,6 +415,25 @@ async function trySendPortalInvite(invite) {
   } catch (error) {
     logger.warn({ error: error.message, userId: invite.userId }, 'Portal invite email failed');
     return `The portal invite email could not be sent (${error.message}). Resend it from the user list.`;
+  }
+}
+
+async function sendAddedToAccountEmail({ email, firstName, accountName }) {
+  await EmailIntegrationService.sendEmail({
+    to: email,
+    subject: `You have been added to ${accountName} in WiseCall`,
+    htmlBody: buildAddedToAccountEmail({ firstName, accountName, loginLink: buildFrontendUrl('/login') }),
+  });
+}
+
+/** Like trySendPortalInvite: the membership stands even if the email can't be sent. */
+async function trySendAddedToAccountEmail(notice) {
+  try {
+    await sendAddedToAccountEmail(notice);
+    return null;
+  } catch (error) {
+    logger.warn({ error: error.message, userId: notice.userId }, 'Added-to-account email failed');
+    return `The email letting them know could not be sent (${error.message}).`;
   }
 }
 
@@ -470,8 +521,10 @@ export class AccountProvisioningService {
   }
 
   /**
-   * Add a person to an account. Without portal access the email is optional (an internal
-   * placeholder is stored); with it they're emailed an invite to set their password.
+   * Add a person to an account. A new email creates the person: without portal access the
+   * email is optional (an internal placeholder is stored); with it they're emailed an invite
+   * to set their password. An email that already belongs to someone adds that person as they
+   * are (name and timezone stay theirs) and lets them know.
    */
   static async createMember(payload = {}) {
     const accountId = String(payload.accountId || '').trim();
@@ -486,13 +539,9 @@ export class AccountProvisioningService {
     if (canUseApp && !email) {
       throw new BadRequestError('Email is required when App access is enabled');
     }
-    if (email && await emailInUse(email)) {
-      throw new BadRequestError('A user with this email already exists');
-    }
 
-    // No initial password: members with portal access set theirs from the invite link.
-    const userId = randomUUID();
-    const account = await withTransaction(async (client) => {
+    const newUserId = randomUUID();
+    const { account, existing } = await withTransaction(async (client) => {
       const context = await getAccountContext(client, accountId);
       if (role === 'account_owner') {
         if (await hasOwner(client, accountId)) {
@@ -506,28 +555,48 @@ export class AccountProvisioningService {
         throw new BadRequestError('This account does not have a site yet');
       }
 
+      const person = email ? await findPersonByEmail(client, email) : null;
+      if (person?.platform_role) {
+        throw new BadRequestError('WiseCall staff can\'t be added to an account');
+      }
+      if (person) {
+        const added = await insertMembershipRow(client, { userId: person.id, accountId, siteId, role, canUseApp, isDefault: false });
+        if (!added) throw new BadRequestError('This person is already a member of this account');
+        return { account: context, existing: person };
+      }
+
+      // No initial password: members with portal access set theirs from the invite link.
       await insertUserRow(client, {
-        id: userId,
-        email: email || buildPlaceholderEmail(userId),
+        id: newUserId,
+        email: email || buildPlaceholderEmail(newUserId),
         firstName,
         lastName,
         timezone: normalizeTimezone(payload.timezone, selectedSite?.timezone || context.primary_site_timezone || 'UTC'),
       });
-      await insertFirstMembershipRow(client, { userId, accountId, siteId, role, canUseApp });
-      return context;
+      await insertMembershipRow(client, { userId: newUserId, accountId, siteId, role, canUseApp, isDefault: true });
+      return { account: context, existing: null };
     });
 
-    const inviteWarning = canUseApp
-      ? await trySendPortalInvite({
-          userId,
-          email,
-          firstName,
-          accountId,
-          accountName: account.name,
-          createdByUserId: payload.actor?.userId || null,
-        })
-      : null;
-    return { userId, inviteWarning };
+    const userId = existing?.id || newUserId;
+    let inviteWarning = null;
+    if (canUseApp && existing?.has_password) {
+      inviteWarning = await trySendAddedToAccountEmail({
+        userId,
+        email,
+        firstName: existing.first_name,
+        accountName: account.name,
+      });
+    } else if (canUseApp) {
+      inviteWarning = await trySendPortalInvite({
+        userId,
+        email,
+        firstName: existing ? existing.first_name : firstName,
+        accountId,
+        accountName: account.name,
+        createdByUserId: payload.actor?.userId || null,
+      });
+    }
+    return { userId, addedExistingUser: Boolean(existing), inviteWarning };
   }
 
   /** Make another member the owner; the previous owner becomes an account admin. */
@@ -589,7 +658,7 @@ export class AccountProvisioningService {
     try {
       account = await getAccountContext(client, accountId);
       const result = await client.query(
-        `SELECT u.id, u.email, u.first_name, m.can_use_app
+        `SELECT u.id, u.email, u.first_name, m.can_use_app, (u.password_hash IS NOT NULL) AS has_password
          FROM user_account_memberships m
          JOIN users u ON u.id = m.user_id
          WHERE m.account_id = $1 AND m.user_id = $2
@@ -609,6 +678,9 @@ export class AccountProvisioningService {
     }
     if (isPlaceholderEmail(member.email)) {
       throw new BadRequestError('Add an email address before sending a portal invite');
+    }
+    if (member.has_password) {
+      throw new BadRequestError('This person already has a WiseCall login');
     }
 
     const invitation = await sendPortalInvite({

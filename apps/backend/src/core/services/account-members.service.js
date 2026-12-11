@@ -2,7 +2,7 @@ import { query } from '../../config/database.ts';
 import { User } from '../models/User.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { UserPortalInvitation } from '../models/UserPortalInvitation.js';
-import { BadRequestError } from '../../utils/errors.ts';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.ts';
 import { UserLifecycleService } from './user-lifecycle.service.js';
 import { assertMayActForOwner, buildPlaceholderEmail, isPlaceholderEmail, normalizeEmail } from './account-provisioning.service.js';
 
@@ -28,6 +28,39 @@ async function assertEmailAvailable(email, userId) {
   if (result.rows.length > 0) {
     throw new BadRequestError('A user with this email already exists');
   }
+}
+
+/** The name, email and timezone changes in `patch`, leaving out values that are already set. */
+async function identityChanges(patch, current, userId) {
+  const changes = {};
+  if (patch.firstName !== undefined) changes.firstName = String(patch.firstName || '').trim();
+  if (patch.lastName !== undefined) changes.lastName = String(patch.lastName || '').trim();
+  if (patch.timezone !== undefined) changes.timezone = normalizeTimezone(patch.timezone, current.timezone);
+  if (patch.email !== undefined) {
+    const email = normalizeEmail(patch.email);
+    // No email means a placeholder; keep the one they have rather than minting a new one.
+    changes.email = email || (isPlaceholderEmail(current.email) ? current.email : buildPlaceholderEmail(userId));
+  }
+
+  for (const field of Object.keys(changes)) {
+    const before = field === 'email' ? normalizeEmail(current.email) : current[field];
+    if (changes[field] === before) delete changes[field];
+  }
+  if (changes.email && !isPlaceholderEmail(changes.email)) {
+    await assertEmailAvailable(changes.email, userId);
+  }
+  return changes;
+}
+
+/**
+ * Name, email and timezone belong to the person. An account changes them only for people who
+ * belong to it alone; someone who is also in other accounts keeps them under their own control.
+ */
+function assertMayEditIdentity(actor, member) {
+  if (!member.belongsToOtherAccounts || actor.isPlatformStaff || actor.userId === member.id) return;
+  throw new ForbiddenError(
+    'This person also belongs to another account, so their name, email and timezone can\'t be changed here.'
+  );
 }
 
 /**
@@ -57,14 +90,9 @@ export class AccountMembersService {
       throw new BadRequestError('You cannot change your own role, status or app access');
     }
 
-    const identity = {};
-    if (patch.firstName !== undefined) identity.firstName = String(patch.firstName || '').trim();
-    if (patch.lastName !== undefined) identity.lastName = String(patch.lastName || '').trim();
-    if (patch.timezone !== undefined) identity.timezone = normalizeTimezone(patch.timezone, current.timezone);
-    if (patch.email !== undefined) {
-      const email = normalizeEmail(patch.email);
-      if (email) await assertEmailAvailable(email, userId);
-      identity.email = email || buildPlaceholderEmail(userId);
+    const identity = await identityChanges(patch, current, userId);
+    if (Object.keys(identity).length > 0) {
+      assertMayEditIdentity(actor, current);
     }
 
     const canUseApp = patch.canUseApp ?? membership.canUseApp;

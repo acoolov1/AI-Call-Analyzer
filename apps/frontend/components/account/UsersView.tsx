@@ -33,7 +33,7 @@ import {
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import { SquarePen, Trash, SquareCheck, Square } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
-import { formatRole, getDisplayEmail } from '@/lib/member-display'
+import { formatRole, getDisplayEmail, isIdentityLocked } from '@/lib/member-display'
 
 interface UserForm {
   firstName: string
@@ -166,11 +166,16 @@ export default function UsersView() {
     setIsSaving(true)
     try {
       if (editTarget) {
+        const identity = isIdentityLocked(editTarget, currentUser)
+          ? {}
+          : {
+              email: form.email.trim() || undefined,
+              firstName: form.firstName.trim() || undefined,
+              lastName: form.lastName.trim() || undefined,
+              timezone: form.timezone,
+            }
         await updateMutation.mutateAsync({
-          email: form.email.trim() || undefined,
-          firstName: form.firstName.trim() || undefined,
-          lastName: form.lastName.trim() || undefined,
-          timezone: form.timezone,
+          ...identity,
           role: form.role,
           status: form.status,
           siteId: form.siteId || null,
@@ -178,7 +183,7 @@ export default function UsersView() {
         })
         setNotification({ type: 'success', message: 'User updated.' })
       } else {
-        await createMutation.mutateAsync({
+        const { addedExistingUser } = await createMutation.mutateAsync({
           firstName: form.firstName.trim() || undefined,
           lastName: form.lastName.trim() || undefined,
           email: form.email.trim() || undefined,
@@ -187,7 +192,10 @@ export default function UsersView() {
           siteId: form.siteId || null,
           canUseApp: form.canUseApp,
         })
-        setNotification({ type: 'success', message: 'User created.' })
+        setNotification({
+          type: 'success',
+          message: addedExistingUser ? 'Existing WiseCall user added to this account.' : 'User created.',
+        })
       }
       handleCloseModal()
     } catch (e) {
@@ -195,7 +203,7 @@ export default function UsersView() {
     } finally {
       setIsSaving(false)
     }
-  }, [form, isCreating, editTarget, createMutation, updateMutation, handleCloseModal])
+  }, [form, isCreating, editTarget, currentUser, createMutation, updateMutation, handleCloseModal])
 
   const handleDelete = useCallback(async (member: AccountMember) => {
     if (member.role === 'account_owner') {
@@ -223,6 +231,8 @@ export default function UsersView() {
   if (status === 'loading' || isUserLoading || isPermsLoading || status === 'unauthenticated' || !isAllowed) {
     return <div />
   }
+
+  const identityLocked = isIdentityLocked(editTarget, currentUser)
 
   const errorMsg = listError ? apiErrorMessage(listError, 'Failed to load users.') : null
 
@@ -345,6 +355,11 @@ export default function UsersView() {
             {modalError && (
               <div className="notification error" style={{ marginBottom: 12 }}>{modalError}</div>
             )}
+            {identityLocked && (
+              <div className="field-caption" style={{ marginBottom: 12 }}>
+                This person also belongs to another account, so their name, email and timezone can&apos;t be changed here.
+              </div>
+            )}
 
             <div className="modal-field">
               <label>First Name</label>
@@ -353,6 +368,7 @@ export default function UsersView() {
                 className="text-input"
                 value={form.firstName}
                 onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))}
+                disabled={identityLocked}
                 autoFocus
               />
             </div>
@@ -364,6 +380,7 @@ export default function UsersView() {
                 className="text-input"
                 value={form.lastName}
                 onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))}
+                disabled={identityLocked}
               />
             </div>
 
@@ -400,6 +417,7 @@ export default function UsersView() {
                 className="text-input"
                 value={form.email}
                 onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                disabled={identityLocked}
                 placeholder={form.canUseApp ? 'name@example.com' : 'Only required for portal access'}
               />
             </div>
@@ -412,7 +430,7 @@ export default function UsersView() {
                 onChange={(e) => {
                   const siteId = e.target.value
                   const siteTimezone = sites.find((site) => site.id === siteId)?.timezone || 'UTC'
-                  setForm((p) => ({ ...p, siteId, timezone: siteTimezone }))
+                  setForm((p) => ({ ...p, siteId, timezone: identityLocked ? p.timezone : siteTimezone }))
                 }}
               >
                 <option value="">Select a site...</option>
@@ -430,6 +448,7 @@ export default function UsersView() {
                 className="text-input"
                 value={form.timezone}
                 onChange={(e) => setForm((p) => ({ ...p, timezone: e.target.value }))}
+                disabled={identityLocked}
               >
                 {timezones.map((timezone) => (
                   <option key={timezone.value} value={timezone.value}>
@@ -454,7 +473,7 @@ export default function UsersView() {
                   ? (
                     editTarget
                       ? 'App access requires a real email. If this user never had portal access, adding an email lets you enable and invite them cleanly.'
-                      : 'Creating this user will send a portal invite so they can set their own password.'
+                      : 'Creating this user will send a portal invite so they can set their own password. If the email already has a WiseCall login, they are added with their existing details.'
                   )
                   : 'Email is optional while App access is disabled. You can add, edit, or clear it freely until portal access is enabled.'}
               </div>

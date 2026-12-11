@@ -102,6 +102,10 @@ The Users card and the workspace Users page share one API, `/account/members` (`
   `platform_role` (`super_admin` / `admin`) for platform staff, empty for customers.
 - `core.user_account_memberships` is the person inside one account: role, site, default flag,
   and their own `status` and `can_use_app`, so access in one account doesn't affect another.
+- Adding a member whose email already exists adds that person (they keep their name and
+  timezone and get an "added to account" email instead of a password invite). Once someone is
+  in more than one account, only they or platform staff can change their name, email or
+  timezone; each account still manages its own role, site, status and app access for them.
 - `authenticate` re-reads the user and memberships on every request and settles the account it
   acts on (`?accountId=`, else the default). Deleted or deactivated people, deactivated
   memberships and deactivated accounts are refused on their next request, not when the token

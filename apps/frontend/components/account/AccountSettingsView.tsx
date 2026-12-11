@@ -31,7 +31,7 @@ import { useUser } from '@/hooks/use-user'
 import { isAdmin } from '@/lib/permissions'
 import { getCommonTimezones } from '@/lib/timezone'
 import { apiErrorMessage } from '@/lib/api-errors'
-import { formatRole, getDisplayEmail, formatMemberName } from '@/lib/member-display'
+import { formatRole, getDisplayEmail, formatMemberName, isIdentityLocked } from '@/lib/member-display'
 
 type SiteFormState = {
   name: string
@@ -216,6 +216,8 @@ export default function AccountSettingsView() {
   }
 
   const owner = members.find((member) => member.role === 'account_owner') || null
+  const editingMember = members.find((member) => member.id === editingMemberId) || null
+  const memberIdentityLocked = isIdentityLocked(editingMember, signedInUser)
   const ownershipCandidates = members.filter((member) => member.role !== 'account_owner')
   // Ownership decisions belong to the owner or platform staff (the API enforces the same).
   const isPlatformStaff = isAdmin(signedInUser)
@@ -394,18 +396,24 @@ export default function AccountSettingsView() {
   const handleSaveMember = async () => {
     setMemberModalError(null)
     try {
+      let message = 'User updated.'
       if (editingMemberId) {
+        const identity = memberIdentityLocked
+          ? {}
+          : {
+              email: memberForm.email.trim() || undefined,
+              firstName: memberForm.firstName.trim() || undefined,
+              lastName: memberForm.lastName.trim() || undefined,
+              timezone: memberForm.timezone,
+            }
         await updateMemberMutation.mutateAsync({
-          email: memberForm.email.trim() || undefined,
-          firstName: memberForm.firstName.trim() || undefined,
-          lastName: memberForm.lastName.trim() || undefined,
-          timezone: memberForm.timezone,
+          ...identity,
           role: memberForm.role,
           siteId: memberForm.siteId || null,
           canUseApp: memberForm.canUseApp,
         })
       } else {
-        await createMemberMutation.mutateAsync({
+        const { addedExistingUser } = await createMemberMutation.mutateAsync({
           firstName: memberForm.firstName.trim() || undefined,
           lastName: memberForm.lastName.trim() || undefined,
           email: memberForm.email.trim() || undefined,
@@ -414,9 +422,10 @@ export default function AccountSettingsView() {
           timezone: memberForm.timezone,
           canUseApp: memberForm.canUseApp,
         })
+        message = addedExistingUser ? 'Existing WiseCall user added to this account.' : 'User created.'
       }
       setMemberModalOpen(false)
-      setNotice({ type: 'success', message: editingMemberId ? 'User updated.' : 'User created.' })
+      setNotice({ type: 'success', message })
     } catch (error) {
       setMemberModalError(apiErrorMessage(error, 'Failed to save user.'))
     }
@@ -887,20 +896,25 @@ export default function AccountSettingsView() {
             <div className="modal" onClick={(event) => event.stopPropagation()}>
               <div className="modal-title">{editingMemberId ? 'Edit User' : 'Add User'}</div>
               {memberModalError && <div className="notice error" style={{ marginBottom: 16 }}>{memberModalError}</div>}
+              {memberIdentityLocked && (
+                <div className="field-caption" style={{ marginBottom: 16 }}>
+                  This person also belongs to another account, so their name, email and timezone can&apos;t be changed here.
+                </div>
+              )}
               <div className="modal-grid">
                 <label className="modal-field">
                   <span>First name</span>
-                  <input value={memberForm.firstName} onChange={(event) => setMemberForm((prev) => ({ ...prev, firstName: event.target.value }))} />
+                  <input value={memberForm.firstName} disabled={memberIdentityLocked} onChange={(event) => setMemberForm((prev) => ({ ...prev, firstName: event.target.value }))} />
                 </label>
                 <label className="modal-field">
                   <span>Last name</span>
-                  <input value={memberForm.lastName} onChange={(event) => setMemberForm((prev) => ({ ...prev, lastName: event.target.value }))} />
+                  <input value={memberForm.lastName} disabled={memberIdentityLocked} onChange={(event) => setMemberForm((prev) => ({ ...prev, lastName: event.target.value }))} />
                 </label>
                 <label className="modal-field">
                   <span>Role</span>
                   <select
                     value={memberForm.role}
-                    disabled={editingMemberId !== '' && members.find((member) => member.id === editingMemberId)?.role === 'account_owner'}
+                    disabled={editingMember?.role === 'account_owner'}
                     onChange={(event) => setMemberForm((prev) => ({ ...prev, role: event.target.value as MemberFormState['role'] }))}
                   >
                     {(memberForm.role === 'account_owner' || (!editingMemberId && canAssignOwnerOnCreate)) ? <option value="account_owner">Owner</option> : null}
@@ -912,6 +926,7 @@ export default function AccountSettingsView() {
                   <span>Email {memberForm.canUseApp ? '*' : '(optional)'}</span>
                   <input
                     value={memberForm.email}
+                    disabled={memberIdentityLocked}
                     onChange={(event) => setMemberForm((prev) => ({ ...prev, email: event.target.value }))}
                     placeholder={memberForm.canUseApp ? 'name@example.com' : 'Only required for portal access'}
                   />
@@ -930,6 +945,7 @@ export default function AccountSettingsView() {
                   <span>Timezone</span>
                   <select
                     value={memberForm.timezone}
+                    disabled={memberIdentityLocked}
                     onChange={(event) => setMemberForm((prev) => ({ ...prev, timezone: event.target.value }))}
                   >
                     {timezones.map((timezone) => (
@@ -951,7 +967,7 @@ export default function AccountSettingsView() {
                       ? (
                         editingMemberId
                           ? 'App access requires a real email. New users without portal access can be invited later once an email is added.'
-                          : 'Saving this user will send a portal invite so they can set their own password.'
+                          : 'Saving this user will send a portal invite so they can set their own password. If the email already has a WiseCall login, they are added with their existing details.'
                       )
                       : 'Email is optional while App access is disabled. You can add, edit, or clear it freely until portal access is enabled.'}
                   </div>
