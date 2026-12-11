@@ -85,11 +85,10 @@ export default function OutboundRoutesView() {
   const trunks = useMemo(() => trunkData?.trunks || [], [trunkData])
   const trunkName = useCallback((id: string) => trunks.find((t) => t.id === id)?.name || 'trunk', [trunks])
   const numbers = useMemo(() => numbersData?.numbers || [], [numbersData])
-  const mainNumber = numbers.find((n) => n.type === 'main') || null
   const callerIdText = useCallback((route: AsteriskOutboundRoute) => {
-    const number = numbers.find((n) => n.id === route.outboundNumberId) || mainNumber
-    return number ? formatPhoneNumber(number.number) : '\u2014'
-  }, [numbers, mainNumber])
+    const number = numbers.find((n) => n.id === route.outboundNumberId)
+    return number ? formatPhoneNumber(number.number) : 'Site Main'
+  }, [numbers])
 
   useEffect(() => {
     if (notification) {
@@ -286,12 +285,12 @@ export default function OutboundRoutesView() {
               <div className="modal-field">
                 <label>Caller ID</label>
                 <select className="text-input" value={form.outboundNumberId} onChange={(e) => setForm((p) => ({ ...p, outboundNumberId: e.target.value }))}>
-                  <option value="">{mainNumber ? `Company Main (${formatPhoneNumber(mainNumber.number)})` : 'Company Main (not set)'}</option>
+                  <option value="">Caller&apos;s site Main number</option>
                   {callerIdNumbers(numbers).map((n) => (
                     <option key={n.id} value={n.id}>{phoneNumberLabel(n)}</option>
                   ))}
                 </select>
-                <span className="field-hint">Caller ID for calls on this route. An extension with a direct number or its own caller ID uses that instead.</span>
+                <span className="field-hint">Caller ID for calls on this route, instead of each caller&apos;s site Main number. An extension with a direct number or its own caller ID uses that instead.</span>
               </div>
             )}
 

@@ -31,7 +31,7 @@
  *     exten => <did>[/<cid>],1,Goto(<prefix>internal,<ext>,1)   ; or Hangup()
  */
 
-import { OUTBOUND_CID_VAR } from '../numbers/caller-id.js';
+import { OUTBOUND_CID_VAR, SITE_CID_VAR } from '../numbers/caller-id.js';
 
 const HEADER = '; Managed by wisecall. Do not edit by hand (regenerated on apply).\n';
 const SYSTEM_TRUNK_CONTEXT = 'from-system-trunk';
@@ -86,21 +86,28 @@ function buildNoRouteContext(tenant) {
 }
 
 /**
+ * Dialplan steps that set the outbound caller ID number, lowest priority first: the route's
+ * number (else the account Main), then the caller's site Main when the route has no number,
+ * then the extension's own number (see numbers/caller-id.js).
+ */
+function callerIdSteps(route, defaultCallerId) {
+  const setIfPresent = (variable) =>
+    ` same => n,ExecIf($["\${${variable}}"!=""]?Set(CALLERID(num)=\${${variable}}))\n`;
+  let out = '';
+  const base = route.callerId || defaultCallerId;
+  if (base) out += ` same => n,Set(CALLERID(num)=${base})\n`;
+  if (!route.callerId) out += setIfPresent(SITE_CID_VAR);
+  return out + setIfPresent(OUTBOUND_CID_VAR);
+}
+
+/**
  * Build the outbound-routes + class contexts file.
  *   routes:  [{ id, name, callerId, patterns:[{prepend,prefix,matchPattern}], trunkObjects:[name] }]
  *   classes: [{ id, slug, isDefault, routeIds:[] }]
+ *   defaultCallerId: the account Main's digits ('' if none)
  * `trunkObjects` is the ordered list of resolved PJSIP object names (service resolves + filters).
  */
-/** Dialplan step that sets the outbound caller ID number (extension's, else the route's). */
-function callerIdStep(route) {
-  const extCid = `\${${OUTBOUND_CID_VAR}}`;
-  const hasExtCid = `$["${extCid}"!=""]`;
-  const routeCid = route.callerId;
-  if (routeCid) return ` same => n,Set(CALLERID(num)=\${IF(${hasExtCid}?${extCid}:${routeCid})})\n`;
-  return ` same => n,ExecIf(${hasExtCid}?Set(CALLERID(num)=${extCid}))\n`;
-}
-
-function buildRouting(tenant, routes, classes) {
+function buildRouting(tenant, routes, classes, defaultCallerId) {
   let out = `${HEADER}; Outbound routes + classes of service for tenant ${tenant.tenantIdTag}\n`;
   const internal = internalContext(tenant);
 
@@ -121,7 +128,7 @@ function buildRouting(tenant, routes, classes) {
       // Strip the dialed prefix (${EXTEN:<prefixLen>}) and prepend any carrier digits.
       const dialNum = `${prepend}${prefix ? `\${EXTEN:${prefix.length}}` : '${EXTEN}'}`;
       out += `exten => ${matchExten},1,NoOp(wisecall ${tenant.tenantIdTag} out ${route.name} -> \${EXTEN})\n`;
-      out += callerIdStep(route);
+      out += callerIdSteps(route, defaultCallerId);
       if (trunks.length) {
         for (const t of trunks) {
           out += ` same => n,Dial(PJSIP/${dialNum}@${t},60)\n`;
@@ -201,12 +208,12 @@ function buildInbound(tenant, numbers, inbound) {
 
 /**
  * Build the {path, content} routing files for a tenant. `tenantDir` is the on-server folder.
- *   data = { routes, classes, numbers, inbound } (all already resolved by the renderer).
+ *   data = { routes, classes, numbers, inbound, defaultCallerId } (all resolved by the renderer).
  */
 export function generateRoutingFiles(tenant, data, tenantDir) {
-  const { routes, classes, numbers, inbound } = data;
+  const { routes, classes, numbers, inbound, defaultCallerId } = data;
   return [
-    { path: `${tenantDir}/extensions.routing.conf`, content: buildRouting(tenant, routes, classes) },
+    { path: `${tenantDir}/extensions.routing.conf`, content: buildRouting(tenant, routes, classes, defaultCallerId) },
     { path: `${tenantDir}/extensions.inbound.conf`, content: buildInbound(tenant, numbers, inbound) },
   ];
 }

@@ -18,6 +18,7 @@ import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWeb
 import { isAsteriskDbConfigured } from '../db.js';
 import { query } from '../../../config/database.ts';
 import { UserAccountMembership } from '../../../core/models/UserAccountMembership.js';
+import { Site } from '../../../core/models/Site.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.ts';
@@ -271,6 +272,7 @@ export class AsteriskExtensionController {
 
       // Class of Service (optional): must be one of the tenant's classes; null = default.
       const cosId = await resolveCosId(tenant.id, b.cosId);
+      const siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
       const outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
       const assignedNumberId = await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: null, type });
 
@@ -281,6 +283,7 @@ export class AsteriskExtensionController {
         assignedUserId,
         displayName: b.displayName || '',
         email: b.email || null,
+        siteId,
         outboundNumberId,
         voicemailEnabled,
         voicemailPin: voicemailEnabled ? voicemailPin : null,
@@ -319,7 +322,7 @@ export class AsteriskExtensionController {
 
   /**
    * PATCH /integrations/asterisk/extensions/:id — edit an extension.
-   * Editable: type, assignedUserId, displayName, email, outboundNumberId, assignedNumberId, voicemail(+pin),
+   * Editable: type, assignedUserId, displayName, email, siteId, outboundNumberId, assignedNumberId, voicemail(+pin),
    * transport + password (primary device). Changing `type` requires per-type edit on BOTH
    * the old and new type. Re-applies to Asterisk only when a field that affects generated
    * config (display/voicemail/transport/password) changed; pure UI metadata (type/assigned
@@ -353,6 +356,7 @@ export class AsteriskExtensionController {
 
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
       if (b.email !== undefined) patch.email = String(b.email || '') || null;
+      if (b.siteId !== undefined) patch.siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
       if (b.outboundNumberId !== undefined) patch.outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
       const assignedNumberId = b.assignedNumberId !== undefined
         ? await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: ext.id, type: effectiveType })
@@ -420,7 +424,7 @@ export class AsteriskExtensionController {
 
       // Only reload Asterisk when the change affects generated config.
       const needsApply = Boolean(newSecret) || webphoneRemoved || assignedNumberChanged ||
-        ['displayName', 'email', 'outboundNumberId', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
+        ['displayName', 'email', 'siteId', 'outboundNumberId', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
           .some((k) => k in patch);
       if (needsApply) {
         try {

@@ -41,7 +41,7 @@ export function getPool(): pg.Pool {
 export async function query(text: string, params?: unknown[]) {
   const start = Date.now();
   try {
-    const res = await pool!.query(text, params);
+    const res = await getPool().query(text, params);
     const duration = Date.now() - start;
     logger.debug({
       query: text.substring(0, 100),

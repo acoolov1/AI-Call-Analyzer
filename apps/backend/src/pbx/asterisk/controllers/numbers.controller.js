@@ -7,7 +7,7 @@ import {
   numberFitsExtension,
 } from '@wisecall/types/catalog';
 import { AsteriskNumber } from '../numbers/number.model.js';
-import { ownedNumbersByExtension } from '../numbers/caller-id.js';
+import { callerIdResolver } from '../numbers/caller-id.js';
 import { toE164, tryE164 } from '../numbers/phone-number.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
@@ -56,9 +56,9 @@ async function parseNumberBody(tenant, body) {
     throw new BadRequestError(`Type must be one of: ${PHONE_NUMBER_TYPES.map((t) => PHONE_NUMBER_TYPE_LABELS[t]).join(', ')}.`);
   }
 
-  const siteId = b.siteId ? String(b.siteId) : null;
-  if (siteId && !(await Site.listByAccountId(tenant.accountId)).some((site) => site.id === siteId)) {
-    throw new BadRequestError('The selected site does not belong to this account.');
+  const siteId = await Site.requireInAccount(tenant.accountId, b.siteId);
+  if (type === 'main' && !siteId) {
+    throw new BadRequestError('Choose the site this Main number belongs to.');
   }
 
   const destType = b.destType ? String(b.destType) : null;
@@ -106,9 +106,10 @@ async function guardNumber(tenant, input, existingId = null) {
   }
 
   if (input.type === 'main') {
-    const main = await AsteriskNumber.findMain(tenant.id);
+    const main = await AsteriskNumber.findSiteMain(input.siteId);
     if (main && main.id !== existingId) {
-      throw new BadRequestError(`This account's Main number is ${main.number}. Change its type first.`);
+      const site = await Site.findById(input.siteId);
+      throw new BadRequestError(`${site.name}'s Main number is ${main.number}. Change its type first.`);
     }
   }
 
@@ -125,18 +126,19 @@ async function guardNumber(tenant, input, existingId = null) {
   }
 }
 
-/** Extensions and outbound routes whose outbound caller ID resolves to each number. */
-function callerIdUsage(numbers, extensions, routes) {
-  const main = numbers.find((n) => n.type === 'main');
-  const ownedByExtension = ownedNumbersByExtension(numbers);
+/**
+ * Extensions and outbound routes whose outbound caller ID resolves to each number: an
+ * extension's own number, else its site's Main; a route's chosen number.
+ */
+function callerIdUsage(numbers, extensions, routes, primarySiteId) {
+  const callerIds = callerIdResolver(numbers, primarySiteId);
   const usage = new Map(numbers.map((n) => [n.id, { extensions: [], routes: [] }]));
   for (const ext of extensions) {
-    const id = ext.outboundNumberId || ownedByExtension.get(ext.id)?.id;
-    usage.get(id)?.extensions.push({ id: ext.id, extension: ext.extension, displayName: ext.displayName || '' });
+    const number = callerIds.extensionNumber(ext) || callerIds.siteMain(ext);
+    usage.get(number?.id)?.extensions.push({ id: ext.id, extension: ext.extension, displayName: ext.displayName || '' });
   }
   for (const route of routes) {
-    const id = route.outboundNumberId || main?.id;
-    usage.get(id)?.routes.push({ id: route.id, name: route.name });
+    usage.get(callerIds.routeNumber(route)?.id)?.routes.push({ id: route.id, name: route.name });
   }
   return usage;
 }
@@ -157,12 +159,13 @@ export class AsteriskNumbersController {
     try {
       ensureConfigured();
       const tenant = await resolveTenant(req);
-      const [numbers, extensions, routes] = await Promise.all([
+      const [numbers, extensions, routes, primarySite] = await Promise.all([
         AsteriskNumber.listByTenant(tenant.id),
         AsteriskExtension.listByTenant(tenant.id),
         AsteriskOutboundRoute.listByTenant(tenant.id),
+        Site.findPrimaryByAccountId(tenant.accountId),
       ]);
-      const usage = callerIdUsage(numbers, extensions, routes);
+      const usage = callerIdUsage(numbers, extensions, routes, primarySite?.id);
       res.json({
         success: true,
         data: {

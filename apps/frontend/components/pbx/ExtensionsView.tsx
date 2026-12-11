@@ -43,6 +43,7 @@ import {
 } from '@/hooks/use-asterisk-extensions'
 import { useAsteriskCos } from '@/hooks/use-asterisk-cos'
 import { useNumbersList } from '@/hooks/use-numbers'
+import { useAdminSites } from '@/hooks/use-admin-sites'
 import { callerIdNumbers, formatPhoneNumber, phoneNumberLabel } from '@/lib/phone-numbers'
 import { EXTENSION_TYPES, EXTENSION_TYPE_LABELS as TYPE_LABELS, extensionTypePermissionKey } from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
@@ -122,6 +123,7 @@ interface ExtForm {
   extension: string
   assignedUserId: string
   name: string
+  siteId: string
   assignedNumberId: string
   outboundNumberId: string
   cosId: string
@@ -138,6 +140,7 @@ const EMPTY_FORM: ExtForm = {
   extension: '',
   assignedUserId: '',
   name: '',
+  siteId: '',
   assignedNumberId: '',
   outboundNumberId: '',
   cosId: '',
@@ -179,6 +182,8 @@ export default function ExtensionsView() {
   const { data: numbersData } = useNumbersList({ enabled: isAllowed && canViewNumbers })
   const numbers = useMemo(() => numbersData?.numbers || [], [numbersData])
   const { data: members } = useAccountMembers(effectiveAccountId, { enabled: !!effectiveAccountId })
+  const { data: sites = [] } = useAdminSites(effectiveAccountId, { enabled: !!effectiveAccountId && isAllowed })
+  const primarySiteId = sites.find((site) => site.isPrimary)?.id || ''
 
   const createMutation = useCreateAsteriskExtension()
   const updateMutation = useUpdateAsteriskExtension()
@@ -348,6 +353,7 @@ export default function ExtensionsView() {
       extension: ext.extension,
       assignedUserId: ext.assignedUserId || '',
       name: ext.displayName || '',
+      siteId: ext.siteId || '',
       assignedNumberId: ext.assignedNumberId || '',
       outboundNumberId: ext.outboundNumberId || '',
       cosId: ext.cosId || '',
@@ -416,6 +422,7 @@ export default function ExtensionsView() {
           assignedUserId,
           displayName,
           email: email || undefined,
+          siteId: form.siteId || null,
           ...numberPicks,
           cosId: form.cosId || null,
           webrtc: false, // desk SIP line; the browser webphone is a separate -wp device
@@ -436,6 +443,7 @@ export default function ExtensionsView() {
             assignedUserId,
             displayName,
             email: email ?? '',
+            siteId: form.siteId || null,
             ...numberPicks,
             cosId: form.cosId || null,
             transport: form.transport,
@@ -750,6 +758,22 @@ export default function ExtensionsView() {
               </div>
             )}
 
+            {sites.length > 1 && (
+              <div className="modal-field">
+                <label>Site</label>
+                <select
+                  className="text-input"
+                  value={form.siteId || primarySiteId}
+                  onChange={(e) => setForm((p) => ({ ...p, siteId: e.target.value }))}
+                >
+                  {sites.map((site) => (
+                    <option key={site.id} value={site.id}>{site.isPrimary ? `${site.name} (primary)` : site.name}</option>
+                  ))}
+                </select>
+                <span className="field-hint">Calls go out with this site&apos;s Main number unless the extension or route picks another.</span>
+              </div>
+            )}
+
             <div className="modal-field">
               <label>Class of Service</label>
               <select
@@ -911,7 +935,7 @@ export default function ExtensionsView() {
                       <option key={n.id} value={n.id}>{phoneNumberLabel(n)}</option>
                     ))}
                   </select>
-                  <span className="field-hint">Without its own number, calls use the outbound route&apos;s caller ID (the company Main number unless the route picks another).</span>
+                  <span className="field-hint">Without its own number, calls use the outbound route&apos;s number if it picks one, otherwise the site&apos;s Main number.</span>
                 </div>
               </>
             )}

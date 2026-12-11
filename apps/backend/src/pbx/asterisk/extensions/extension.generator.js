@@ -19,7 +19,7 @@
  * ring-enabled device via Dial(PJSIP/dev1&PJSIP/dev2,...).
  */
 
-import { OUTBOUND_CID_VAR } from '../numbers/caller-id.js';
+import { OUTBOUND_CID_VAR, SITE_CID_VAR } from '../numbers/caller-id.js';
 
 /** Per-tenant voicemail context, e.g. t1003-vm (contextPrefix already ends with '-'). */
 export function voicemailContext(tenant) {
@@ -137,6 +137,7 @@ function buildEndpoint(tenant, exts) {
       out += `callerid="${cidName}" <${ext.extension}>\n`;
       // Applied by the outbound route dialplan only; internal calls keep the extension number.
       if (ext.outboundCallerId) out += `set_var=${OUTBOUND_CID_VAR}=${ext.outboundCallerId}\n`;
+      if (ext.siteCallerId) out += `set_var=${SITE_CID_VAR}=${ext.siteCallerId}\n`;
       // NAT traversal + media handling. Asterisk's raw defaults
       // (rewrite_contact=no, rtp_symmetric=no, direct_media=yes) break phones behind NAT:
       // Asterisk would try to reach the phone's private LAN IP (from the Contact header),

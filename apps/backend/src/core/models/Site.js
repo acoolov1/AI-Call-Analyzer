@@ -37,8 +37,6 @@ function mapRow(row) {
     country: row.country || '',
     timezone: row.timezone || 'UTC',
     emergencyAddress: row.emergency_address || {},
-    callerIdName: row.caller_id_name || '',
-    callerIdNumber: row.caller_id_number || '',
     createdAt: row.created_at ? row.created_at.toISOString() : null,
     updatedAt: row.updated_at ? row.updated_at.toISOString() : null,
     pbxEnabled: row.pbx_enabled === true,
@@ -79,6 +77,14 @@ export class Site {
       throw new NotFoundError('Site');
     }
     return mapRow(result.rows[0]);
+  }
+
+  /** A site id from a request, checked to belong to the account. Empty means none. */
+  static async requireInAccount(accountId, siteId) {
+    if (!siteId) return null;
+    const result = await query('SELECT id FROM sites WHERE id = $1 AND account_id = $2', [String(siteId), accountId]);
+    if (!result.rows.length) throw new BadRequestError('The selected site does not belong to this account.');
+    return result.rows[0].id;
   }
 
   static async findPrimaryByAccountId(accountId) {
@@ -160,12 +166,12 @@ export class Site {
       `INSERT INTO sites (
         account_id, name, slug, status, is_primary,
         address_line1, address_line2, city, state, postal_code, country,
-        timezone, emergency_address, caller_id_name, caller_id_number,
+        timezone, emergency_address,
         created_at, updated_at
       ) VALUES (
         $1, $2, $3, COALESCE($4, 'active'), COALESCE($5, false),
         $6, $7, $8, $9, $10, $11,
-        COALESCE($12, 'UTC'), COALESCE($13::jsonb, '{}'::jsonb), $14, $15,
+        COALESCE($12, 'UTC'), COALESCE($13::jsonb, '{}'::jsonb),
         NOW(), NOW()
       )
       RETURNING *`,
@@ -183,8 +189,6 @@ export class Site {
         data.country || null,
         timezone,
         JSON.stringify(data.emergencyAddress || {}),
-        data.callerIdName || null,
-        data.callerIdNumber || null,
       ]
     );
     return mapRow(result.rows[0]);
@@ -222,10 +226,8 @@ export class Site {
            country = $10,
            timezone = COALESCE($11, timezone),
            emergency_address = COALESCE($12::jsonb, emergency_address),
-           caller_id_name = $13,
-           caller_id_number = $14,
            updated_at = NOW()
-       WHERE id = $15
+       WHERE id = $13
        RETURNING *`,
       [
         name,
@@ -240,8 +242,6 @@ export class Site {
         patch.country !== undefined ? patch.country : current.country || null,
         timezone,
         patch.emergencyAddress !== undefined ? JSON.stringify(patch.emergencyAddress || {}) : JSON.stringify(current.emergencyAddress || {}),
-        patch.callerIdName !== undefined ? patch.callerIdName : current.callerIdName || null,
-        patch.callerIdNumber !== undefined ? patch.callerIdNumber : current.callerIdNumber || null,
         id,
       ]
     );
@@ -261,6 +261,13 @@ export class Site {
 
     if (siteCount <= 1) {
       throw new BadRequestError('At least one site must remain on the account');
+    }
+
+    const main = await query(`SELECT number FROM asterisk.numbers WHERE site_id = $1 AND type = 'main'`, [id]);
+    if (main.rows.length) {
+      throw new BadRequestError(
+        `${main.rows[0].number} is this site's Main number. Move it to another site on the Numbers page first.`
+      );
     }
 
     if (current.isPrimary) {

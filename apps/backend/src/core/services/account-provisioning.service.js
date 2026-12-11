@@ -291,13 +291,11 @@ async function provisionAccountShell(client, payload) {
       country,
       timezone,
       emergency_address,
-      caller_id_name,
-      caller_id_number,
       created_at,
       updated_at
     ) VALUES (
       $1, $2, $3, COALESCE($4, 'active'), true, $5, $6, $7, $8, $9, $10,
-      COALESCE($11, 'UTC'), COALESCE($12::jsonb, '{}'::jsonb), $13, $14, NOW(), NOW()
+      COALESCE($11, 'UTC'), COALESCE($12::jsonb, '{}'::jsonb), NOW(), NOW()
     )
     RETURNING id, timezone`,
     [
@@ -313,8 +311,6 @@ async function provisionAccountShell(client, payload) {
       payload.site?.country ?? payload.account?.country ?? null,
       siteTimezone,
       JSON.stringify(payload.site?.emergencyAddress || {}),
-      payload.site?.callerIdName || null,
-      payload.site?.callerIdNumber || null,
     ]
   );
   const siteId = siteResult.rows[0].id;

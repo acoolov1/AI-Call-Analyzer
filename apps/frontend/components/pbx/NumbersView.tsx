@@ -36,7 +36,7 @@ interface NumberForm {
 const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct', destType: '', extensionId: '' }
 
 const ROUTING_HINTS: Record<PhoneNumberType, string> = {
-  main: 'The Main number is the account’s default outbound caller ID.',
+  main: 'Calls from this site’s extensions go out with this number unless the extension or route picks another. The primary site’s Main is the account default.',
   direct: 'Calls to this number ring the extension, and it becomes the extension’s outbound caller ID.',
   toll_free: 'Where calls to this number go.',
   fax: 'Calls to this number ring the fax extension, and it becomes the fax extension’s caller ID.',
@@ -76,7 +76,10 @@ export default function NumbersView() {
   const [modalError, setModalError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
 
-  const otherMain = numbers.find((n) => n.type === 'main' && n.id !== editTarget?.id) || null
+  const primarySiteId = sites.find((site) => site.isPrimary)?.id || ''
+  const siteMain = (siteId: string) =>
+    numbers.find((n) => n.type === 'main' && n.siteId === siteId && n.id !== editTarget?.id) || null
+  const otherMain = form.siteId ? siteMain(form.siteId) : null
   const replacedOwned = isOwnedPhoneNumberType(form.type) && form.extensionId
     ? numbers.find((n) => isOwnedPhoneNumberType(n.type) && n.extensionId === form.extensionId && n.id !== editTarget?.id) || null
     : null
@@ -98,10 +101,11 @@ export default function NumbersView() {
   }, [status, isUserLoading, isPermsLoading, isAllowed, router])
 
   const handleOpenCreate = useCallback(() => {
-    setForm({ ...emptyForm, type: numbers.some((n) => n.type === 'main') ? 'direct' : 'main' })
+    const primaryHasMain = numbers.some((n) => n.type === 'main' && n.siteId === primarySiteId)
+    setForm({ ...emptyForm, siteId: primarySiteId, type: primaryHasMain ? 'direct' : 'main' })
     setModalError(null)
     setIsCreating(true)
-  }, [numbers])
+  }, [numbers, primarySiteId])
 
   const handleOpenEdit = useCallback((number: PhoneNumber) => {
     setForm({
@@ -127,9 +131,15 @@ export default function NumbersView() {
       const destType = ext && numberFitsExtension(type, ext.type) ? 'extension'
         : prev.destType === 'hangup' && !isOwnedPhoneNumberType(type) ? 'hangup'
           : ''
-      return { ...prev, type, destType, extensionId: destType === 'extension' ? prev.extensionId : '' }
+      return {
+        ...prev,
+        type,
+        siteId: type === 'main' ? prev.siteId || primarySiteId : prev.siteId,
+        destType,
+        extensionId: destType === 'extension' ? prev.extensionId : '',
+      }
     })
-  }, [extensionById])
+  }, [extensionById, primarySiteId])
 
   const handleSave = useCallback(async () => {
     setModalError(null)
@@ -305,6 +315,20 @@ export default function NumbersView() {
             </div>
 
             <div className="modal-field">
+              <label>Site</label>
+              <select
+                className="text-input"
+                value={form.siteId}
+                onChange={(e) => setForm((prev) => ({ ...prev, siteId: e.target.value }))}
+              >
+                {form.type !== 'main' && <option value="">No site</option>}
+                {sites.map((site) => (
+                  <option key={site.id} value={site.id}>{site.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="modal-field">
               <label>Type</label>
               <select
                 className="text-input"
@@ -312,30 +336,18 @@ export default function NumbersView() {
                 onChange={(e) => handleTypeChange(e.target.value as PhoneNumberType)}
               >
                 {PHONE_NUMBER_TYPES.map((type) => (
-                  <option key={type} value={type} disabled={type === 'main' && !!otherMain}>
+                  <option key={type} value={type} disabled={type === 'main' && !!otherMain && form.type !== 'main'}>
                     {type === 'main' && otherMain
                       ? `Main (currently ${formatPhoneNumber(otherMain.number)})`
                       : PHONE_NUMBER_TYPE_LABELS[type]}
                   </option>
                 ))}
               </select>
-              {otherMain && form.type !== 'main' && (
-                <span className="field-hint">One Main number per account. To make this the Main number, change {formatPhoneNumber(otherMain.number)} to another type first.</span>
+              {otherMain && form.type === 'main' && (
+                <span className="field-hint">
+                  {siteName(form.siteId)} already has a Main number, {formatPhoneNumber(otherMain.number)}. One Main per site: change that one first or pick another site.
+                </span>
               )}
-            </div>
-
-            <div className="modal-field">
-              <label>Site</label>
-              <select
-                className="text-input"
-                value={form.siteId}
-                onChange={(e) => setForm((prev) => ({ ...prev, siteId: e.target.value }))}
-              >
-                <option value="">No site</option>
-                {sites.map((site) => (
-                  <option key={site.id} value={site.id}>{site.name}</option>
-                ))}
-              </select>
             </div>
 
             {isOwnedPhoneNumberType(form.type) ? (

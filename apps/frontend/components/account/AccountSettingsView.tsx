@@ -44,8 +44,6 @@ type SiteFormState = {
   state: string
   postalCode: string
   country: string
-  callerIdName: string
-  callerIdNumber: string
 }
 
 type MemberFormState = {
@@ -69,8 +67,6 @@ const emptySiteForm: SiteFormState = {
   state: '',
   postalCode: '',
   country: '',
-  callerIdName: '',
-  callerIdNumber: '',
 }
 
 const emptyMemberForm: MemberFormState = {
@@ -263,8 +259,6 @@ export default function AccountSettingsView() {
       state: site.state || '',
       postalCode: site.postalCode || '',
       country: site.country || '',
-      callerIdName: site.callerIdName || '',
-      callerIdNumber: site.callerIdNumber || '',
     })
     setSiteModalOpen(true)
   }
@@ -368,8 +362,6 @@ export default function AccountSettingsView() {
         state: siteForm.state.trim() || undefined,
         postalCode: siteForm.postalCode.trim() || undefined,
         country: siteForm.country.trim() || undefined,
-        callerIdName: siteForm.callerIdName.trim() || undefined,
-        callerIdNumber: siteForm.callerIdNumber.trim() || undefined,
       }
       if (editingSiteId) {
         await updateSiteMutation.mutateAsync(payload)
@@ -869,14 +861,6 @@ export default function AccountSettingsView() {
                 <label className="modal-field">
                   <span>Country</span>
                   <input value={siteForm.country} onChange={(event) => setSiteForm((prev) => ({ ...prev, country: event.target.value }))} />
-                </label>
-                <label className="modal-field">
-                  <span>Caller ID name</span>
-                  <input value={siteForm.callerIdName} onChange={(event) => setSiteForm((prev) => ({ ...prev, callerIdName: event.target.value }))} />
-                </label>
-                <label className="modal-field">
-                  <span>Caller ID number</span>
-                  <input value={siteForm.callerIdNumber} onChange={(event) => setSiteForm((prev) => ({ ...prev, callerIdNumber: event.target.value }))} />
                 </label>
               </div>
               <div className="modal-actions">

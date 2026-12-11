@@ -143,7 +143,10 @@ export interface AsteriskExtension {
   assignedUserId: string | null
   displayName: string
   email: string | null
-  // Caller ID override (one of the tenant's numbers); null = its own number, else the route's.
+  // The site the extension belongs to; null = the account's primary site.
+  siteId: string | null
+  // Caller ID override (one of the tenant's numbers); null = its own number, else the route's
+  // number, else its site's Main.
   outboundNumberId: string | null
   // The number this extension owns: a Direct number, or a Fax number for a fax extension.
   assignedNumberId: string | null
@@ -198,6 +201,7 @@ export interface AsteriskExtensionInput {
   webrtc?: boolean
   transport?: AsteriskTransport
   sipSecret?: string
+  siteId?: string | null
   outboundNumberId?: string | null
   assignedNumberId?: string | null
   voicemailEnabled?: boolean
@@ -211,6 +215,7 @@ export interface AsteriskExtensionUpdateInput {
   assignedUserId?: string | null
   displayName?: string
   email?: string
+  siteId?: string | null
   outboundNumberId?: string | null
   assignedNumberId?: string | null
   transport?: AsteriskTransport

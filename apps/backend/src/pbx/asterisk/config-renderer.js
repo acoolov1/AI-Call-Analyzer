@@ -7,6 +7,8 @@ import { AsteriskInboundRoute } from './routing/inbound-route.model.js';
 import { AsteriskNumber } from './numbers/number.model.js';
 import { callerIdResolver } from './numbers/caller-id.js';
 import { numberInboundRoutes } from './numbers/number-routes.js';
+import { sipDigits } from './numbers/phone-number.js';
+import { Site } from '../../core/models/Site.js';
 import { generateTenantExtensionFiles } from './extensions/extension.generator.js';
 import { generateTrunkFiles, trunkObjectName, tenantOwner, systemOwner } from './trunks/trunk.generator.js';
 import { generateRoutingFiles } from './routing/route.generator.js';
@@ -58,29 +60,33 @@ export async function renderTenantConfig(tenant, profile) {
     AsteriskInboundRoute.listByTenant(tenant.id),
     AsteriskNumber.listByTenant(tenant.id),
   ]);
-  const callerIds = callerIdResolver(numbersRaw);
+  const primarySite = await Site.findPrimaryByAccountId(tenant.accountId);
+  const callerIds = callerIdResolver(numbersRaw, primarySite?.id);
+  const digits = (number) => (number ? sipDigits(number.number) : '');
 
   // Each endpoint lands in its Class of Service context; no class means the tenant default.
   const slugById = new Map(classes.map((c) => [c.id, c.slug]));
   const defaultSlug = (classes.find((c) => c.isDefault) || {}).slug || 'default';
   for (const e of exts) {
     e.cosSlug = (e.cosId && slugById.get(e.cosId)) || defaultSlug;
-    e.outboundCallerId = callerIds.forExtension(e);
+    e.outboundCallerId = digits(callerIds.extensionNumber(e));
+    e.siteCallerId = digits(callerIds.siteMain(e));
   }
 
   // Routes dial trunks by PJSIP object name; trunks that no longer exist are dropped.
   const routes = routesRaw.map((r) => ({
     ...r,
     trunkObjects: (r.trunkIds || []).map((id) => trunkNames.get(id)).filter(Boolean),
-    callerId: callerIds.forRoute(r),
+    callerId: digits(callerIds.routeNumber(r)),
   }));
 
   const numbers = numberInboundRoutes(numbersRaw, exts);
+  const defaultCallerId = digits(callerIds.accountMain);
 
   return [
     ...generateTenantExtensionFiles(tenant, exts, dir),
     ...generateTrunkFiles(tenantOwner(tenant), trunks, dir),
-    ...generateRoutingFiles(tenant, { routes, classes, numbers, inbound }, dir),
+    ...generateRoutingFiles(tenant, { routes, classes, numbers, inbound, defaultCallerId }, dir),
   ];
 }
 

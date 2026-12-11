@@ -250,8 +250,6 @@ export interface AdminSite {
   postalCode: string
   country: string
   timezone: string
-  callerIdName: string
-  callerIdNumber: string
   memberCount: number
   createdAt: string | null
   updatedAt: string | null
@@ -268,8 +266,6 @@ export interface AdminSitePayload {
   state?: string
   postalCode?: string
   country?: string
-  callerIdName?: string
-  callerIdNumber?: string
 }
 
 export interface AccountSettings {

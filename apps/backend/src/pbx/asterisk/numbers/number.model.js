@@ -5,8 +5,9 @@ import { asteriskQuery, getAsteriskPool } from '../db.js';
  * A tenant's phone numbers (E.164). `destType` says where inbound calls go (a catalog
  * destination type; null = not routed), with `extensionId` set for 'extension'.
  * An extension owns at most one number — a Direct number, or a Fax number for a fax
- * extension — which is also its caller ID; the single 'main' number is the tenant's default
- * outbound caller ID. Assigning an owned number to an extension releases the one it had.
+ * extension — which is also its caller ID. Each site has at most one 'main' number, the
+ * default caller ID for its extensions. Assigning an owned number to an extension releases
+ * the one it had.
  */
 
 function mapNumber(row) {
@@ -72,8 +73,8 @@ export class AsteriskNumber {
     return res.rows.length ? mapNumber(res.rows[0]) : null;
   }
 
-  static async findMain(tenantId) {
-    const res = await asteriskQuery(`${SELECT} WHERE tenant_id = $1 AND type = 'main'`, [tenantId]);
+  static async findSiteMain(siteId) {
+    const res = await asteriskQuery(`${SELECT} WHERE site_id = $1 AND type = 'main'`, [siteId]);
     return res.rows.length ? mapNumber(res.rows[0]) : null;
   }
 
