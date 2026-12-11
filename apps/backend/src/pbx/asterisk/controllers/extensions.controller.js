@@ -9,6 +9,7 @@ import { applyTenantConfig } from '../apply.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { query } from '../../../config/database.ts';
+import { UserAccountMembership } from '../../../core/models/UserAccountMembership.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.ts';
@@ -140,6 +141,27 @@ async function resolveTenant(req) {
 }
 
 /**
+ * The user an extension is assigned to, from the request body: null to leave it unassigned,
+ * otherwise a member of the tenant's account.
+ */
+async function parseAssignedUserId(raw, tenant) {
+  const userId = String(raw || '').trim() || null;
+  if (!userId) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+    throw new BadRequestError('assignedUserId must be a valid user id.');
+  }
+  await UserAccountMembership.requireByUserAndAccount(userId, tenant.accountId);
+  return userId;
+}
+
+/** A person has at most one extension in each tenant (uq_asterisk_extensions_tenant_assigned_user). */
+function assignedUserConflict(error) {
+  return error?.code === '23505' && String(error?.constraint || '').includes('assigned_user')
+    ? new BadRequestError('That user already has an extension in this account.')
+    : null;
+}
+
+/**
  * Load an extension scoped to the tenant AND enforce the per-type permission for `action`
  * (scoped-extension-or-throw pattern). Throws NotFound when the
  * extension doesn't belong to the tenant and Forbidden when the caller lacks the per-type
@@ -217,10 +239,7 @@ export class AsteriskExtensionController {
 
       // Assigned user (loose ref to a core app user) only applies to 'user'-type extensions;
       // shared types (room/department/common_area) are never assigned to a single user.
-      const assignedUserId = type === 'user' ? (String(b.assignedUserId || '').trim() || null) : null;
-      if (assignedUserId && !/^[0-9a-f-]{36}$/i.test(assignedUserId)) {
-        throw new BadRequestError('assignedUserId must be a valid user id.');
-      }
+      const assignedUserId = type === 'user' ? await parseAssignedUserId(b.assignedUserId, tenant) : null;
 
       const extension = String(b.extension || '').trim();
       if (!/^\d{3,6}$/.test(extension)) {
@@ -296,10 +315,7 @@ export class AsteriskExtensionController {
       logger.info({ tenantId: tenant.id, extension, sipUsername }, 'Asterisk extension created');
       res.status(201).json({ success: true, data: created });
     } catch (error) {
-      if (error?.code === '23505' && String(error?.constraint || '').includes('assigned_user')) {
-        return next(new BadRequestError('That user is already assigned to another extension. Each user can have only one extension.'));
-      }
-      next(error);
+      next(assignedUserConflict(error) ?? error);
     }
   }
 
@@ -334,11 +350,7 @@ export class AsteriskExtensionController {
       // Assigned user (user-type only). Honour an explicit change on the current/new type.
       const effectiveType = patch.type || ext.type;
       if (b.assignedUserId !== undefined && effectiveType === 'user') {
-        const assignedUserId = String(b.assignedUserId || '').trim() || null;
-        if (assignedUserId && !/^[0-9a-f-]{36}$/i.test(assignedUserId)) {
-          throw new BadRequestError('assignedUserId must be a valid user id.');
-        }
-        patch.assignedUserId = assignedUserId;
+        patch.assignedUserId = await parseAssignedUserId(b.assignedUserId, tenant);
       }
 
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
@@ -405,10 +417,7 @@ export class AsteriskExtensionController {
       logger.info({ tenantId: tenant.id, extId: ext.id }, 'Asterisk extension updated');
       res.json({ success: true, data: updated });
     } catch (error) {
-      if (error?.code === '23505' && String(error?.constraint || '').includes('assigned_user')) {
-        return next(new BadRequestError('That user is already assigned to another extension. Each user can have only one extension.'));
-      }
-      next(error);
+      next(assignedUserConflict(error) ?? error);
     }
   }
 
