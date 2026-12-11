@@ -2,7 +2,7 @@ import { AsteriskTrunk } from './trunk.model.js';
 import { TenantTrunkAccess } from './trunk-access.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { trunkObjectName, tenantOwner, systemOwner } from './trunk.generator.js';
-import { amiListAction } from '../connection/ami.client.js';
+import { amiListActions } from '../connection/ami.client.js';
 import { NotFoundError } from '../../../utils/errors.ts';
 import { logger } from '../../../utils/logger.ts';
 
@@ -69,12 +69,11 @@ export async function disconnectSystemTrunk(tenant, trunkId) {
  * shows "unknown"). Keyed by trunk id:
  *   { "<uuid>": { online: true, rttMs: 30, registration: "Registered" } }
  *
- * This follows the standard way to judge a trunk: the "Registries" view reads
- * `pjsip show registrations`
- * (AMI PJSIPShowRegistrationsOutbound) for trunks that register, and reachability/qualify
- * (`pjsip show contacts`) is only meaningful for trunks that don't register. So:
- *   - register trunks  -> judged by their outbound-registration Status ("Registered").
- *   - IP / no-register -> judged by their AOR contact answering OPTIONS qualify (Reachable).
+ * Each trunk is judged on its own PJSIP objects, never on box-wide lists:
+ *   - register trunks  -> their outbound-registration Status ("Registered"), from
+ *     PJSIPShowRegistrationsOutbound (`pjsip show registrations`).
+ *   - IP / no-register -> their AOR contact answering OPTIONS qualify ("Reachable"), from
+ *     PJSIPShowEndpoint (`pjsip show endpoint <name>`).
  * Qualify RTT is attached when available, for either kind.
  */
 export async function getTrunkStatuses(tenant) {
@@ -83,8 +82,8 @@ export async function getTrunkStatuses(tenant) {
   const owned = await AsteriskTrunk.listByTenant(tenant.id);
   const connected = await AsteriskTrunk.listSystemByIds(await TenantTrunkAccess.listTrunkIds(tenant.id));
   // Owned trunks use the tenant object-name prefix; connected system trunks use the `sys-`
-  // prefix. One AMI pass covers the whole box, keyed back to trunk ids across both groups.
-  return readTrunkStatusesMulti(server, [
+  // prefix. One AMI session covers both groups, keyed back to trunk ids.
+  return readTrunkStatuses(server, [
     { owner: tenantOwner(tenant), trunks: owned },
     { owner: systemOwner(), trunks: connected },
   ], tenant.id);
@@ -95,25 +94,18 @@ export async function getSystemTrunkStatuses(serverId) {
   const server = await AsteriskServer.getByIdWithSecrets(serverId);
   if (!server) return {};
   const trunks = await AsteriskTrunk.listBySystem(serverId);
-  return readTrunkStatuses(server, systemOwner(), trunks, serverId);
+  return readTrunkStatuses(server, [{ owner: systemOwner(), trunks }], serverId);
 }
 
 /**
- * Shared status reader for a single owner (tenant or system). `logId` is only used for log
- * context. Thin wrapper over readTrunkStatusesMulti.
+ * Status reader for one or more owner groups in a single AMI session. Each group is
+ * `{ owner, trunks }`; PJSIP object names are built per group (so tenant-prefixed and
+ * `sys-`-prefixed trunks can be queried together) and mapped back to trunk ids. `logId` is
+ * only used for log context.
  */
-async function readTrunkStatuses(server, owner, trunks, logId) {
-  return readTrunkStatusesMulti(server, [{ owner, trunks }], logId);
-}
-
-/**
- * Status reader for one or more owner groups in a single AMI pass. Each group is
- * `{ owner, trunks }`; PJSIP object names are built per-group (so tenant-prefixed and
- * `sys-`-prefixed trunks can be queried together) and mapped back to trunk ids.
- */
-async function readTrunkStatusesMulti(server, groups, logId) {
-  // Map the PJSIP object name (= registration/endpoint/AOR name) back to the trunk id, and
-  // seed every trunk offline. Register trunks start as "Unregistered" until proven otherwise.
+async function readTrunkStatuses(server, groups, logId) {
+  // PJSIP object name (= registration/endpoint/AOR name) -> trunk id. Every trunk starts
+  // offline; register trunks start "Unregistered" until proven otherwise.
   const nameToId = {};
   const statuses = {};
   for (const { owner, trunks } of groups) {
@@ -126,52 +118,42 @@ async function readTrunkStatusesMulti(server, groups, logId) {
       };
     }
   }
+  const names = Object.keys(nameToId);
+  if (!names.length) return statuses;
 
-  let anySignal = false;
-
-  // (1) Outbound registration status — the primary signal for register trunks.
-  //     We only read OutboundRegistrationDetail events; the
-  //     AuthDetail events in the same response carry the password and are ignored.
+  let registrations;
+  let endpoints;
   try {
-    const regs = await amiListAction(server, 'PJSIPShowRegistrationsOutbound', 10000);
-    anySignal = true;
-    for (const r of regs) {
-      if (r.Event !== 'OutboundRegistrationDetail') continue;
-      const id = nameToId[r.ObjectName];
-      if (!id) continue;
-      const status = String(r.Status || '').trim();
-      statuses[id].registration = status || 'Unregistered';
-      if (/^registered/i.test(status)) statuses[id].online = true;
-    }
+    [registrations, ...endpoints] = await amiListActions(server, [
+      { action: 'PJSIPShowRegistrationsOutbound' },
+      ...names.map((name) => ({ action: 'PJSIPShowEndpoint', params: { Endpoint: name } })),
+    ]);
   } catch (err) {
-    logger.warn({ logId, error: err.message }, 'Trunk registration status query failed');
+    logger.warn({ logId, error: err.message }, 'Trunk status query failed');
+    return {};
   }
 
-  // (2) Qualify/contact reachability — authoritative for IP/no-register trunks, and a bonus
-  //     RTT for register trunks whose provider answers OPTIONS.
-  try {
-    const contacts = await amiListAction(server, 'PJSIPShowContacts', 10000);
-    anySignal = true;
-    for (const c of contacts) {
-      if (c.Event && c.Event !== 'ContactList') continue;
-      const name =
-        c.Endpoint ||
-        c.AOR ||
-        c.Aor ||
-        (c.ObjectName && String(c.ObjectName).split(';')[0]) ||
-        (c.Uri && (c.Uri.match(/sip:([^@;]+)@/) || [])[1]);
-      const id = name && nameToId[name];
-      if (!id) continue;
-      if (/reachable/i.test(c.Status || '')) {
-        const rttMs = c.RoundtripUsec ? Math.round(Number(c.RoundtripUsec) / 1000) : null;
-        // Register trunks are judged by (1); IP trunks come online here.
-        if (statuses[id].registration === null) statuses[id].online = true;
-        if (rttMs != null) statuses[id].rttMs = rttMs;
-      }
-    }
-  } catch (err) {
-    logger.warn({ logId, error: err.message }, 'Trunk contact status query failed');
+  // Only OutboundRegistrationDetail rows are read; the AuthDetail rows in the same response
+  // carry the password and are ignored.
+  for (const r of registrations.events) {
+    if (r.Event !== 'OutboundRegistrationDetail') continue;
+    const id = nameToId[r.ObjectName];
+    if (!id) continue;
+    const status = String(r.Status || '').trim();
+    statuses[id].registration = status || 'Unregistered';
+    if (/^registered/i.test(status)) statuses[id].online = true;
   }
 
-  return anySignal ? statuses : {};
+  // A trunk Asterisk hasn't loaded (e.g. disabled) has no endpoint and stays offline.
+  endpoints.forEach(({ events }, i) => {
+    const status = statuses[nameToId[names[i]]];
+    for (const c of events) {
+      if (c.Event !== 'ContactStatusDetail' || c.Status !== 'Reachable') continue;
+      // Register trunks are judged by their registration; IP trunks come online here.
+      if (status.registration === null) status.online = true;
+      if (c.RoundtripUsec) status.rttMs = Math.round(Number(c.RoundtripUsec) / 1000);
+    }
+  });
+
+  return statuses;
 }

@@ -43,8 +43,7 @@ export async function getExtensionStatuses(tenant) {
       c.AOR || c.Aor || c.Endpoint || c.EndpointName ||
       (c.Uri && (c.Uri.match(/sip:([^@;]+)@/) || [])[1]);
     if (!name || !(name in statuses)) continue; // only this tenant's known devices
-    const reachable = /reachable/i.test(c.Status || '');
-    if (reachable) {
+    if (c.Status === 'Reachable') {
       const rttMs = c.RoundtripUsec ? Math.round(Number(c.RoundtripUsec) / 1000) : null;
       // Registrant source IP: host part of the contact Uri (sip:user@host:port), falling
       // back to ViaAddress. Already in this AMI payload, so no extra query.

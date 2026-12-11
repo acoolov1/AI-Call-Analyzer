@@ -116,14 +116,26 @@ export function amiLogin(server, timeoutMs = 8000) {
   });
 }
 
+// Asterisk answers a list action that has nothing to list with an error such as
+// "No Contacts found" instead of an empty list.
+const EMPTY_LIST_MESSAGE = /^No .+ found$/i;
+
+function formatAction(action, actionId, params = {}) {
+  const lines = [`Action: ${action}`, `ActionID: ${actionId}`];
+  for (const [key, value] of Object.entries(params)) lines.push(`${key}: ${value}`);
+  return `${lines.join('\r\n')}\r\n\r\n`;
+}
+
 /**
- * Run a "list"-style AMI action (e.g. PJSIPShowContacts) over the SSH tunnel and
- * collect the resulting event rows until the list completes. Resolves an array of
- * parsed event objects. Rejects on error.
+ * Run "list"-style AMI actions (e.g. PJSIPShowContacts, PJSIPShowEndpoint) one after another
+ * over a single SSH tunnel and login. Each request is `{ action, params? }`. Resolves one
+ * `{ events, error }` per request, in order: `events` are the rows the list streamed before
+ * its "*Complete" event, `error` is Asterisk's message when it refused that action. Rejects
+ * when the tunnel, the login or the overall timeout fails.
  *
  * This is the standard way to read live endpoint/registration status.
  */
-export function amiListAction(server, action, timeoutMs = 10000) {
+export function amiListActions(server, requests, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
     const username = server.ami_username;
     const secret = server.ami_secret;
@@ -136,6 +148,7 @@ export function amiListAction(server, action, timeoutMs = 10000) {
     const done = (fn, arg) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       try { conn?.end(); } catch { /* noop */ }
       fn(arg);
     };
@@ -146,46 +159,63 @@ export function amiListAction(server, action, timeoutMs = 10000) {
       conn = c;
       let buffer = '';
       let loggedIn = false;
-      const events = [];
+      const results = [];
+      let events = [];
+      const currentId = () => `wisecall-${results.length}`;
+
+      const sendNext = () => {
+        if (results.length === requests.length) {
+          try { stream.write('Action: Logoff\r\n\r\n'); } catch { /* noop */ }
+          return done(resolve, results);
+        }
+        const { action, params } = requests[results.length];
+        events = [];
+        stream.write(formatAction(action, currentId(), params));
+      };
 
       stream.on('data', (chunk) => {
         buffer += chunk.toString('utf8');
         let idx;
-        while ((idx = buffer.indexOf('\r\n\r\n')) !== -1) {
+        while (!settled && (idx = buffer.indexOf('\r\n\r\n')) !== -1) {
           const block = buffer.slice(0, idx);
           buffer = buffer.slice(idx + 4);
           const obj = parseBlock(block);
 
           if (!loggedIn) {
-            if (/Response:\s*Success/i.test(block)) {
+            if (obj.Response === 'Success') {
               loggedIn = true;
-              stream.write(`Action: ${action}\r\nActionID: wisecall\r\n\r\n`);
-            } else if (/Response:\s*Error/i.test(block)) {
-              clearTimeout(timer);
-              return done(reject, new Error(obj.Message || 'AMI login rejected'));
+              sendNext();
+            } else if (obj.Response === 'Error') {
+              done(reject, new Error(obj.Message || 'AMI login rejected'));
             }
             continue;
           }
 
-          // After login: the list action streams Event rows then a "*Complete" event.
-          if (obj.Event && /Complete$/i.test(obj.Event)) {
-            clearTimeout(timer);
-            try { stream.write('Action: Logoff\r\n\r\n'); } catch { /* noop */ }
-            return done(resolve, events);
+          if (obj.ActionID !== currentId()) continue;
+          if (obj.Response === 'Error') {
+            const message = obj.Message || `${requests[results.length].action} failed`;
+            results.push(EMPTY_LIST_MESSAGE.test(message) ? { events: [] } : { events: [], error: message });
+            sendNext();
+          } else if (obj.Event && /Complete$/i.test(obj.Event)) {
+            results.push({ events });
+            sendNext();
+          } else if (obj.Event) {
+            events.push(obj);
           }
-          // Data rows carry an Event name (e.g. ContactList); skip the action's
-          // own "Response: Success / EventList: start" acknowledgement.
-          if (obj.Event) events.push(obj);
         }
       });
-      stream.on('error', (err) => { clearTimeout(timer); done(reject, err); });
+      stream.on('error', (err) => done(reject, err));
 
       stream.write(
-        `Action: Login\r\nUsername: ${username}\r\nSecret: ${secret}\r\n\r\n`
+        `Action: Login\r\nUsername: ${username}\r\nSecret: ${secret}\r\nEvents: off\r\n\r\n`
       );
-    }).catch((err) => {
-      clearTimeout(timer);
-      done(reject, err);
-    });
+    }).catch((err) => done(reject, err));
   });
+}
+
+/** Run one list action (see amiListActions). Resolves its event rows; rejects if refused. */
+export async function amiListAction(server, action, timeoutMs = 10000) {
+  const [result] = await amiListActions(server, [{ action }], timeoutMs);
+  if (result.error) throw new Error(result.error);
+  return result.events;
 }
