@@ -1,6 +1,6 @@
+import { ACCOUNT_ROLES, isAccountRole } from '@wisecall/types/catalog';
 import { getPool, query } from '../../config/database.ts';
 import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
-import { ACCOUNT_ROLES } from '../../utils/roles.ts';
 import { unassignUserExtensions } from '../services/extension-assignments.js';
 
 const MEMBER_STATUS_VALUES = ['active', 'inactive'];
@@ -25,7 +25,7 @@ function mapMembershipRow(row) {
 }
 
 function assertAccountRole(role) {
-  if (!ACCOUNT_ROLES.includes(role)) {
+  if (!isAccountRole(role)) {
     throw new BadRequestError(`Invalid account role. Must be one of: ${ACCOUNT_ROLES.join(', ')}`);
   }
 }

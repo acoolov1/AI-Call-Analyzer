@@ -18,7 +18,7 @@ import { useAccountMembers } from '@/hooks/use-account-management'
 import { usePermissionsCatalog, useMemberOverrides, useSaveMemberOverrides, useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { TenantScopeProvider } from '@/contexts/TenantScopeContext'
 import AccountTenantDetails from '@/components/account/AccountTenantDetails'
-import { getPermissionDisplayLabel, getPermissionModuleLabel } from '@/lib/permission-definitions'
+import { getPermissionDisplayLabel, getPermissionModuleLabel } from '@wisecall/types'
 import { formatMemberName, formatRole, getDisplayEmail } from '@/lib/member-display'
 import { apiErrorMessage } from '@/lib/api-errors'
 

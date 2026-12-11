@@ -11,10 +11,16 @@ import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useNumbersList, useCreateNumber, useUpdateNumber, useDeleteNumber } from '@/hooks/use-numbers'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
-import { PHONE_NUMBER_TYPES } from '@wisecall/types'
-import type { AsteriskExtensionType, AsteriskInboundDestType, PhoneNumber, PhoneNumberType } from '@wisecall/types'
-import { PHONE_NUMBER_TYPE_LABELS, formatPhoneNumber } from '@/lib/phone-numbers'
-import { EXTENSION_TYPE_LABELS, extensionLabel, sortByExtension } from '@/lib/extensions'
+import {
+  EXTENSION_TYPE_LABELS,
+  PHONE_NUMBER_TYPES,
+  PHONE_NUMBER_TYPE_LABELS,
+  isOwnedPhoneNumberType,
+  numberFitsExtension,
+} from '@wisecall/types'
+import type { DestinationType, PhoneNumber, PhoneNumberType } from '@wisecall/types'
+import { formatPhoneNumber } from '@/lib/phone-numbers'
+import { extensionLabel, sortByExtension } from '@/lib/extensions'
 import { DESTINATION_OPTIONS, destinationLabel } from '@/lib/destinations'
 import { apiErrorMessage } from '@/lib/api-errors'
 
@@ -23,17 +29,11 @@ interface NumberForm {
   label: string
   siteId: string
   type: PhoneNumberType
-  destType: AsteriskInboundDestType | ''
+  destType: DestinationType | ''
   extensionId: string
 }
 
 const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct', destType: '', extensionId: '' }
-
-// Direct and Fax numbers belong to one extension; Main and Toll-free go to any destination.
-const isOwnedType = (type: PhoneNumberType) => type === 'direct' || type === 'fax'
-
-// Fax numbers ring fax extensions only, and fax extensions only take fax numbers.
-const fitsExtension = (type: PhoneNumberType, extType: AsteriskExtensionType) => (type === 'fax') === (extType === 'fax')
 
 const ROUTING_HINTS: Record<PhoneNumberType, string> = {
   main: 'The Main number is the account’s default outbound caller ID.',
@@ -77,10 +77,10 @@ export default function NumbersView() {
   const [isSaving, setIsSaving] = useState(false)
 
   const otherMain = numbers.find((n) => n.type === 'main' && n.id !== editTarget?.id) || null
-  const replacedOwned = isOwnedType(form.type) && form.extensionId
-    ? numbers.find((n) => isOwnedType(n.type) && n.extensionId === form.extensionId && n.id !== editTarget?.id) || null
+  const replacedOwned = isOwnedPhoneNumberType(form.type) && form.extensionId
+    ? numbers.find((n) => isOwnedPhoneNumberType(n.type) && n.extensionId === form.extensionId && n.id !== editTarget?.id) || null
     : null
-  const destinationExtensions = extensions.filter((e) => fitsExtension(form.type, e.type))
+  const destinationExtensions = extensions.filter((e) => numberFitsExtension(form.type, e.type))
 
   useEffect(() => {
     if (notification) {
@@ -124,8 +124,8 @@ export default function NumbersView() {
   const handleTypeChange = useCallback((type: PhoneNumberType) => {
     setForm((prev) => {
       const ext = prev.destType === 'extension' ? extensionById.get(prev.extensionId) : null
-      const destType = ext && fitsExtension(type, ext.type) ? 'extension'
-        : prev.destType === 'hangup' && !isOwnedType(type) ? 'hangup'
+      const destType = ext && numberFitsExtension(type, ext.type) ? 'extension'
+        : prev.destType === 'hangup' && !isOwnedPhoneNumberType(type) ? 'hangup'
           : ''
       return { ...prev, type, destType, extensionId: destType === 'extension' ? prev.extensionId : '' }
     })
@@ -338,7 +338,7 @@ export default function NumbersView() {
               </select>
             </div>
 
-            {isOwnedType(form.type) ? (
+            {isOwnedPhoneNumberType(form.type) ? (
               <div className="modal-field">
                 <label>{form.type === 'fax' ? 'Assigned to Fax Extension' : 'Assigned to Extension'}</label>
                 <select

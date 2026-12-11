@@ -1,3 +1,4 @@
+import { deviceTypePermissionKey, normalizeDeviceType } from '@wisecall/types/catalog';
 import { Device, normalizeMac } from '../models/Device.js';
 import { DeviceExtension } from '../models/DeviceExtension.js';
 import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
@@ -16,16 +17,8 @@ import { hasPermission } from '../../utils/require-permission.ts';
 
 const MAC_REGEX = /^[0-9a-f]{12}$/i;
 
-function normalizeDeviceType(type) {
-  return type === 'ata' ? 'ata' : 'phone';
-}
-
-function getDeviceTypePermission(type, action) {
-  return `devices.${normalizeDeviceType(type)}.${action}`;
-}
-
 async function requireDeviceTypePermission(req, type, action) {
-  const allowed = await hasPermission(req, getDeviceTypePermission(type, action));
+  const allowed = await hasPermission(req, deviceTypePermissionKey(type, action));
   if (!allowed) {
     throw new ForbiddenError('You do not have permission to perform this action for this device type');
   }
@@ -76,7 +69,7 @@ export class DevicesController {
       const devices = await Device.listByAccount(accountId);
       const visibleDevices = [];
       for (const device of devices) {
-        if (await hasPermission(req, getDeviceTypePermission(device.type, 'view'))) {
+        if (await hasPermission(req, deviceTypePermissionKey(device.type, 'view'))) {
           visibleDevices.push(device);
         }
       }

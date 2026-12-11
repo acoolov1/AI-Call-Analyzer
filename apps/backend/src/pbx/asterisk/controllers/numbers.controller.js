@@ -1,7 +1,13 @@
-import { AsteriskNumber, NUMBER_TYPES, OWNED_NUMBER_TYPES } from '../numbers/number.model.js';
-import { numberFitsExtension } from '../numbers/number.service.js';
+import {
+  PHONE_NUMBER_TYPES,
+  PHONE_NUMBER_TYPE_LABELS,
+  isDestinationType,
+  isOwnedPhoneNumberType,
+  isPhoneNumberType,
+  numberFitsExtension,
+} from '@wisecall/types/catalog';
+import { AsteriskNumber } from '../numbers/number.model.js';
 import { ownedNumbersByExtension } from '../numbers/caller-id.js';
-import { isDestinationType } from '../routing/destinations.js';
 import { toE164, tryE164 } from '../numbers/phone-number.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
@@ -20,8 +26,6 @@ import { logger } from '../../../utils/logger.ts';
  * extension for Fax). Extensions and outbound routes pick their caller ID from these
  * numbers (see numbers/caller-id.js). Every write regenerates and reloads the tenant's config.
  */
-
-const TYPE_LABELS = { main: 'Main', direct: 'Direct', fax: 'Fax', toll_free: 'Toll-free' };
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {
@@ -48,8 +52,8 @@ async function getTenantNumberOrThrow(tenant, id) {
 async function parseNumberBody(tenant, body) {
   const b = body || {};
   const type = String(b.type || '');
-  if (!NUMBER_TYPES.includes(type)) {
-    throw new BadRequestError(`Type must be one of: ${Object.values(TYPE_LABELS).join(', ')}.`);
+  if (!isPhoneNumberType(type)) {
+    throw new BadRequestError(`Type must be one of: ${PHONE_NUMBER_TYPES.map((t) => PHONE_NUMBER_TYPE_LABELS[t]).join(', ')}.`);
   }
 
   const siteId = b.siteId ? String(b.siteId) : null;
@@ -61,8 +65,8 @@ async function parseNumberBody(tenant, body) {
   if (destType && !isDestinationType(destType)) {
     throw new BadRequestError('Choose a valid destination for incoming calls.');
   }
-  if (destType === 'hangup' && OWNED_NUMBER_TYPES.includes(type)) {
-    throw new BadRequestError(`${TYPE_LABELS[type]} numbers are assigned to an extension.`);
+  if (destType === 'hangup' && isOwnedPhoneNumberType(type)) {
+    throw new BadRequestError(`${PHONE_NUMBER_TYPE_LABELS[type]} numbers are assigned to an extension.`);
   }
 
   const extensionId = destType === 'extension' ? String(b.extensionId || '') : '';

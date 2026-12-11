@@ -1,4 +1,5 @@
 import express from 'express';
+import { ACCOUNT_ROLES } from '@wisecall/types/catalog';
 import { body, param } from 'express-validator';
 import { AdminUsersController } from '../core/controllers/admin-users.controller.js';
 import { AdminStaffController } from '../core/controllers/admin-staff.controller.js';
@@ -37,7 +38,7 @@ router.put(
     param('userId').isUUID().withMessage('Invalid user id'),
     body('accountId').isUUID().withMessage('Valid account id is required'),
     body('siteId').optional({ nullable: true }).isUUID().withMessage('Invalid site id'),
-    body('role').isIn(['account_owner', 'account_admin', 'user']).withMessage('Invalid account member role'),
+    body('role').isIn(ACCOUNT_ROLES).withMessage('Invalid account member role'),
   ],
   AdminUsersController.upsertUserMembership
 );

@@ -1,15 +1,6 @@
+import { ownedNumberType } from '@wisecall/types/catalog';
 import { AsteriskNumber } from './number.model.js';
 import { BadRequestError } from '../../../utils/errors.ts';
-
-/** Fax numbers ring fax extensions only, and fax extensions only take fax numbers. */
-export function numberFitsExtension(numberType, extensionType) {
-  return (numberType === 'fax') === (extensionType === 'fax');
-}
-
-/** The type of number an extension can own: Fax for a fax extension, otherwise Direct. */
-export function ownedNumberType(extensionType) {
-  return extensionType === 'fax' ? 'fax' : 'direct';
-}
 
 async function tenantNumber(tenantId, numberId) {
   const number = await AsteriskNumber.getById(String(numberId));

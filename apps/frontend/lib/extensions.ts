@@ -1,12 +1,4 @@
-import type { AsteriskExtension, AsteriskExtensionType } from '@wisecall/types'
-
-export const EXTENSION_TYPE_LABELS: Record<AsteriskExtensionType, string> = {
-  user: 'User',
-  department: 'Department',
-  common_area: 'Common Area',
-  room: 'Room',
-  fax: 'Fax',
-}
+import type { AsteriskExtension } from '@wisecall/types'
 
 /** "200 · Inna Akulov" */
 export function extensionLabel(ext: Pick<AsteriskExtension, 'extension' | 'displayName'>): string {

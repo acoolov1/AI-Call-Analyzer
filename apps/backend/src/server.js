@@ -11,6 +11,7 @@ import routes from './routes/index.js';
 import { YealinkProvisionController } from './core/controllers/yealink-provision.controller.js';
 import { scheduleSystemMetricsHistorySampling, stopSystemMetricsHistorySampling } from './jobs/system-metrics-history.job.js';
 import { attachWebphoneProxy } from './core/services/webphone-signaling.service.js';
+import { syncPermissionCatalog } from './core/services/permission-catalog.service.js';
 
 const app = express();
 
@@ -80,6 +81,10 @@ app.use(errorHandler);
 
 // Initialize database connection
 getPool();
+
+syncPermissionCatalog().catch((error) => {
+  logger.error({ err: error }, 'Permission catalog sync failed');
+});
 
 // Local-only system metrics sampling for server monitoring.
 scheduleSystemMetricsHistorySampling();

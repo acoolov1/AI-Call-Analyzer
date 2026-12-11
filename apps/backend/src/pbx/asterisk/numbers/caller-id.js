@@ -1,5 +1,5 @@
+import { isOwnedPhoneNumberType } from '@wisecall/types/catalog';
 import { sipDigits } from './phone-number.js';
-import { OWNED_NUMBER_TYPES } from './number.model.js';
 
 /**
  * Outbound caller ID comes from the tenant's numbers:
@@ -13,7 +13,7 @@ export const OUTBOUND_CID_VAR = 'WISECALL_OUTCID';
 /** The number an extension owns, keyed by extension id. */
 export function ownedNumbersByExtension(numbers) {
   return new Map(
-    numbers.filter((n) => OWNED_NUMBER_TYPES.includes(n.type) && n.extensionId).map((n) => [n.extensionId, n])
+    numbers.filter((n) => isOwnedPhoneNumberType(n.type) && n.extensionId).map((n) => [n.extensionId, n])
   );
 }
 

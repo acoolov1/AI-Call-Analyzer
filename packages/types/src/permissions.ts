@@ -1,31 +1,12 @@
-// Permission definitions and the permission matrix.
+// The permission matrix as the API returns it. Definitions live in ./catalog/permissions.ts.
 
-export type PermissionAction = 'view' | 'edit' | 'delete'
-
-export interface PermissionRestrictionDef {
-  key: string
-  label: string
-}
-
-export interface PermissionChildDef {
-  key: string
-  label: string
-  actions: PermissionAction[]
-}
-
-export interface PermissionModuleDef {
-  key: string
-  label: string
-  actions: PermissionAction[]
-  restrictions?: PermissionRestrictionDef[]
-  children?: PermissionChildDef[]
-}
+import type { PermissionCategory } from './catalog'
 
 export interface PermissionEntry {
   id: string
   key: string
   description: string
-  category: 'client' | 'admin'
+  category: PermissionCategory
   createdAt?: string
 }
 
@@ -38,6 +19,6 @@ export interface UserOverride {
   permissionId: string
   key: string
   description: string
-  category: 'client' | 'admin'
+  category: PermissionCategory
   granted: boolean
 }

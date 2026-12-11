@@ -1,15 +1,13 @@
+import { OWNED_PHONE_NUMBER_TYPES, isOwnedPhoneNumberType } from '@wisecall/types/catalog';
 import { asteriskQuery, getAsteriskPool } from '../db.js';
 
 /**
- * A tenant's phone numbers (E.164). `destType` says where inbound calls go (see
- * routing/destinations.js; null = not routed), with `extensionId` set for 'extension'.
+ * A tenant's phone numbers (E.164). `destType` says where inbound calls go (a catalog
+ * destination type; null = not routed), with `extensionId` set for 'extension'.
  * An extension owns at most one number — a Direct number, or a Fax number for a fax
  * extension — which is also its caller ID; the single 'main' number is the tenant's default
  * outbound caller ID. Assigning an owned number to an extension releases the one it had.
  */
-
-export const NUMBER_TYPES = ['main', 'direct', 'fax', 'toll_free'];
-export const OWNED_NUMBER_TYPES = ['direct', 'fax'];
 
 function mapNumber(row) {
   return {
@@ -50,12 +48,12 @@ async function releaseOwnedNumber(client, extensionId, keepId) {
   await client.query(
     `UPDATE numbers SET dest_type = NULL, extension_id = NULL, updated_at = NOW()
       WHERE type = ANY($3::text[]) AND extension_id = $1 AND id IS DISTINCT FROM $2`,
-    [extensionId, keepId, OWNED_NUMBER_TYPES]
+    [extensionId, keepId, OWNED_PHONE_NUMBER_TYPES]
   );
 }
 
 function ownsExtension(input) {
-  return OWNED_NUMBER_TYPES.includes(input.type) && input.extensionId;
+  return isOwnedPhoneNumberType(input.type) && input.extensionId;
 }
 
 export class AsteriskNumber {
@@ -124,7 +122,7 @@ export class AsteriskNumber {
         await client.query(
           `UPDATE numbers SET dest_type = 'extension', extension_id = $1, updated_at = NOW()
             WHERE id = $2 AND type = ANY($3::text[])`,
-          [extensionId, numberId, OWNED_NUMBER_TYPES]
+          [extensionId, numberId, OWNED_PHONE_NUMBER_TYPES]
         );
       }
     });

@@ -1,3 +1,4 @@
+import { ACCOUNT_ROLES } from '@wisecall/types/catalog';
 import { query } from '../../config/database.ts';
 import { BadRequestError, NotFoundError } from '../../utils/errors.ts';
 
@@ -129,11 +130,11 @@ export class Site {
          SELECT COUNT(*)::int AS member_count
          FROM user_account_memberships m
          WHERE m.site_id = s.id
-           AND m.role IN ('account_owner', 'account_admin', 'user')
+           AND m.role = ANY($2::text[])
        ) member_counts ON TRUE
        WHERE s.account_id = $1
        ORDER BY s.is_primary DESC, s.created_at ASC`,
-      [accountId]
+      [accountId, ACCOUNT_ROLES]
     );
     return result.rows.map(mapRow);
   }

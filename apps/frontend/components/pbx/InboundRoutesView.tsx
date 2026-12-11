@@ -22,7 +22,7 @@ import {
   useDeleteAsteriskInboundRoute,
 } from '@/hooks/use-asterisk-inbound-routes'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
-import type { AsteriskInboundRoute, AsteriskInboundDestType } from '@wisecall/types'
+import type { AsteriskInboundRoute, DestinationType } from '@wisecall/types'
 import { SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
 import { DESTINATION_OPTIONS, destinationLabel as describeDestination } from '@/lib/destinations'
@@ -31,7 +31,7 @@ interface RouteForm {
   did: string
   cid: string
   description: string
-  destType: AsteriskInboundDestType
+  destType: DestinationType
   destValue: string
 }
 
@@ -267,7 +267,7 @@ export default function InboundRoutesView() {
               <select
                 className="text-input"
                 value={form.destType}
-                onChange={(e) => setForm((p) => ({ ...p, destType: e.target.value as AsteriskInboundDestType, destValue: '' }))}
+                onChange={(e) => setForm((p) => ({ ...p, destType: e.target.value as DestinationType, destValue: '' }))}
               >
                 {DESTINATION_OPTIONS.map((d) => (
                   <option key={d.value} value={d.value}>{d.label}</option>

@@ -1,7 +1,7 @@
+import { isPermissionKey, isPlatformRole } from '@wisecall/types/catalog';
 import type { NextFunction, Request, Response } from 'express';
 import { ForbiddenError } from './errors.ts';
 import { Permission } from '../core/models/Permission.js';
-import { isPlatformRole } from './roles.ts';
 
 /**
  * Permission keys for the request's user: platform staff get their role's grants; account
@@ -56,6 +56,9 @@ export async function requirePermission(req: Request, permissionKey: string): Pr
  *   router.get('/foo', requirePerm('module.view'), controller.foo);
  */
 export function requirePerm(permissionKey: string) {
+  if (!isPermissionKey(permissionKey)) {
+    throw new Error(`Unknown permission "${permissionKey}": add it to the permission catalog in @wisecall/types.`);
+  }
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       await requirePermission(req, permissionKey);

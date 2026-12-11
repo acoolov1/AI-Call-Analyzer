@@ -1,10 +1,17 @@
+import {
+  EXTENSION_TYPES,
+  EXTENSION_TYPE_LABELS,
+  isExtensionType,
+  extensionTypePermissionKey,
+  numberFitsExtension,
+} from '@wisecall/types/catalog';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
-import { parseCallerIdNumberId, parseOwnedNumberId, numberFitsExtension } from '../numbers/number.service.js';
+import { parseCallerIdNumberId, parseOwnedNumberId } from '../numbers/number.service.js';
 import { getExtensionStatuses } from '../extensions/extension.service.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
@@ -17,19 +24,10 @@ import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/e
 import { hasPermission, requirePermission } from '../../../utils/require-permission.ts';
 import { logger } from '../../../utils/logger.ts';
 
-// Extension types. These drive both the type grouping on the Extensions
-// page and the per-type permission keys (extensions.users|departments|common_area|rooms|fax).
-const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room', 'fax'];
-const EXTENSION_TYPE_PERMISSION_SEGMENTS = {
-  user: 'users',
-  department: 'departments',
-  common_area: 'common_area',
-  room: 'rooms',
-  fax: 'fax',
-};
+const INVALID_TYPE_MESSAGE = `Type must be one of: ${EXTENSION_TYPES.map((t) => EXTENSION_TYPE_LABELS[t]).join(', ')}.`;
 
 function normalizeExtensionType(type) {
-  return EXTENSION_TYPES.includes(type) ? type : 'user';
+  return isExtensionType(type) ? type : 'user';
 }
 
 /**
@@ -49,14 +47,6 @@ async function resolveCosId(tenantId, rawCosId) {
 /** The webphone belongs to the extension's assigned user, so only user extensions get one. */
 function ensureWebphoneAllowed(ext) {
   if (ext.type !== 'user') throw new BadRequestError('Webphone is only available on user extensions.');
-}
-
-/** Per-type permission key. */
-function getExtensionTypePermission(type, action) {
-  const segment =
-    EXTENSION_TYPE_PERMISSION_SEGMENTS[normalizeExtensionType(type)] ||
-    EXTENSION_TYPE_PERMISSION_SEGMENTS.user;
-  return `extensions.${segment}.${action}`;
 }
 
 /**
@@ -86,7 +76,7 @@ async function attachLinkedHardware(accountId, extensions) {
 
 /** Throw unless the caller may perform `action` on an extension of `type`. */
 async function requireExtensionTypePermission(req, type, action) {
-  const allowed = await hasPermission(req, getExtensionTypePermission(type, action));
+  const allowed = await hasPermission(req, extensionTypePermissionKey(type, action));
   if (!allowed) {
     throw new ForbiddenError('You do not have permission to perform this action for this extension type');
   }
@@ -193,7 +183,7 @@ export class AsteriskExtensionController {
       // Per-type visibility: only return extension types the caller can view.
       const extensions = [];
       for (const ext of all) {
-        if (await hasPermission(req, getExtensionTypePermission(ext.type, 'view'))) {
+        if (await hasPermission(req, extensionTypePermissionKey(ext.type, 'view'))) {
           extensions.push(ext);
         }
       }
@@ -234,8 +224,8 @@ export class AsteriskExtensionController {
 
       // Extension type gates both grouping and the per-type permission.
       const type = normalizeExtensionType(String(b.type || 'user'));
-      if (b.type && !EXTENSION_TYPES.includes(String(b.type))) {
-        throw new BadRequestError(`Type must be one of: ${EXTENSION_TYPES.join(', ')}.`);
+      if (b.type && !isExtensionType(String(b.type))) {
+        throw new BadRequestError(INVALID_TYPE_MESSAGE);
       }
       await requireExtensionTypePermission(req, type, 'edit');
 
@@ -346,8 +336,8 @@ export class AsteriskExtensionController {
 
       if (b.type !== undefined) {
         const newType = normalizeExtensionType(String(b.type));
-        if (!EXTENSION_TYPES.includes(String(b.type))) {
-          throw new BadRequestError(`Type must be one of: ${EXTENSION_TYPES.join(', ')}.`);
+        if (!isExtensionType(String(b.type))) {
+          throw new BadRequestError(INVALID_TYPE_MESSAGE);
         }
         if (newType !== ext.type) await requireExtensionTypePermission(req, newType, 'edit');
         patch.type = newType;

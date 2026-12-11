@@ -1,14 +1,8 @@
-import type { AccountMember, User } from '@wisecall/types'
+import { ACCOUNT_ROLE_LABELS, isAccountRole, type AccountMember, type User } from '@wisecall/types'
 import { isAdmin } from '@/lib/permissions'
 
-const ROLE_LABELS: Record<string, string> = {
-  account_owner: 'Owner',
-  account_admin: 'Admin',
-  user: 'User',
-}
-
 export function formatRole(role: string) {
-  return ROLE_LABELS[role] || role
+  return isAccountRole(role) ? ACCOUNT_ROLE_LABELS[role] : role
 }
 
 /** Members without portal access get a placeholder address that should never be shown. */

@@ -14,11 +14,9 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
-import { getDeviceTypePermissionKey } from '@/lib/permission-definitions'
 import { useDevicesList, useCreateDevice, useUpdateDevice, useDeleteDevice, downloadDeviceConfig } from '@/hooks/use-devices'
-import { ASTERISK_EXTENSION_TYPES } from '@wisecall/types'
+import { DEVICE_TYPES, DEVICE_TYPE_LABELS, EXTENSION_TYPES, EXTENSION_TYPE_LABELS, deviceTypePermissionKey } from '@wisecall/types'
 import type { AsteriskExtension, AtaPort, CreateDeviceParams, Device, LineKeyConfig } from '@wisecall/types'
-import { EXTENSION_TYPE_LABELS } from '@/lib/extensions'
 import { Download, Eye, EyeOff, SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
 
@@ -33,7 +31,7 @@ const DEVICE_MODELS: Record<string, string[]> = {
   Adtran: ['924e'],
 }
 
-const ATA_TYPE_OPTIONS = ASTERISK_EXTENSION_TYPES.map((value) => ({ value, label: EXTENSION_TYPE_LABELS[value] }))
+const ATA_TYPE_OPTIONS = EXTENSION_TYPES.map((value) => ({ value, label: EXTENSION_TYPE_LABELS[value] }))
 
 function defaultAtaPorts(): AtaPort[] {
   return Array.from({ length: 24 }, (_, i) => ({
@@ -105,12 +103,6 @@ interface PbxExtensionOption {
   extensionId: string
   name?: string | null
   extPassword?: string
-}
-
-const DEVICE_TYPES = ['phone', 'ata'] as const
-const DEVICE_TYPE_LABELS: Record<(typeof DEVICE_TYPES)[number], string> = {
-  phone: 'Phone',
-  ata: 'ATA',
 }
 
 function DevicesTableColGroup({
@@ -204,7 +196,7 @@ export default function DevicesView() {
   )
   const canAccessDeviceType = useCallback(
     (deviceType: 'phone' | 'ata', action: 'view' | 'edit' | 'delete') =>
-      hasScopedPermission(getDeviceTypePermissionKey(deviceType, action)),
+      hasScopedPermission(deviceTypePermissionKey(deviceType, action)),
     [hasScopedPermission]
   )
   const devices = useMemo(

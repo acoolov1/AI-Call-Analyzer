@@ -1,3 +1,4 @@
+import { isExtensionType } from '@wisecall/types/catalog';
 import { query } from '../../../config/database.ts';
 import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { AsteriskExtension } from '../extensions/extension.model.js';
@@ -22,11 +23,10 @@ import { logger } from '../../../utils/logger.ts';
  * exists is a pure DB-side link and skips the reload (the "don't touch Asterisk" rule).
  */
 
-const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room', 'fax'];
 const EXT_NUMBER_RE = /^\d{3,6}$/;
 
 function normalizeExtensionType(type) {
-  return EXTENSION_TYPES.includes(String(type)) ? String(type) : 'room';
+  return isExtensionType(type) ? type : 'room';
 }
 
 /**

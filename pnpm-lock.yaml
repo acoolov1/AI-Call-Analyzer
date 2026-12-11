@@ -17,6 +17,9 @@ importers:
       '@wisecall/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@wisecall/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       axios:
         specifier: ^1.13.2
         version: 1.13.2

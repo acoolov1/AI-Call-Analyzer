@@ -7,19 +7,17 @@ import Toggle from '@/components/ui/Toggle'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { hasPermission, useMyPermissions, usePermissionsCatalog, useSaveRolePermissions } from '@/hooks/use-permissions'
-import { ALL_PERMISSION_MODULES, PERMISSION_SECTIONS } from '@/lib/permission-definitions'
+import {
+  ALL_PERMISSION_MODULES,
+  PERMISSION_ACTIONS,
+  PERMISSION_SECTIONS,
+  ROLES,
+  ROLE_LABELS,
+  permissionActions,
+  type PermissionAction,
+  type Role,
+} from '@wisecall/types'
 import { apiErrorMessage } from '@/lib/api-errors'
-
-const ROLES = ['super_admin', 'admin', 'account_owner', 'account_admin', 'user'] as const
-type Role = (typeof ROLES)[number]
-
-const ROLE_LABELS: Record<Role, string> = {
-  super_admin: 'Super Admin',
-  admin: 'Admin',
-  account_owner: 'Account Owner',
-  account_admin: 'Account Admin',
-  user: 'User',
-}
 
 
 function permKey(module: string, action: string) {
@@ -105,7 +103,7 @@ export default function PermissionsPage() {
     setDirty(true)
   }
 
-  function toggle(moduleKey: string, action: string) {
+  function toggle(moduleKey: string, action: PermissionAction) {
     if (isLocked) return
     const key = permKey(moduleKey, action)
     const next = new Set(localGranted)
@@ -120,13 +118,13 @@ export default function PermissionsPage() {
           next.delete(restriction.key)
         }
         for (const child of moduleDef?.children || []) {
-          for (const childAction of child.actions) {
+          for (const childAction of permissionActions(child.actions)) {
             next.delete(childPermKey(moduleKey, child.key, childAction))
           }
         }
       } else if (action === 'edit' || action === 'delete') {
         for (const child of moduleDef?.children || []) {
-          if (child.actions.includes(action as 'edit' | 'delete')) {
+          if (child.actions[action]) {
             next.delete(childPermKey(moduleKey, child.key, action))
           }
         }
@@ -142,7 +140,7 @@ export default function PermissionsPage() {
     setDirty(true)
   }
 
-  function toggleChild(moduleKey: string, childKey: string, action: 'view' | 'edit' | 'delete') {
+  function toggleChild(moduleKey: string, childKey: string, action: PermissionAction) {
     if (isLocked) return
     const key = childPermKey(moduleKey, childKey, action)
     const next = new Set(localGranted)
@@ -241,9 +239,9 @@ export default function PermissionsPage() {
                         <Fragment key={mod.key}>
                           <tr>
                             <td className="module-name">{mod.label}</td>
-                            {(['view', 'edit', 'delete'] as const).map((action) => (
+                            {PERMISSION_ACTIONS.map((action) => (
                               <td key={action} className="action-col">
-                                {mod.actions.includes(action) ? (
+                                {mod.actions[action] ? (
                                   <Toggle
                                     checked={localGranted.has(permKey(mod.key, action))}
                                     disabled={isLocked}
@@ -259,9 +257,9 @@ export default function PermissionsPage() {
                           {(mod.children || []).map((child) => (
                             <tr key={`${mod.key}.${child.key}`} className="child-row">
                               <td className="child-name">{child.label}</td>
-                              {(['view', 'edit', 'delete'] as const).map((action) => (
+                              {PERMISSION_ACTIONS.map((action) => (
                                 <td key={action} className="action-col">
-                                  {child.actions.includes(action) ? (
+                                  {child.actions[action] ? (
                                     <Toggle
                                       checked={localGranted.has(childPermKey(mod.key, child.key, action))}
                                       disabled={isLocked}

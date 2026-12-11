@@ -1,5 +1,5 @@
+import { isDestinationType } from '@wisecall/types/catalog';
 import { asteriskQuery } from '../db.js';
-import { isDestinationType } from './destinations.js';
 
 /**
  * Inbound route model for the Asterisk integration. One row = a DID (+ optional CallerID

@@ -1,11 +1,4 @@
-import type { PhoneNumber, PhoneNumberType } from '@wisecall/types'
-
-export const PHONE_NUMBER_TYPE_LABELS: Record<PhoneNumberType, string> = {
-  main: 'Main',
-  direct: 'Direct',
-  fax: 'Fax',
-  toll_free: 'Toll-free',
-}
+import { PHONE_NUMBER_TYPE_LABELS, type PhoneNumber } from '@wisecall/types'
 
 /** E.164 for display: "+1 (717) 740-6888" for North American numbers, as stored otherwise. */
 export function formatPhoneNumber(e164: string): string {

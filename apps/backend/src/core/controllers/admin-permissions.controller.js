@@ -1,10 +1,8 @@
+import { EDITABLE_PERMISSION_ROLES } from '@wisecall/types/catalog';
 import { validationResult } from 'express-validator';
 import { Permission } from '../models/Permission.js';
 import { UserAccountMembership } from '../models/UserAccountMembership.js';
 import { BadRequestError } from '../../utils/errors.ts';
-import { ALL_ROLES } from '../../utils/roles.ts';
-
-const EDITABLE_ROLES = ALL_ROLES.filter((r) => r !== 'super_admin');
 
 function ensureValid(req) {
   const result = validationResult(req);
@@ -26,9 +24,9 @@ export class AdminPermissionsController {
   static async saveRolePermissions(req, res, next) {
     try {
       const { role } = req.params;
-      if (!EDITABLE_ROLES.includes(role)) {
+      if (!EDITABLE_PERMISSION_ROLES.includes(role)) {
         throw new BadRequestError(
-          `Role "${role}" is not editable. Editable roles: ${EDITABLE_ROLES.join(', ')}`
+          `Role "${role}" is not editable. Editable roles: ${EDITABLE_PERMISSION_ROLES.join(', ')}`
         );
       }
 

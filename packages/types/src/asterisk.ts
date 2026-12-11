@@ -1,5 +1,7 @@
 // Shared types for the Asterisk integration (Phase 1).
 
+import type { AsteriskExtensionType, DestinationType, PhoneNumberType } from './catalog'
+
 export type AsteriskServerStatus = 'new' | 'provisioning' | 'online' | 'degraded' | 'offline'
 export type AsteriskTenantStatus = 'provisioning' | 'active' | 'error' | 'disabled'
 
@@ -131,10 +133,6 @@ export interface AsteriskExtensionDevice {
   // Hardware phone bound to this SIP device (core DB link), surfaced read-only in the modal.
   linkedHardware?: { label: string; model: string | null; type: string } | null
 }
-
-/** Extension types (type grouping + per-type permissions). */
-export type AsteriskExtensionType = 'user' | 'department' | 'common_area' | 'room' | 'fax'
-export const ASTERISK_EXTENSION_TYPES: AsteriskExtensionType[] = ['user', 'department', 'common_area', 'room', 'fax']
 
 export interface AsteriskExtension {
   id: string
@@ -369,15 +367,13 @@ export interface AsteriskOutboundRouteInput {
 
 // ---- Inbound routes (DID -> extension|hangup) ------------------------------------------
 
-export type AsteriskInboundDestType = 'extension' | 'hangup'
-
 export interface AsteriskInboundRoute {
   id: string
   tenantId: string
   did: string
   cid: string
   description: string
-  destType: AsteriskInboundDestType
+  destType: DestinationType
   destValue: string
   createdAt: string
   updatedAt: string
@@ -392,7 +388,7 @@ export interface AsteriskInboundRouteInput {
   did?: string
   cid?: string
   description?: string
-  destType?: AsteriskInboundDestType
+  destType?: DestinationType
   destValue?: string
 }
 
@@ -466,9 +462,6 @@ export interface ServerTrunksResponse {
   trunks: AsteriskTrunk[]
 }
 
-export type PhoneNumberType = 'main' | 'direct' | 'fax' | 'toll_free'
-export const PHONE_NUMBER_TYPES: PhoneNumberType[] = ['main', 'direct', 'fax', 'toll_free']
-
 /**
  * A tenant phone number (E.164). Inbound calls go to `destType` (null = not routed), with
  * `extensionId` set for 'extension'. Non-fax numbers can be picked as caller ID.
@@ -480,7 +473,7 @@ export interface PhoneNumber {
   label: string
   siteId: string | null
   type: PhoneNumberType
-  destType: AsteriskInboundDestType | null
+  destType: DestinationType | null
   extensionId: string | null
   // Extensions and outbound routes whose outbound caller ID resolves to this number.
   callerIdFor: {
@@ -501,6 +494,6 @@ export interface PhoneNumberInput {
   label: string
   siteId: string | null
   type: PhoneNumberType
-  destType: AsteriskInboundDestType | null
+  destType: DestinationType | null
   extensionId: string | null
 }

@@ -1,9 +1,8 @@
 // Users, accounts, sites, memberships and account-level settings.
 
 import type { ProvisionSettings } from './devices';
+import type { AccountRole, PlatformRole } from './catalog';
 
-export type PlatformRole = 'super_admin' | 'admin'
-export type AccountRole = 'account_owner' | 'account_admin' | 'user'
 export type MemberStatus = 'active' | 'inactive'
 
 /** A person's access to one account. */

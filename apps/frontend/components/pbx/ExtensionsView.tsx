@@ -28,7 +28,6 @@ import { useTenantAccountId } from '@/contexts/TenantScopeContext'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAccountMembers } from '@/hooks/use-account-management'
-import { getExtensionTypePermissionKey } from '@/lib/permission-definitions'
 import {
   useAsteriskExtensions,
   useAsteriskExtensionStatuses,
@@ -44,9 +43,8 @@ import {
 } from '@/hooks/use-asterisk-extensions'
 import { useAsteriskCos } from '@/hooks/use-asterisk-cos'
 import { useNumbersList } from '@/hooks/use-numbers'
-import { EXTENSION_TYPE_LABELS as TYPE_LABELS } from '@/lib/extensions'
 import { callerIdNumbers, formatPhoneNumber, phoneNumberLabel } from '@/lib/phone-numbers'
-import { ASTERISK_EXTENSION_TYPES } from '@wisecall/types'
+import { EXTENSION_TYPES, EXTENSION_TYPE_LABELS as TYPE_LABELS, extensionTypePermissionKey } from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
 
 import { Globe, SquarePen, Trash, Eye, EyeOff, SquareCheck, Square, RotateCw, Plus } from 'lucide-react'
@@ -170,7 +168,7 @@ export default function ExtensionsView() {
   )
   const canAccessExtensionType = useCallback(
     (type: AsteriskExtensionType, action: 'view' | 'edit' | 'delete') =>
-      hasScopedPermission(getExtensionTypePermissionKey(type, action)),
+      hasScopedPermission(extensionTypePermissionKey(type, action)),
     [hasScopedPermission]
   )
 
@@ -243,14 +241,14 @@ export default function ExtensionsView() {
   const grouped = useMemo(() => {
     const byNumber = (a: AsteriskExtension, b: AsteriskExtension) =>
       a.extension.localeCompare(b.extension, undefined, { numeric: true })
-    return ASTERISK_EXTENSION_TYPES.map((type) => ({
+    return EXTENSION_TYPES.map((type) => ({
       type,
       items: visibleExtensions.filter((e) => e.type === type).sort(byNumber),
     })).filter((g) => g.items.length > 0)
   }, [visibleExtensions])
 
   const editableTypes = useMemo(
-    () => ASTERISK_EXTENSION_TYPES.filter((t) => canEdit && canAccessExtensionType(t, 'edit')),
+    () => EXTENSION_TYPES.filter((t) => canEdit && canAccessExtensionType(t, 'edit')),
     [canEdit, canAccessExtensionType]
   )
 
@@ -693,7 +691,7 @@ export default function ExtensionsView() {
                 onChange={(e) => handleTypeChange(e.target.value as AsteriskExtensionType)}
                 autoFocus
               >
-                {(editTarget ? ASTERISK_EXTENSION_TYPES : editableTypes).map((t) => (
+                {(editTarget ? EXTENSION_TYPES : editableTypes).map((t) => (
                   <option key={t} value={t} disabled={!canAccessExtensionType(t, 'edit')}>
                     {TYPE_LABELS[t]}
                   </option>

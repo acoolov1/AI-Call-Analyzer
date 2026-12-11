@@ -1,3 +1,4 @@
+import { isAccountRole } from '@wisecall/types/catalog';
 import { randomUUID } from 'node:crypto';
 import { getPool } from '../../config/database.ts';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../utils/errors.ts';
@@ -6,7 +7,6 @@ import { EmailIntegrationService } from './email-integration.service.js';
 import { createPasswordResetToken } from './auth.service.js';
 import { config } from '../../config/env.ts';
 import { logger } from '../../utils/logger.ts';
-import { ACCOUNT_ROLES } from '../../utils/roles.ts';
 
 const PLACEHOLDER_EMAIL_DOMAIN = 'portal-disabled.wisecall.invalid';
 
@@ -535,7 +535,7 @@ export class AccountProvisioningService {
     const lastName = String(payload.lastName || '').trim();
 
     if (!accountId) throw new BadRequestError('accountId is required');
-    if (!ACCOUNT_ROLES.includes(role)) throw new BadRequestError('Invalid account role');
+    if (!isAccountRole(role)) throw new BadRequestError('Invalid account role');
     if (canUseApp && !email) {
       throw new BadRequestError('Email is required when App access is enabled');
     }

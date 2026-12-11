@@ -1,8 +1,8 @@
+import { isDestinationType } from '@wisecall/types/catalog';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
 import { tryE164 } from '../numbers/phone-number.js';
-import { isDestinationType } from '../routing/destinations.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
