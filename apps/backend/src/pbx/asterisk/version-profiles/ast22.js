@@ -19,6 +19,8 @@ export const ast22 = {
   paths: {
     etc: '/etc/asterisk',
     wisecallRoot: '/etc/asterisk/wisecall',
+    // <astspooldir>/voicemail: one folder per voicemail context.
+    voicemailSpool: '/var/spool/asterisk/voicemail',
     runUser: 'asterisk',
   },
   // Transports we provision on the shared instance.

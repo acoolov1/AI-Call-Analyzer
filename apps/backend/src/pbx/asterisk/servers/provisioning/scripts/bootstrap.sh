@@ -84,18 +84,20 @@ fi
 
 log "Creating wisecall config tree at ${WISECALL_ROOT}"
 mkdir -p "${WISECALL_ROOT}/includes"
-# Aggregate include files that pull in the shared transports and every tenant's config.
+# Aggregate include files that pull in the shared transports and every tenant's config; the
+# first apply rewrites them in full. A new box has no tenants yet, and an #include that
+# matches nothing fails its whole file, so tenant folders use #tryinclude.
 cat > "${WISECALL_ROOT}/includes/pjsip.inc" <<'EOF'
 ; Managed by wisecall.
 #include "wisecall/includes/transports.conf"
 EOF
 cat > "${WISECALL_ROOT}/includes/extensions.inc" <<'EOF'
 ; Managed by wisecall.
-#include "wisecall/*/extensions.conf"
+#tryinclude "wisecall/t[0-9]*/extensions.conf"
 EOF
 cat > "${WISECALL_ROOT}/includes/voicemail.inc" <<'EOF'
 ; Managed by wisecall.
-#include "wisecall/*/voicemail.conf"
+#tryinclude "wisecall/t[0-9]*/voicemail.conf"
 EOF
 
 # Wire the wisecall tree into the stock configs exactly once.

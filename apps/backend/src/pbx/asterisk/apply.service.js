@@ -4,6 +4,7 @@ import { AsteriskServer } from './servers/server.model.js';
 import { AsteriskTenant } from './tenant/tenant.model.js';
 import { AsteriskCos } from './routing/cos.model.js';
 import { renderTenantConfig, renderSystemConfig, tenantDir } from './config-renderer.js';
+import { voicemailContext } from './extensions/extension.generator.js';
 import { logger } from '../../utils/logger.ts';
 
 /**
@@ -19,6 +20,8 @@ import { logger } from '../../utils/logger.ts';
  *   - keeps the tree readable only by Asterisk (dirs 750, files 640), since files hold SIP
  *     and trunk credentials
  *   - checks each reload's output and throws if Asterisk is down or a reload fails
+ *   - rewrites the box-level files too (include chain + system trunks), so the shared
+ *     config never depends on which tenants exist
  */
 
 const DIR_MODE = '750';
@@ -33,24 +36,32 @@ const RELOADS = [
   { command: 'voicemail reload', success: 'Reloading voicemail configuration' },
 ];
 
-// pjsip.inc must also pull in the shared transports.conf written by bootstrap.sh; without it
+// An #include that matches no file fails its whole config file, and Asterisk then drops
+// everything in it, system trunks included. A box may have zero tenant folders ("t<code>"),
+// so those use #tryinclude; the transports and system trunk files always exist, so a missing
+// one is a real error. pjsip.inc must pull in transports.conf (written by tls.sh); without it
 // every PJSIP transport (SIP/WSS) disappears on reload.
+const TENANT_FILES = 'wisecall/t[0-9]*';
 const INCLUDE_FILES = {
   'pjsip.inc': [
     '#include "wisecall/includes/transports.conf"',
-    '#include "wisecall/*/pjsip.auth.conf"',
-    '#include "wisecall/*/pjsip.aor.conf"',
-    '#include "wisecall/*/pjsip.endpoint.conf"',
-    '#include "wisecall/*/pjsip.trunks.conf"',
+    '#include "wisecall/_system/pjsip.trunks.conf"',
+    `#tryinclude "${TENANT_FILES}/pjsip.auth.conf"`,
+    `#tryinclude "${TENANT_FILES}/pjsip.aor.conf"`,
+    `#tryinclude "${TENANT_FILES}/pjsip.endpoint.conf"`,
+    `#tryinclude "${TENANT_FILES}/pjsip.trunks.conf"`,
   ],
   'extensions.inc': [
-    '#include "wisecall/*/extensions.conf"',
-    '#include "wisecall/*/extensions.trunks.conf"',
-    '#include "wisecall/*/extensions.routing.conf"',
-    '#include "wisecall/*/extensions.inbound.conf"',
+    '#include "wisecall/_system/extensions.trunks.conf"',
+    `#tryinclude "${TENANT_FILES}/extensions.conf"`,
+    `#tryinclude "${TENANT_FILES}/extensions.trunks.conf"`,
+    `#tryinclude "${TENANT_FILES}/extensions.routing.conf"`,
+    `#tryinclude "${TENANT_FILES}/extensions.inbound.conf"`,
   ],
-  'voicemail.inc': ['#include "wisecall/*/voicemail.conf"'],
+  'voicemail.inc': [`#tryinclude "${TENANT_FILES}/voicemail.conf"`],
 };
+
+const CONTACT_FAMILY = 'registrar/contact';
 
 // Stock config file -> the one line that pulls in our include tree.
 const STOCK_INCLUDES = {
@@ -105,6 +116,11 @@ function includeFiles(profile) {
   }));
 }
 
+/** Files every apply writes, whatever else changes: the include chain and the system trunks. */
+async function boxFiles(server, profile) {
+  return [...includeFiles(profile), ...(await renderSystemConfig(server.id, profile))];
+}
+
 /** Upload every file under a temp name, then swap them all into place. */
 async function writeFiles(session, files, owner) {
   const dirs = [...new Set(files.map((f) => f.path.slice(0, f.path.lastIndexOf('/'))))].map(shellQuote).join(' ');
@@ -147,12 +163,31 @@ async function reload(session) {
   }
 }
 
-async function pushAndReload(server, profile, files) {
-  await withSession(server, async (session) => {
-    await writeFiles(session, [...includeFiles(profile), ...files], profile.paths.runUser);
-    await ensureTree(session, profile);
-    await reload(session);
-  });
+async function writeAndReload(session, profile, files) {
+  await writeFiles(session, files, profile.paths.runUser);
+  await ensureTree(session, profile);
+  await reload(session);
+}
+
+async function asteriskCli(session, command) {
+  return run(session, `asterisk -rx ${shellQuote(command)}`);
+}
+
+/**
+ * Registrar contacts live in AstDB as registrar/contact/<aor>;@<hash> and outlive their AOR
+ * until they expire, so they are deleted once the tenant's AORs are gone. Every tenant AOR
+ * is named "<tenantIdTag>-...".
+ */
+async function removeTenantContacts(session, tenant) {
+  const prefix = `/${CONTACT_FAMILY}/${tenant.tenantIdTag}-`;
+  const { stdout } = await asteriskCli(session, `database show ${CONTACT_FAMILY}`);
+  const keys = stdout
+    .split('\n')
+    .filter((line) => line.startsWith(prefix))
+    .map((line) => line.slice(CONTACT_FAMILY.length + 2, line.indexOf(':')).trim());
+  for (const key of keys) {
+    await asteriskCli(session, `database del ${CONTACT_FAMILY} ${key}`);
+  }
 }
 
 /** Re-render and apply every config file for one tenant. */
@@ -164,8 +199,8 @@ export async function applyTenantConfig(tenantId) {
     const { server, profile } = await loadServer(tenant.serverId);
     // Every endpoint falls back to the default class, so its context must always exist.
     await AsteriskCos.ensureDefault(tenant.id);
-    const files = await renderTenantConfig(tenant, profile);
-    await pushAndReload(server, profile, files);
+    const files = [...(await boxFiles(server, profile)), ...(await renderTenantConfig(tenant, profile))];
+    await withSession(server, (session) => writeAndReload(session, profile, files));
     logger.info({ tenantId, serverId: server.id, files: files.length }, 'Applied tenant config');
   });
 }
@@ -177,25 +212,33 @@ export async function applyTenantConfig(tenantId) {
 export async function applySystemConfig(serverId, { tenantIds = [] } = {}) {
   return enqueue(serverId, async () => {
     const { server, profile } = await loadServer(serverId);
-    const files = await renderSystemConfig(serverId, profile);
+    const files = await boxFiles(server, profile);
     for (const id of new Set(tenantIds)) {
       const tenant = await AsteriskTenant.getById(id);
       if (tenant && tenant.serverId === serverId) files.push(...(await renderTenantConfig(tenant, profile)));
     }
-    await pushAndReload(server, profile, files);
+    await withSession(server, (session) => writeAndReload(session, profile, files));
     logger.info({ serverId, tenants: tenantIds.length, files: files.length }, 'Applied system config');
   });
 }
 
-/** Remove a tenant's config folder from its server and reload. */
+/**
+ * Remove everything a tenant left on its server: its config folder (then reload, so its
+ * endpoints, dialplan and voicemail context unload), its phones' registrations and its
+ * voicemail messages.
+ */
 export async function removeTenantConfig(tenant) {
   if (!tenant.tenantIdTag) throw new Error('Tenant has no tag; refusing to remove its config folder');
 
   return enqueue(tenant.serverId, async () => {
     const { server, profile } = await loadServer(tenant.serverId);
+    const files = await boxFiles(server, profile);
+    const spool = `${profile.paths.voicemailSpool}/${voicemailContext(tenant)}`;
     await withSession(server, async (session) => {
       await run(session, `rm -rf ${shellQuote(tenantDir(profile, tenant))}`);
-      await reload(session);
+      await writeAndReload(session, profile, files);
+      await removeTenantContacts(session, tenant);
+      await run(session, `rm -rf ${shellQuote(spool)}`);
     });
     logger.info({ tenantId: tenant.id, serverId: server.id }, 'Removed tenant config');
   });
