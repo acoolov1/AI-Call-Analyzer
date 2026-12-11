@@ -1,22 +1,23 @@
-import { PhoneNumber } from '../../../core/models/Number.js';
-import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
+import { AsteriskNumber, NUMBER_TYPES } from '../numbers/number.model.js';
+import { toE164, tryE164 } from '../numbers/phone-number.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
+import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
+import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
+import { Site } from '../../../core/models/Site.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
 import { logger } from '../../../utils/logger.ts';
 
 /**
- * Numbers are WiseCall-core DID records (the `numbers` table). Giving a number a destination
- * creates/updates a blank-CallerID Asterisk inbound route (DID -> extension|hangup) on the
- * account's tenant. Removing the destination (or the number) tears that route down. The
- * standalone Inbound Routes page manages the full set of routes (including CID-specific ones);
- * this page is the simple "point a DID at an extension" view. DB is the source of truth.
+ * Per-account phone numbers. Numbers are added here only; routing one to an extension makes
+ * it ring there, and extensions and outbound routes pick their caller ID from these numbers
+ * (see numbers/caller-id.js). Every write regenerates and reloads the tenant's config.
  */
 
-const DEST_TYPES = new Set(['none', 'extension', 'hangup']);
+const TYPE_LABELS = { main: 'Main', direct: 'Direct', fax: 'Fax', toll_free: 'Toll-free' };
 
 function ensureConfigured() {
   if (!isAsteriskDbConfigured()) {
@@ -26,106 +27,99 @@ function ensureConfigured() {
   }
 }
 
-function normalizeDestType(value) {
-  const t = String(value || 'none').trim().toLowerCase();
-  return DEST_TYPES.has(t) ? t : 'none';
-}
-
-function destinationLabel(destType, destValue) {
-  if (destType === 'extension') return destValue ? `Extension ${destValue}` : 'Extension';
-  if (destType === 'hangup') return 'Hangup';
-  return null;
-}
-
-/** Resolve the account's active Asterisk tenant, or null when the account has none. */
 async function resolveTenant(req) {
   const accountId = await resolveTargetAccountId(req);
   if (!accountId) throw new BadRequestError('No account context available');
   const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-  return { accountId, tenant };
+  if (!tenant) throw new BadRequestError('This account is not connected to an Asterisk tenant.');
+  return tenant;
 }
 
-/** Blank-CallerID inbound routes keyed by the DID's normalized form. */
-async function loadBlankCidRoutes(tenantId) {
-  const routes = await AsteriskInboundRoute.listByTenant(tenantId);
-  return routes
-    .filter((route) => !String(route.cid || '').trim())
-    .map((route) => ({ ...route, normalizedDid: PhoneNumber.normalizeNumber(route.did) }));
+async function getTenantNumberOrThrow(tenant, id) {
+  const number = await AsteriskNumber.getById(id);
+  if (!number || number.tenantId !== tenant.id) throw new NotFoundError('Number');
+  return number;
 }
 
-function findRouteForNumber(routes, numberRecord) {
-  const normalized = PhoneNumber.normalizeNumber(numberRecord?.number || numberRecord?.normalizedNumber || '');
-  if (!normalized) return null;
-  return routes.find((route) => route.normalizedDid === normalized) || null;
-}
+async function parseNumberBody(tenant, body) {
+  const b = body || {};
+  const type = String(b.type || '');
+  if (!NUMBER_TYPES.includes(type)) {
+    throw new BadRequestError(`Type must be one of: ${Object.values(TYPE_LABELS).join(', ')}.`);
+  }
 
-function mapNumber(number, route = null) {
-  const destType = route ? route.destType : 'none';
-  const destValue = route?.destValue || '';
+  const siteId = b.siteId ? String(b.siteId) : null;
+  if (siteId && !(await Site.listByAccountId(tenant.accountId)).some((site) => site.id === siteId)) {
+    throw new BadRequestError('The selected site does not belong to this account.');
+  }
+
+  const extensionId = b.extensionId ? String(b.extensionId) : null;
+  if (extensionId) {
+    if (type === 'fax') throw new BadRequestError('Fax numbers cannot ring an extension.');
+    const ext = await AsteriskExtension.getById(extensionId);
+    if (!ext || ext.tenantId !== tenant.id) {
+      throw new BadRequestError('The selected extension does not belong to this account.');
+    }
+  }
+
   return {
-    ...number,
-    isAssigned: Boolean(route),
-    routeId: route?.id || null,
-    destType,
-    destValue,
-    description: route?.description || null,
-    destinationLabel: destinationLabel(destType, destValue),
+    number: toE164(b.number),
+    label: String(b.label || '').trim(),
+    siteId,
+    type,
+    extensionId,
   };
 }
 
-/** Validate an 'extension' destination points at one of the tenant's extensions. */
-async function validateDestination(tenantId, destType, destValue) {
-  if (destType !== 'extension') return;
-  const ext = String(destValue || '').trim();
-  if (!ext) throw new BadRequestError('Select a destination extension.');
-  if (!(await AsteriskExtension.existsInTenant(tenantId, ext))) {
-    throw new BadRequestError(`Extension ${ext} does not exist for this account.`);
+/**
+ * A number belongs to one tenant, and its DID can't also be claimed by a raw inbound route:
+ * both land in the box-wide `from-system-trunk` context. A same-tenant route with a caller
+ * ID match is fine (it only catches calls from that caller).
+ */
+async function guardNumber(tenant, input, existingId = null) {
+  const taken = await AsteriskNumber.findByNumber(input.number);
+  if (taken && taken.id !== existingId) {
+    throw new BadRequestError(taken.tenantId === tenant.id
+      ? `${input.number} is already on this account.`
+      : `${input.number} belongs to another account.`);
+  }
+
+  if (input.type === 'main') {
+    const main = await AsteriskNumber.findMain(tenant.id);
+    if (main && main.id !== existingId) {
+      throw new BadRequestError(`This account's Main number is ${main.number}. Change its type first.`);
+    }
+  }
+
+  if (!tenant.serverId) return;
+  const routes = (await AsteriskInboundRoute.listOnServer(tenant.serverId))
+    .filter((route) => tryE164(route.did) === input.number);
+  if (routes.some((route) => route.tenantId !== tenant.id)) {
+    throw new BadRequestError(`${input.number} is routed by another account on this server.`);
+  }
+  if (input.extensionId && routes.some((route) => !route.cid)) {
+    throw new BadRequestError(
+      `An inbound route already handles ${input.number}. Delete it on the Inbound Routes page first.`
+    );
   }
 }
 
-/**
- * Create / update / remove the blank-CID inbound route backing a number, then regenerate and
- * reload the tenant's dialplan. Returns an optional warning string if the reload failed.
- */
-async function syncNumberRoute(tenant, { numberRecord, destType, destValue, description }) {
-  const routes = await loadBlankCidRoutes(tenant.id);
-  const currentRoute = findRouteForNumber(routes, numberRecord);
-  const wantsRoute = destType === 'extension' || destType === 'hangup';
-
-  if (!wantsRoute) {
-    if (currentRoute) {
-      await AsteriskInboundRoute.remove(currentRoute.id);
-      return applyAndWarn(tenant.id, { did: numberRecord.number });
-    }
-    return null;
+/** Extensions and outbound routes whose outbound caller ID resolves to each number. */
+function callerIdUsage(numbers, extensions, routes) {
+  const main = numbers.find((n) => n.type === 'main');
+  const directByExtension = new Map(
+    numbers.filter((n) => n.type === 'direct' && n.extensionId).map((n) => [n.extensionId, n.id])
+  );
+  const usage = new Map(numbers.map((n) => [n.id, { extensions: [], routes: [] }]));
+  for (const ext of extensions) {
+    const id = ext.outboundNumberId || directByExtension.get(ext.id);
+    usage.get(id)?.extensions.push({ id: ext.id, extension: ext.extension, displayName: ext.displayName || '' });
   }
-
-  await validateDestination(tenant.id, destType, destValue);
-
-  if (currentRoute) {
-    await AsteriskInboundRoute.update(currentRoute.id, {
-      did: numberRecord.number,
-      cid: '',
-      description: description || '',
-      destType,
-      destValue: destType === 'extension' ? destValue : '',
-    });
-  } else {
-    if (tenant.serverId) {
-      const owner = await AsteriskInboundRoute.didOwnerOnServer(tenant.serverId, numberRecord.number, { excludeTenantId: tenant.id });
-      if (owner) throw new BadRequestError(`DID ${numberRecord.number} is already routed by another tenant on this server.`);
-    }
-    await AsteriskInboundRoute.create({
-      tenantId: tenant.id,
-      did: numberRecord.number,
-      cid: '',
-      description: description || '',
-      destType,
-      destValue: destType === 'extension' ? destValue : '',
-    });
+  for (const route of routes) {
+    const id = route.outboundNumberId || main?.id;
+    usage.get(id)?.routes.push({ id: route.id, name: route.name });
   }
-
-  return applyAndWarn(tenant.id, { did: numberRecord.number });
+  return usage;
 }
 
 async function applyAndWarn(tenantId, ctx) {
@@ -133,48 +127,8 @@ async function applyAndWarn(tenantId, ctx) {
     await applyTenantConfig(tenantId);
     return null;
   } catch (applyErr) {
-    logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Number route apply failed');
+    logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Number apply failed');
     return `Saved but applying to Asterisk failed: ${applyErr.message}`;
-  }
-}
-
-/**
- * Numbers list: DB numbers enriched with their backing blank-CID inbound routes. Routes that
- * exist on the tenant but have no number record are imported so both pages stay consistent.
- */
-async function buildNumberList(accountId, tenant) {
-  let numbers = await PhoneNumber.listByAccount(accountId);
-
-  if (!tenant) {
-    return { totalCount: numbers.length, numbers: numbers.map((number) => mapNumber(number)) };
-  }
-
-  try {
-    const routes = await loadBlankCidRoutes(tenant.id);
-    const known = new Set(numbers.map((number) => number.normalizedNumber));
-    const missing = routes
-      .filter((route) => route.normalizedDid && !known.has(route.normalizedDid))
-      .map((route) => ({ number: route.did, type: 'additional' }));
-
-    if (missing.length > 0) {
-      const imported = await PhoneNumber.importMissing(accountId, missing);
-      if (imported > 0) numbers = await PhoneNumber.listByAccount(accountId);
-    }
-
-    const routeByNormalizedDid = new Map();
-    for (const route of routes) {
-      if (route.normalizedDid && !routeByNormalizedDid.has(route.normalizedDid)) {
-        routeByNormalizedDid.set(route.normalizedDid, route);
-      }
-    }
-
-    return {
-      totalCount: numbers.length,
-      numbers: numbers.map((number) => mapNumber(number, routeByNormalizedDid.get(number.normalizedNumber) || null)),
-    };
-  } catch (error) {
-    logger.warn({ accountId, error: error.message }, 'Failed to load Asterisk routes for numbers list');
-    return { totalCount: numbers.length, numbers: numbers.map((number) => mapNumber(number)) };
   }
 }
 
@@ -183,9 +137,20 @@ export class AsteriskNumbersController {
   static async list(req, res, next) {
     try {
       ensureConfigured();
-      const { accountId, tenant } = await resolveTenant(req);
-      const result = await buildNumberList(accountId, tenant);
-      res.json({ data: result });
+      const tenant = await resolveTenant(req);
+      const [numbers, extensions, routes] = await Promise.all([
+        AsteriskNumber.listByTenant(tenant.id),
+        AsteriskExtension.listByTenant(tenant.id),
+        AsteriskOutboundRoute.listByTenant(tenant.id),
+      ]);
+      const usage = callerIdUsage(numbers, extensions, routes);
+      res.json({
+        success: true,
+        data: {
+          tenant: { id: tenant.id, domain: tenant.domain, tenantIdTag: tenant.tenantIdTag },
+          numbers: numbers.map((n) => ({ ...n, callerIdFor: usage.get(n.id) })),
+        },
+      });
     } catch (error) {
       next(error);
     }
@@ -195,29 +160,13 @@ export class AsteriskNumbersController {
   static async create(req, res, next) {
     try {
       ensureConfigured();
-      const { accountId, tenant } = await resolveTenant(req);
-      const { number, type, siteId, description } = req.body || {};
-      const destType = normalizeDestType(req.body?.destType);
-      const destValue = String(req.body?.destValue || '').trim();
+      const tenant = await resolveTenant(req);
+      const input = await parseNumberBody(tenant, req.body);
+      await guardNumber(tenant, input);
 
-      if (destType !== 'none' && !tenant) {
-        throw new BadRequestError('This account is not connected to an Asterisk tenant, so a destination cannot be assigned.');
-      }
-
-      const created = await PhoneNumber.create(accountId, { number, type, siteId });
-
-      let warning = null;
-      if (destType !== 'none' && tenant) {
-        try {
-          warning = await syncNumberRoute(tenant, { numberRecord: created, destType, destValue, description });
-        } catch (syncErr) {
-          await PhoneNumber.remove(accountId, created.id);
-          throw syncErr;
-        }
-      }
-
-      const route = tenant ? findRouteForNumber(await loadBlankCidRoutes(tenant.id), created) : null;
-      res.status(201).json({ data: mapNumber(created, route), ...(warning ? { warning } : {}) });
+      const created = await AsteriskNumber.create({ tenantId: tenant.id, ...input });
+      const warning = await applyAndWarn(tenant.id, { number: created.number });
+      res.status(201).json({ success: true, data: created, ...(warning ? { warning } : {}) });
     } catch (error) {
       next(error);
     }
@@ -227,29 +176,30 @@ export class AsteriskNumbersController {
   static async update(req, res, next) {
     try {
       ensureConfigured();
-      const { accountId, tenant } = await resolveTenant(req);
-      const existing = await PhoneNumber.findById(accountId, req.params.id);
-      const { number, type, siteId, description } = req.body || {};
-      const destType = normalizeDestType(req.body?.destType);
-      const destValue = String(req.body?.destValue || '').trim();
+      const tenant = await resolveTenant(req);
+      const existing = await getTenantNumberOrThrow(tenant, req.params.id);
+      const input = await parseNumberBody(tenant, req.body);
+      await guardNumber(tenant, input, existing.id);
 
-      if (destType !== 'none' && !tenant) {
-        throw new BadRequestError('This account is not connected to an Asterisk tenant, so a destination cannot be assigned.');
-      }
-
-      const updated = await PhoneNumber.update(accountId, req.params.id, { number, type, siteId });
-
-      let warning = null;
-      if (tenant) {
-        // If the DID changed, tear down the route on the OLD DID first so it isn't orphaned.
-        if (existing.normalizedNumber !== updated.normalizedNumber) {
-          await syncNumberRoute(tenant, { numberRecord: existing, destType: 'none' });
+      if (input.type === 'fax' && existing.type !== 'fax') {
+        const [extensions, routes] = await Promise.all([
+          AsteriskExtension.listByTenant(tenant.id),
+          AsteriskOutboundRoute.listByTenant(tenant.id),
+        ]);
+        const users = [
+          ...extensions.filter((e) => e.outboundNumberId === existing.id).map((e) => `extension ${e.extension}`),
+          ...routes.filter((r) => r.outboundNumberId === existing.id).map((r) => `route "${r.name}"`),
+        ];
+        if (users.length) {
+          throw new BadRequestError(
+            `${existing.number} is the outbound caller ID of ${users.join(', ')}. Pick another caller ID there first.`
+          );
         }
-        warning = await syncNumberRoute(tenant, { numberRecord: updated, destType, destValue, description });
       }
 
-      const route = tenant ? findRouteForNumber(await loadBlankCidRoutes(tenant.id), updated) : null;
-      res.json({ data: mapNumber(updated, route), ...(warning ? { warning } : {}) });
+      const updated = await AsteriskNumber.update(existing.id, input);
+      const warning = await applyAndWarn(tenant.id, { number: updated.number });
+      res.json({ success: true, data: updated, ...(warning ? { warning } : {}) });
     } catch (error) {
       next(error);
     }
@@ -259,15 +209,10 @@ export class AsteriskNumbersController {
   static async remove(req, res, next) {
     try {
       ensureConfigured();
-      const { accountId, tenant } = await resolveTenant(req);
-      const existing = await PhoneNumber.findById(accountId, req.params.id);
-
-      let warning = null;
-      if (tenant) {
-        warning = await syncNumberRoute(tenant, { numberRecord: existing, destType: 'none' });
-      }
-      await PhoneNumber.remove(accountId, req.params.id);
-
+      const tenant = await resolveTenant(req);
+      const existing = await getTenantNumberOrThrow(tenant, req.params.id);
+      await AsteriskNumber.remove(existing.id);
+      const warning = await applyAndWarn(tenant.id, { number: existing.number });
       res.json({ success: true, ...(warning ? { warning } : {}) });
     } catch (error) {
       next(error);

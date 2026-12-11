@@ -2,7 +2,7 @@ import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { listTenantTrunks } from '../trunks/trunk.service.js';
-import { parseOutboundCid } from '../routing/outbound-cid.js';
+import { parseCallerIdNumberId } from '../numbers/number.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
@@ -34,7 +34,7 @@ function parseRouteBody(body, allowedTrunkIds, { partial = false } = {}) {
     if (!name) throw new BadRequestError('Route name is required.');
     out.name = name;
   }
-  if (b.outboundCid !== undefined) out.outboundCid = parseOutboundCid(b.outboundCid);
+  if (b.outboundNumberId !== undefined) out.outboundNumberId = b.outboundNumberId || null;
 
   if (!partial || b.patterns !== undefined) {
     const raw = Array.isArray(b.patterns) ? b.patterns : [];
@@ -102,6 +102,7 @@ export class AsteriskOutboundRouteController {
       const tenant = await resolveTenant(req);
       const allowed = await allowedTrunkIdSet(tenant);
       const input = parseRouteBody(req.body, allowed, { partial: false });
+      input.outboundNumberId = await parseCallerIdNumberId(tenant.id, input.outboundNumberId);
 
       if (await AsteriskOutboundRoute.existsInTenant(tenant.id, input.name)) {
         throw new BadRequestError(`An outbound route named "${input.name}" already exists.`);
@@ -125,6 +126,9 @@ export class AsteriskOutboundRouteController {
 
       const allowed = await allowedTrunkIdSet(tenant);
       const input = parseRouteBody(req.body, allowed, { partial: true });
+      if (input.outboundNumberId !== undefined) {
+        input.outboundNumberId = await parseCallerIdNumberId(tenant.id, input.outboundNumberId);
+      }
       if (input.name && input.name !== existing.name &&
           (await AsteriskOutboundRoute.existsInTenant(tenant.id, input.name))) {
         throw new BadRequestError(`An outbound route named "${input.name}" already exists.`);

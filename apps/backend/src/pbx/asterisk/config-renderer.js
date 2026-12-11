@@ -4,6 +4,9 @@ import { TenantTrunkAccess } from './trunks/trunk-access.model.js';
 import { AsteriskCos } from './routing/cos.model.js';
 import { AsteriskOutboundRoute } from './routing/outbound-route.model.js';
 import { AsteriskInboundRoute } from './routing/inbound-route.model.js';
+import { AsteriskNumber } from './numbers/number.model.js';
+import { callerIdResolver } from './numbers/caller-id.js';
+import { sipDigits } from './numbers/phone-number.js';
 import { generateTenantExtensionFiles } from './extensions/extension.generator.js';
 import { generateTrunkFiles, trunkObjectName, tenantOwner, systemOwner } from './trunks/trunk.generator.js';
 import { generateRoutingFiles } from './routing/route.generator.js';
@@ -46,30 +49,42 @@ async function trunkNamesForTenant(tenant) {
 export async function renderTenantConfig(tenant, profile) {
   const dir = tenantDir(profile, tenant);
 
-  const [exts, classes, trunks, trunkNames, routesRaw, inbound] = await Promise.all([
+  const [exts, classes, trunks, trunkNames, routesRaw, inbound, numbersRaw] = await Promise.all([
     AsteriskExtension.listByTenantWithSecrets(tenant.id),
     AsteriskCos.listByTenant(tenant.id),
     AsteriskTrunk.listByTenantWithSecrets(tenant.id),
     trunkNamesForTenant(tenant),
     AsteriskOutboundRoute.listByTenant(tenant.id),
     AsteriskInboundRoute.listByTenant(tenant.id),
+    AsteriskNumber.listByTenant(tenant.id),
   ]);
+  const callerIds = callerIdResolver(numbersRaw);
 
   // Each endpoint lands in its Class of Service context; no class means the tenant default.
   const slugById = new Map(classes.map((c) => [c.id, c.slug]));
   const defaultSlug = (classes.find((c) => c.isDefault) || {}).slug || 'default';
-  for (const e of exts) e.cosSlug = (e.cosId && slugById.get(e.cosId)) || defaultSlug;
+  for (const e of exts) {
+    e.cosSlug = (e.cosId && slugById.get(e.cosId)) || defaultSlug;
+    e.outboundCallerId = callerIds.forExtension(e);
+  }
 
   // Routes dial trunks by PJSIP object name; trunks that no longer exist are dropped.
   const routes = routesRaw.map((r) => ({
     ...r,
     trunkObjects: (r.trunkIds || []).map((id) => trunkNames.get(id)).filter(Boolean),
+    callerId: callerIds.forRoute(r),
   }));
+
+  // Numbers routed to an extension ring it; carriers deliver the DID as E.164 digits.
+  const extensionById = new Map(exts.map((e) => [e.id, e.extension]));
+  const numbers = numbersRaw
+    .filter((n) => extensionById.has(n.extensionId))
+    .map((n) => ({ did: sipDigits(n.number), extension: extensionById.get(n.extensionId) }));
 
   return [
     ...generateTenantExtensionFiles(tenant, exts, dir),
     ...generateTrunkFiles(tenantOwner(tenant), trunks, dir),
-    ...generateRoutingFiles(tenant, { routes, classes, inbound }, dir),
+    ...generateRoutingFiles(tenant, { routes, classes, numbers, inbound }, dir),
   ];
 }
 

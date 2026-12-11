@@ -29,7 +29,10 @@ export function useCreateAsteriskOutboundRoute() {
       const { data } = await apiClient.post(buildApiUrl(BASE, scope), payload)
       return data as { data: AsteriskOutboundRoute; warning?: string }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] })
+      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+    },
   })
 }
 
@@ -41,7 +44,10 @@ export function useUpdateAsteriskOutboundRoute() {
       const { data } = await apiClient.patch(buildApiUrl(`${BASE}/${id}`, scope), input)
       return data as { data: AsteriskOutboundRoute; warning?: string }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] })
+      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+    },
   })
 }
 
@@ -53,6 +59,9 @@ export function useDeleteAsteriskOutboundRoute() {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${id}`, scope))
       return data
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] })
+      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+    },
   })
 }

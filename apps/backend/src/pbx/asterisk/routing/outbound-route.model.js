@@ -16,7 +16,7 @@ function mapRoute(row) {
     id: row.id,
     tenantId: row.tenant_id,
     name: row.name,
-    outboundCid: row.outbound_cid || '',
+    outboundNumberId: row.outbound_number_id || null,
     seq: row.seq,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -36,7 +36,7 @@ function mapPattern(row) {
 }
 
 const SELECT = `
-  SELECT id, tenant_id, name, outbound_cid, seq, created_at, updated_at
+  SELECT id, tenant_id, name, outbound_number_id, seq, created_at, updated_at
   FROM outbound_routes
 `;
 
@@ -91,7 +91,7 @@ export class AsteriskOutboundRoute {
 
   /**
    * Create a route with its patterns + ordered trunks in one transaction.
-   * input: { tenantId, name, outboundCid, seq, patterns:[{prepend,prefix,matchPattern}], trunkIds:[] }
+   * input: { tenantId, name, outboundNumberId, seq, patterns:[{prepend,prefix,matchPattern}], trunkIds:[] }
    */
   static async create(input) {
     const pool = getAsteriskPool();
@@ -99,9 +99,9 @@ export class AsteriskOutboundRoute {
     try {
       await client.query('BEGIN');
       const ins = await client.query(
-        `INSERT INTO outbound_routes (tenant_id, name, outbound_cid, seq)
+        `INSERT INTO outbound_routes (tenant_id, name, outbound_number_id, seq)
          VALUES ($1, $2, $3, $4) RETURNING id`,
-        [input.tenantId, String(input.name).trim(), input.outboundCid || null, Number(input.seq) || 0]
+        [input.tenantId, String(input.name).trim(), input.outboundNumberId || null, Number(input.seq) || 0]
       );
       const routeId = ins.rows[0].id;
       await replaceChildren(client, routeId, input);
@@ -125,7 +125,7 @@ export class AsteriskOutboundRoute {
       const values = [];
       const put = (col, val) => { values.push(val); sets.push(`${col} = $${values.length}`); };
       if (input.name !== undefined) put('name', String(input.name).trim());
-      if (input.outboundCid !== undefined) put('outbound_cid', input.outboundCid || null);
+      if (input.outboundNumberId !== undefined) put('outbound_number_id', input.outboundNumberId || null);
       if (input.seq !== undefined) put('seq', Number(input.seq) || 0);
       if (sets.length) {
         values.push(id);

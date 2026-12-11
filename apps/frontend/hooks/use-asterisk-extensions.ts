@@ -80,7 +80,10 @@ export function useCreateAsteriskExtension() {
       const { data } = await apiClient.post(buildApiUrl(BASE, scope), payload)
       return data as { data: AsteriskExtension; warning?: string }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
+      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+    },
   })
 }
 
@@ -93,7 +96,10 @@ export function useUpdateAsteriskExtension() {
       const { data } = await apiClient.patch(buildApiUrl(`${BASE}/${id}`, scope), input)
       return data as { data: AsteriskExtension; warning?: string }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
+      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+    },
   })
 }
 
@@ -105,7 +111,10 @@ export function useDeleteAsteriskExtension() {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${id}`, scope))
       return data
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
+      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+    },
   })
 }
 

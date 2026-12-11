@@ -43,18 +43,14 @@ import {
   useDisableAsteriskWebphone,
 } from '@/hooks/use-asterisk-extensions'
 import { useAsteriskCos } from '@/hooks/use-asterisk-cos'
+import { useNumbersList } from '@/hooks/use-numbers'
+import { EXTENSION_TYPE_LABELS as TYPE_LABELS } from '@/lib/extensions'
+import { callerIdNumbers, formatPhoneNumber, phoneNumberLabel } from '@/lib/phone-numbers'
 import { ASTERISK_EXTENSION_TYPES } from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
 
 import { Globe, SquarePen, Trash, Eye, EyeOff, SquareCheck, Square, RotateCw, Plus } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
-
-const TYPE_LABELS: Record<AsteriskExtensionType, string> = {
-  user: 'User',
-  department: 'Department',
-  common_area: 'Common Area',
-  room: 'Room',
-}
 
 type DeviceState = { online: boolean; rttMs: number | null; ip?: string | null }
 
@@ -128,7 +124,8 @@ interface ExtForm {
   extension: string
   assignedUserId: string
   name: string
-  outboundCid: string
+  directNumberId: string
+  outboundNumberId: string
   cosId: string
   transport: AsteriskTransport
   secret: string
@@ -143,7 +140,8 @@ const EMPTY_FORM: ExtForm = {
   extension: '',
   assignedUserId: '',
   name: '',
-  outboundCid: '',
+  directNumberId: '',
+  outboundNumberId: '',
   cosId: '',
   transport: '',
   secret: '',
@@ -164,6 +162,7 @@ export default function ExtensionsView() {
   const isAllowed = isPlatformAdmin || hasPermission(myPermissions, 'extensions.view')
   const canEdit = isPlatformAdmin || hasPermission(myPermissions, 'extensions.edit')
   const canDelete = isPlatformAdmin || hasPermission(myPermissions, 'extensions.delete')
+  const canViewNumbers = isPlatformAdmin || hasPermission(myPermissions, 'numbers.view')
 
   const hasScopedPermission = useCallback(
     (key: string) => isPlatformAdmin || hasPermission(myPermissions, key),
@@ -179,6 +178,8 @@ export default function ExtensionsView() {
   const { data: statuses } = useAsteriskExtensionStatuses({ enabled: isAllowed })
   const { data: cosData } = useAsteriskCos({ enabled: isAllowed })
   const classes = useMemo(() => cosData?.classes || [], [cosData])
+  const { data: numbersData } = useNumbersList({ enabled: isAllowed && canViewNumbers })
+  const numbers = useMemo(() => numbersData?.numbers || [], [numbersData])
   const { data: members } = useAccountMembers(effectiveAccountId, { enabled: !!effectiveAccountId })
 
   const createMutation = useCreateAsteriskExtension()
@@ -262,6 +263,20 @@ export default function ExtensionsView() {
     return map
   }, [extensions, editTarget])
 
+  const numberById = new Map(numbers.map((n) => [n.id, n]))
+  const directNumberText = (ext: AsteriskExtension) => {
+    const direct = ext.directNumberId ? numberById.get(ext.directNumberId) : null
+    return direct ? formatPhoneNumber(direct.number) : '\u2014'
+  }
+  // Unassigned Direct numbers, plus the one this extension already has.
+  const directNumberOptions = numbers.filter(
+    (n) => n.type === 'direct' && (!n.extensionId || n.extensionId === editTarget?.id)
+  )
+  const selectedDirect = form.directNumberId ? numberById.get(form.directNumberId) : null
+  const defaultCallerIdLabel = selectedDirect
+    ? `Direct number (${formatPhoneNumber(selectedDirect.number)})`
+    : 'Outbound route default'
+
   const transports = data?.tenant?.connection?.transports
   const notConnected =
     (error as { response?: { status?: number } } | null)?.response?.status === 400
@@ -329,7 +344,8 @@ export default function ExtensionsView() {
       extension: ext.extension,
       assignedUserId: ext.assignedUserId || '',
       name: ext.displayName || '',
-      outboundCid: ext.outboundCid || '',
+      directNumberId: ext.directNumberId || '',
+      outboundNumberId: ext.outboundNumberId || '',
       cosId: ext.cosId || '',
       transport: (ext.device?.transport as AsteriskTransport) || '',
       secret: '',
@@ -383,6 +399,9 @@ export default function ExtensionsView() {
     // Voicemail destination: user → assigned user's email; others → the editable field.
     const email = form.type === 'user' ? (assigned?.email || null) : (form.voicemailToEmail.trim() || null)
     const webphoneEnabled = form.type === 'user' && form.webphoneEnabled
+    const numberPicks = canViewNumbers
+      ? { directNumberId: form.directNumberId || null, outboundNumberId: form.outboundNumberId || null }
+      : {}
 
     setSaving(true)
     try {
@@ -393,7 +412,7 @@ export default function ExtensionsView() {
           assignedUserId,
           displayName,
           email: email || undefined,
-          outboundCid: form.outboundCid || undefined,
+          ...numberPicks,
           cosId: form.cosId || null,
           webrtc: false, // desk SIP line; the browser webphone is a separate -wp device
           transport: form.transport,
@@ -413,7 +432,7 @@ export default function ExtensionsView() {
             assignedUserId,
             displayName,
             email: email ?? '',
-            outboundCid: form.outboundCid,
+            ...numberPicks,
             cosId: form.cosId || null,
             transport: form.transport,
             sipSecret: form.secret || undefined,
@@ -585,7 +604,7 @@ export default function ExtensionsView() {
                       <th>Assigned User</th>
                       <th>Device</th>
                       <th>VM</th>
-                      <th>Outbound CID</th>
+                      {canViewNumbers && <th>Direct Number</th>}
                       <th>Presence</th>
                       <th style={{ textAlign: 'center' }}>Actions</th>
                     </tr>
@@ -614,7 +633,7 @@ export default function ExtensionsView() {
                           <td className="assigned-cell">{assigned || '\u2014'}</td>
                           <td className="text-cell" title={hardware.join(', ')}>{deviceText}</td>
                           <td className="text-cell">{ext.voicemailEnabled ? 'On' : '\u2014'}</td>
-                          <td className="text-cell">{ext.outboundCid || '\u2014'}</td>
+                          {canViewNumbers && <td className="text-cell">{directNumberText(ext)}</td>}
                           <td className="status-cell">
                             <span className="presence-row">
                               {devices.length === 0
@@ -726,18 +745,6 @@ export default function ExtensionsView() {
                 />
               </div>
             )}
-
-            <div className="modal-field">
-              <label>Outbound CID</label>
-              <input
-                type="text"
-                className="text-input"
-                autoComplete="off"
-                value={form.outboundCid}
-                onChange={(e) => setForm((p) => ({ ...p, outboundCid: e.target.value }))}
-              />
-              <span className="field-hint">Caller ID for this extension&apos;s outbound calls. Takes priority over the route&apos;s caller ID.</span>
-            </div>
 
             <div className="modal-field">
               <label>Class of Service</label>
@@ -865,6 +872,40 @@ export default function ExtensionsView() {
                 </button>
                 <span>Enable Webphone</span>
               </div>
+            )}
+
+            {canViewNumbers && (
+              <>
+                <div className="section-divider"><span>Numbers</span></div>
+                <div className="modal-field">
+                  <label>Direct Number</label>
+                  <select
+                    className="text-input"
+                    value={form.directNumberId}
+                    onChange={(e) => setForm((p) => ({ ...p, directNumberId: e.target.value }))}
+                  >
+                    <option value="">None</option>
+                    {directNumberOptions.map((n) => (
+                      <option key={n.id} value={n.id}>{phoneNumberLabel(n)}</option>
+                    ))}
+                  </select>
+                  <span className="field-hint">Rings this extension and is its outbound caller ID. Lists Direct numbers not assigned elsewhere.</span>
+                </div>
+                <div className="modal-field">
+                  <label>Outbound Caller ID</label>
+                  <select
+                    className="text-input"
+                    value={form.outboundNumberId}
+                    onChange={(e) => setForm((p) => ({ ...p, outboundNumberId: e.target.value }))}
+                  >
+                    <option value="">{defaultCallerIdLabel}</option>
+                    {callerIdNumbers(numbers).map((n) => (
+                      <option key={n.id} value={n.id}>{phoneNumberLabel(n)}</option>
+                    ))}
+                  </select>
+                  <span className="field-hint">Without a direct number, calls use the outbound route&apos;s caller ID (the company Main number unless the route picks another).</span>
+                </div>
+              </>
             )}
 
             {/* Devices. Primary shows first; each row can reveal/regenerate its SIP password,

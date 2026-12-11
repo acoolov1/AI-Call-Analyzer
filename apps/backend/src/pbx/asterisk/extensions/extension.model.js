@@ -120,7 +120,8 @@ function extensionFields(row) {
     tenantIdTag: row.tenant_id_tag || null,
     displayName: row.display_name,
     email: row.email,
-    outboundCid: row.outbound_cid,
+    outboundNumberId: row.outbound_number_id || null,
+    directNumberId: row.direct_number_id || null,
     voicemailEnabled: row.voicemail_enabled,
     cosId: row.cos_id || null,
     status: row.status,
@@ -161,12 +162,13 @@ function groupRows(rows, { internal = false } = {}) {
 // Extension columns joined with ALL of its devices (one row per device).
 const SELECT_JOINED = `
   SELECT e.id, e.tenant_id, e.extension, e.type, e.assigned_user_id, e.display_name, e.email,
-         e.outbound_cid, e.voicemail_enabled, e.voicemail_pin, e.cos_id, e.status, e.created_at, e.updated_at,
-         t.tenant_id_tag,
+         e.outbound_number_id, e.voicemail_enabled, e.voicemail_pin, e.cos_id, e.status, e.created_at, e.updated_at,
+         t.tenant_id_tag, dn.id AS direct_number_id,
          d.id AS device_id, d.tech, d.sip_username, d.sip_secret, d.webrtc,
          d.max_contacts, d.codecs, d.transport, d.label, d.ring, d.extra
   FROM extensions e
   LEFT JOIN tenants t ON t.id = e.tenant_id
+  LEFT JOIN numbers dn ON dn.extension_id = e.id AND dn.type = 'direct'
   LEFT JOIN sip_devices d ON d.extension_id = e.id
 `;
 
@@ -248,7 +250,7 @@ export class AsteriskExtension {
       await client.query('BEGIN');
       const extRes = await client.query(
         `INSERT INTO extensions
-          (tenant_id, extension, type, assigned_user_id, display_name, email, outbound_cid, voicemail_enabled, voicemail_pin, cos_id, status)
+          (tenant_id, extension, type, assigned_user_id, display_name, email, outbound_number_id, voicemail_enabled, voicemail_pin, cos_id, status)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          RETURNING id`,
         [
@@ -258,7 +260,7 @@ export class AsteriskExtension {
           input.assignedUserId || null,
           input.displayName || '',
           input.email || null,
-          input.outboundCid || null,
+          input.outboundNumberId || null,
           Boolean(input.voicemailEnabled),
           input.voicemailPin || null,
           input.cosId || null,
@@ -314,7 +316,7 @@ export class AsteriskExtension {
       for (const input of list) {
         const extRes = await client.query(
           `INSERT INTO extensions
-            (tenant_id, extension, type, assigned_user_id, display_name, email, outbound_cid, voicemail_enabled, voicemail_pin, cos_id, status)
+            (tenant_id, extension, type, assigned_user_id, display_name, email, outbound_number_id, voicemail_enabled, voicemail_pin, cos_id, status)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
            RETURNING id`,
           [
@@ -324,7 +326,7 @@ export class AsteriskExtension {
             input.assignedUserId || null,
             input.displayName || '',
             input.email || null,
-            input.outboundCid || null,
+            input.outboundNumberId || null,
             Boolean(input.voicemailEnabled),
             input.voicemailPin || null,
             input.cosId || null,
@@ -368,7 +370,7 @@ export class AsteriskExtension {
   /**
    * Update an extension's editable fields. Only keys present on `input` are changed
    * (partial update): type, assigned_user_id, display_name,
-   * email, outbound_cid, voicemail_enabled, voicemail_pin, status. The optional
+   * email, outbound_number_id, voicemail_enabled, voicemail_pin, status. The optional
    * `input.transport` updates the PRIMARY (first, non-webphone) device's transport so the
    * single-device edit form stays consistent. Returns the public shape.
    */
@@ -382,7 +384,7 @@ export class AsteriskExtension {
     if (input.assignedUserId !== undefined) put('assigned_user_id', input.assignedUserId || null);
     if (input.displayName !== undefined) put('display_name', input.displayName || '');
     if (input.email !== undefined) put('email', input.email || null);
-    if (input.outboundCid !== undefined) put('outbound_cid', input.outboundCid || null);
+    if (input.outboundNumberId !== undefined) put('outbound_number_id', input.outboundNumberId || null);
     if (input.voicemailEnabled !== undefined) put('voicemail_enabled', Boolean(input.voicemailEnabled));
     if (input.voicemailPin !== undefined) put('voicemail_pin', input.voicemailPin || null);
     if (input.cosId !== undefined) put('cos_id', input.cosId || null);

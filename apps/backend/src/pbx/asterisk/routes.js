@@ -72,7 +72,7 @@ router.post('/inbound-routes', requirePerm('inbound_routes.edit'), AsteriskInbou
 router.patch('/inbound-routes/:id', requirePerm('inbound_routes.edit'), AsteriskInboundRouteController.update);
 router.delete('/inbound-routes/:id', requirePerm('inbound_routes.delete'), AsteriskInboundRouteController.remove);
 
-// --- Per-account numbers (WiseCall DID records; a destination creates a blank-CID inbound route) ---
+// --- Per-account numbers (E.164; inbound destination + outbound caller ID source) ---
 router.get('/numbers', requirePerm('numbers.view'), AsteriskNumbersController.list);
 router.post('/numbers', requirePerm('numbers.edit'), AsteriskNumbersController.create);
 router.put('/numbers/:id', requirePerm('numbers.edit'), AsteriskNumbersController.update);

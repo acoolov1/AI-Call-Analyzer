@@ -1,6 +1,8 @@
 import { query } from '../../../config/database.ts';
 import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { AsteriskExtension } from '../extensions/extension.model.js';
+import { AsteriskNumber } from '../numbers/number.model.js';
+import { callerIdResolver } from '../numbers/caller-id.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { logger } from '../../../utils/logger.ts';
 
@@ -170,7 +172,6 @@ export async function syncAtaPortsToAsterisk({ tenant, ataPorts }) {
       extension: p.extension,
       type: p.type,
       displayName: p.name,
-      outboundCid: null,
       voicemailEnabled: false,
       voicemailPin: null,
       cosId: null,
@@ -217,6 +218,7 @@ export async function buildAsteriskAtaPorts(tenant, ataPorts) {
  * the full Asterisk username so the phone registers correctly; the label stays the bare ext.
  */
 export async function buildAsteriskYealinkAccounts(tenant, assignments) {
+  const callerIds = callerIdResolver(await AsteriskNumber.listByTenant(tenant.id));
   const out = [];
   for (const a of (assignments || [])) {
     const username = a.asteriskDeviceUsername || `${tenant.tenantIdTag}-${a.extNumber}`;
@@ -231,7 +233,7 @@ export async function buildAsteriskYealinkAccounts(tenant, assignments) {
       name: ext.displayName || '',
       assignedUserName: '',
       type: ext.type || 'user',
-      outboundCid: ext.outboundCid || '',
+      outboundCid: callerIds.forExtension(ext),
       sipSecret: dev.sipSecret || '',
       authId: username,
     });

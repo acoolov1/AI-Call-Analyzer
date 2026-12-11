@@ -23,6 +23,8 @@ import {
   useDeleteAsteriskOutboundRoute,
 } from '@/hooks/use-asterisk-outbound-routes'
 import { useAsteriskTrunks } from '@/hooks/use-asterisk-trunks'
+import { useNumbersList } from '@/hooks/use-numbers'
+import { callerIdNumbers, formatPhoneNumber, phoneNumberLabel } from '@/lib/phone-numbers'
 import type { AsteriskOutboundRoute, AsteriskOutboundRoutePattern } from '@wisecall/types'
 import { SquarePen, Trash, Plus, X } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
@@ -40,12 +42,12 @@ const COMMON_PRESETS: { label: string; pattern: PatternForm }[] = [
 
 interface RouteForm {
   name: string
-  outboundCid: string
+  outboundNumberId: string
   patterns: PatternForm[]
   trunkIds: string[]
 }
 
-const emptyForm: RouteForm = { name: '', outboundCid: '', patterns: [{ ...emptyPattern }], trunkIds: [] }
+const emptyForm: RouteForm = { name: '', outboundNumberId: '', patterns: [{ ...emptyPattern }], trunkIds: [] }
 
 function toPatternForm(p: AsteriskOutboundRoutePattern): PatternForm {
   return { prepend: p.prepend || '', prefix: p.prefix || '', matchPattern: p.matchPattern || '' }
@@ -59,9 +61,11 @@ export default function OutboundRoutesView() {
   const canEdit = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'outbound_routes.edit')
   const canDelete = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'outbound_routes.delete')
   const isAllowed = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'outbound_routes.view')
+  const canViewNumbers = isSuperAdmin(currentUser) || hasPermission(myPermissions, 'numbers.view')
 
   const { data: routeData, isLoading, error: listError } = useAsteriskOutboundRoutes({ enabled: isAllowed })
   const { data: trunkData } = useAsteriskTrunks({ enabled: isAllowed })
+  const { data: numbersData } = useNumbersList({ enabled: isAllowed && canViewNumbers })
   const createMutation = useCreateAsteriskOutboundRoute()
   const updateMutation = useUpdateAsteriskOutboundRoute()
   const deleteMutation = useDeleteAsteriskOutboundRoute()
@@ -80,6 +84,12 @@ export default function OutboundRoutesView() {
   }, [routeData])
   const trunks = useMemo(() => trunkData?.trunks || [], [trunkData])
   const trunkName = useCallback((id: string) => trunks.find((t) => t.id === id)?.name || 'trunk', [trunks])
+  const numbers = useMemo(() => numbersData?.numbers || [], [numbersData])
+  const mainNumber = numbers.find((n) => n.type === 'main') || null
+  const callerIdText = useCallback((route: AsteriskOutboundRoute) => {
+    const number = numbers.find((n) => n.id === route.outboundNumberId) || mainNumber
+    return number ? formatPhoneNumber(number.number) : '\u2014'
+  }, [numbers, mainNumber])
 
   useEffect(() => {
     if (notification) {
@@ -97,7 +107,7 @@ export default function OutboundRoutesView() {
   const handleOpenEdit = useCallback((route: AsteriskOutboundRoute) => {
     setForm({
       name: route.name,
-      outboundCid: route.outboundCid || '',
+      outboundNumberId: route.outboundNumberId || '',
       patterns: route.patterns.length > 0 ? route.patterns.map(toPatternForm) : [{ ...emptyPattern }],
       trunkIds: [...route.trunkIds],
     })
@@ -149,7 +159,7 @@ export default function OutboundRoutesView() {
     try {
       const payload = {
         name: form.name.trim(),
-        outboundCid: form.outboundCid.trim() || null,
+        ...(canViewNumbers ? { outboundNumberId: form.outboundNumberId || null } : {}),
         patterns: validPatterns.map((p) => ({ prepend: p.prepend.trim(), prefix: p.prefix.trim(), matchPattern: p.matchPattern.trim() })),
         trunkIds: form.trunkIds,
       }
@@ -166,7 +176,7 @@ export default function OutboundRoutesView() {
     } finally {
       setIsSaving(false)
     }
-  }, [form, isCreating, editTarget, createMutation, updateMutation, handleCloseModal])
+  }, [form, isCreating, editTarget, canViewNumbers, createMutation, updateMutation, handleCloseModal])
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return
@@ -224,7 +234,7 @@ export default function OutboundRoutesView() {
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Outbound CID</th>
+                  {canViewNumbers && <th>Caller ID</th>}
                   <th>Patterns</th>
                   <th>Trunks</th>
                   <th style={{ textAlign: 'center', width: 110 }}>Actions</th>
@@ -234,7 +244,7 @@ export default function OutboundRoutesView() {
                 {routes.map((route) => (
                   <tr key={route.id}>
                     <td className="ext-number">{route.name}</td>
-                    <td className="text-cell">{route.outboundCid || '\u2014'}</td>
+                    {canViewNumbers && <td className="text-cell">{callerIdText(route)}</td>}
                     <td className="text-cell">{route.patterns.length} pattern{route.patterns.length !== 1 ? 's' : ''}</td>
                     <td className="text-cell">
                       {route.trunkIds.length > 0 ? route.trunkIds.map(trunkName).join(' \u2192 ') : '\u2014'}
@@ -272,11 +282,18 @@ export default function OutboundRoutesView() {
               <input type="text" className="text-input" placeholder="e.g. Main outbound" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} autoFocus />
             </div>
 
-            <div className="modal-field">
-              <label>Outbound CID</label>
-              <input type="text" className="text-input" placeholder="Override caller ID (optional)" value={form.outboundCid} onChange={(e) => setForm((p) => ({ ...p, outboundCid: e.target.value }))} />
-              <span className="field-hint">Caller ID for calls on this route. An extension with its own outbound CID uses that instead.</span>
-            </div>
+            {canViewNumbers && (
+              <div className="modal-field">
+                <label>Caller ID</label>
+                <select className="text-input" value={form.outboundNumberId} onChange={(e) => setForm((p) => ({ ...p, outboundNumberId: e.target.value }))}>
+                  <option value="">{mainNumber ? `Company Main (${formatPhoneNumber(mainNumber.number)})` : 'Company Main (not set)'}</option>
+                  {callerIdNumbers(numbers).map((n) => (
+                    <option key={n.id} value={n.id}>{phoneNumberLabel(n)}</option>
+                  ))}
+                </select>
+                <span className="field-hint">Caller ID for calls on this route. An extension with a direct number or its own caller ID uses that instead.</span>
+              </div>
+            )}
 
             <div className="section-divider"><span>Dial Patterns</span></div>
             <div className="preset-row">

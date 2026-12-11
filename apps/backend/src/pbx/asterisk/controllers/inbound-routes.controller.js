@@ -1,5 +1,7 @@
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
+import { AsteriskNumber } from '../numbers/number.model.js';
+import { tryE164 } from '../numbers/phone-number.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
@@ -58,16 +60,22 @@ async function validateDestination(tenantId, destType, destValue) {
 }
 
 /**
- * Reject a DID already claimed by ANOTHER tenant on the same box: inbound DIDs merge into the
- * shared `from-system-trunk` context, so two tenants claiming one DID would be ambiguous.
+ * Reject a DID claimed elsewhere: by another tenant on the same box (inbound DIDs merge into
+ * the shared `from-system-trunk` context), by another account's number, or by one of this
+ * account's numbers that already rings an extension (unless the route only matches a caller).
  */
-async function guardSharedDid(tenant, did, { excludeId = null } = {}) {
-  if (!tenant.serverId) return;
-  const owner = await AsteriskInboundRoute.didOwnerOnServer(tenant.serverId, did, { excludeTenantId: tenant.id });
-  if (owner) throw new BadRequestError(`DID ${did} is already routed by another tenant on this server.`);
-  // Within the tenant, (did, cid) must be unique.
-  // Caller passes excludeId on update so the row doesn't clash with itself.
-  void excludeId;
+async function guardDid(tenant, did, cid) {
+  if (tenant.serverId) {
+    const owner = await AsteriskInboundRoute.didOwnerOnServer(tenant.serverId, did, { excludeTenantId: tenant.id });
+    if (owner) throw new BadRequestError(`DID ${did} is already routed by another tenant on this server.`);
+  }
+  const e164 = tryE164(did);
+  const number = e164 ? await AsteriskNumber.findByNumber(e164) : null;
+  if (!number) return;
+  if (number.tenantId !== tenant.id) throw new BadRequestError(`DID ${did} belongs to another account.`);
+  if (number.extensionId && !cid) {
+    throw new BadRequestError(`DID ${did} is already routed on the Numbers page.`);
+  }
 }
 
 /**
@@ -101,7 +109,7 @@ export class AsteriskInboundRouteController {
       if (await AsteriskInboundRoute.existsInTenant(tenant.id, input.did, input.cid || '')) {
         throw new BadRequestError(`An inbound route for DID ${input.did}${input.cid ? '/' + input.cid : ''} already exists.`);
       }
-      await guardSharedDid(tenant, input.did);
+      await guardDid(tenant, input.did, input.cid || '');
 
       const created = await AsteriskInboundRoute.create({ tenantId: tenant.id, ...input });
       const warning = await applyAndWarn(tenant.id, { did: input.did });
@@ -130,8 +138,8 @@ export class AsteriskInboundRouteController {
           (await AsteriskInboundRoute.existsInTenant(tenant.id, effDid, effCid, { excludeId: existing.id }))) {
         throw new BadRequestError(`An inbound route for DID ${effDid}${effCid ? '/' + effCid : ''} already exists.`);
       }
-      if (input.did !== undefined && input.did !== existing.did) {
-        await guardSharedDid(tenant, input.did);
+      if (effDid !== existing.did || effCid !== existing.cid) {
+        await guardDid(tenant, effDid, effCid);
       }
 
       const updated = await AsteriskInboundRoute.update(existing.id, input);

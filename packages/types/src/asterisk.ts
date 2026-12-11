@@ -145,7 +145,10 @@ export interface AsteriskExtension {
   assignedUserId: string | null
   displayName: string
   email: string | null
-  outboundCid: string | null
+  // Caller ID override (one of the tenant's numbers); null = its direct number, else the route's.
+  outboundNumberId: string | null
+  // The Direct number routed to this extension, if any.
+  directNumberId: string | null
   voicemailEnabled: boolean
   // Class of Service id (VitalPBX-style outbound permissions); null = tenant default class.
   cosId: string | null
@@ -197,7 +200,8 @@ export interface AsteriskExtensionInput {
   webrtc?: boolean
   transport?: AsteriskTransport
   sipSecret?: string
-  outboundCid?: string
+  outboundNumberId?: string | null
+  directNumberId?: string | null
   voicemailEnabled?: boolean
   voicemailPin?: string
   cosId?: string | null
@@ -209,7 +213,8 @@ export interface AsteriskExtensionUpdateInput {
   assignedUserId?: string | null
   displayName?: string
   email?: string
-  outboundCid?: string
+  outboundNumberId?: string | null
+  directNumberId?: string | null
   transport?: AsteriskTransport
   sipSecret?: string
   voicemailEnabled?: boolean
@@ -340,7 +345,8 @@ export interface AsteriskOutboundRoute {
   id: string
   tenantId: string
   name: string
-  outboundCid: string
+  // Caller ID (one of the tenant's numbers); null = the tenant's Main number.
+  outboundNumberId: string | null
   seq: number
   patterns: AsteriskOutboundRoutePattern[]
   // Ordered trunk ids (seq = failover priority).
@@ -356,7 +362,7 @@ export interface AsteriskOutboundRoutesResponse {
 
 export interface AsteriskOutboundRouteInput {
   name?: string
-  outboundCid?: string | null
+  outboundNumberId?: string | null
   patterns?: Array<{ prepend?: string; prefix?: string; matchPattern: string }>
   trunkIds?: string[]
 }
@@ -460,37 +466,36 @@ export interface ServerTrunksResponse {
   trunks: AsteriskTrunk[]
 }
 
-/** Inbound destination a number can point at. 'none' leaves the number unassigned. */
-export type NumberDestType = 'none' | 'extension' | 'hangup'
+export type PhoneNumberType = 'main' | 'direct' | 'fax' | 'toll_free'
+export const PHONE_NUMBER_TYPES: PhoneNumberType[] = ['main', 'direct', 'fax', 'toll_free']
 
-export interface PhoneNumberRecord {
+/** A tenant phone number (E.164). It rings `extensionId` and can be picked as caller ID. */
+export interface PhoneNumber {
   id: string
-  accountId: string
-  siteId: string | null
-  siteName: string | null
+  tenantId: string
   number: string
-  normalizedNumber: string
-  type: 'primary' | 'additional'
-  isAssigned: boolean
-  routeId: string | null
-  destType: NumberDestType
-  destValue: string
-  description: string | null
-  destinationLabel: string | null
-  createdAt: string | null
-  updatedAt: string | null
+  label: string
+  siteId: string | null
+  type: PhoneNumberType
+  extensionId: string | null
+  // Extensions and outbound routes whose outbound caller ID resolves to this number.
+  callerIdFor: {
+    extensions: Array<{ id: string; extension: string; displayName: string }>
+    routes: Array<{ id: string; name: string }>
+  }
+  createdAt: string
+  updatedAt: string
 }
 
 export interface NumbersListResponse {
-  totalCount: number
-  numbers: PhoneNumberRecord[]
+  tenant: { id: string; domain: string; tenantIdTag: string }
+  numbers: PhoneNumber[]
 }
 
-export interface SaveNumberParams {
+export interface PhoneNumberInput {
   number: string
-  type: 'primary' | 'additional'
-  siteId?: string | null
-  description?: string | null
-  destType: NumberDestType
-  destValue?: string | null
+  label: string
+  siteId: string | null
+  type: PhoneNumberType
+  extensionId: string | null
 }

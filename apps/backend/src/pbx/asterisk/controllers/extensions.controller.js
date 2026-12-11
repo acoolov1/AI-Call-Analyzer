@@ -3,7 +3,8 @@ import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
-import { parseOutboundCid } from '../routing/outbound-cid.js';
+import { AsteriskNumber } from '../numbers/number.model.js';
+import { parseCallerIdNumberId, parseDirectNumberId } from '../numbers/number.service.js';
 import { getExtensionStatuses } from '../extensions/extension.service.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
@@ -278,16 +279,17 @@ export class AsteriskExtensionController {
 
       // Class of Service (optional): must be one of the tenant's classes; null = default.
       const cosId = await resolveCosId(tenant.id, b.cosId);
-      const outboundCid = parseOutboundCid(b.outboundCid);
+      const outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
+      const directNumberId = await parseDirectNumberId(tenant.id, b.directNumberId);
 
-      const created = await AsteriskExtension.create({
+      let created = await AsteriskExtension.create({
         tenantId: tenant.id,
         extension,
         type,
         assignedUserId,
         displayName: b.displayName || '',
         email: b.email || null,
-        outboundCid,
+        outboundNumberId,
         voicemailEnabled,
         voicemailPin: voicemailEnabled ? voicemailPin : null,
         cosId,
@@ -298,6 +300,10 @@ export class AsteriskExtensionController {
         codecs: b.codecs,
         transport: transport || null,
       });
+      if (directNumberId) {
+        await AsteriskNumber.setDirectNumber(created.id, directNumberId);
+        created = await AsteriskExtension.getById(created.id);
+      }
 
       // Push config + reload. If this fails, surface it but keep the DB row (it can be
       // re-applied); report the apply error so the operator knows registration won't work.
@@ -321,7 +327,7 @@ export class AsteriskExtensionController {
 
   /**
    * PATCH /integrations/asterisk/extensions/:id — edit an extension.
-   * Editable: type, assignedUserId, displayName, email, outboundCid, voicemail(+pin),
+   * Editable: type, assignedUserId, displayName, email, outboundNumberId, directNumberId, voicemail(+pin),
    * transport + password (primary device). Changing `type` requires per-type edit on BOTH
    * the old and new type. Re-applies to Asterisk only when a field that affects generated
    * config (display/voicemail/transport/password) changed; pure UI metadata (type/assigned
@@ -355,7 +361,11 @@ export class AsteriskExtensionController {
 
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
       if (b.email !== undefined) patch.email = String(b.email || '') || null;
-      if (b.outboundCid !== undefined) patch.outboundCid = parseOutboundCid(b.outboundCid);
+      if (b.outboundNumberId !== undefined) patch.outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
+      const directNumberId = b.directNumberId !== undefined
+        ? await parseDirectNumberId(tenant.id, b.directNumberId, ext.id)
+        : ext.directNumberId;
+      const directNumberChanged = directNumberId !== ext.directNumberId;
       if (b.cosId !== undefined) patch.cosId = await resolveCosId(tenant.id, b.cosId);
 
       if (b.voicemailEnabled !== undefined) {
@@ -390,16 +400,20 @@ export class AsteriskExtensionController {
       // Optional: set a specific SIP password on the PRIMARY device.
       const newSecret = b.sipSecret && String(b.sipSecret).length >= 10 ? String(b.sipSecret) : null;
 
-      const updated = await AsteriskExtension.update(ext.id, patch);
+      let updated = await AsteriskExtension.update(ext.id, patch);
       if (newSecret) await AsteriskExtension.setSecret(ext.id, newSecret);
+      if (directNumberChanged) {
+        await AsteriskNumber.setDirectNumber(ext.id, directNumberId);
+        updated = await AsteriskExtension.getById(ext.id);
+      }
       // Leaving the 'user' type drops the webphone device along with the assigned user.
       const webphoneRemoved = patch.type !== undefined && patch.type !== 'user'
         ? await AsteriskExtension.removeWebphoneDevice(ext.id)
         : false;
 
       // Only reload Asterisk when the change affects generated config.
-      const needsApply = Boolean(newSecret) || webphoneRemoved ||
-        ['displayName', 'email', 'outboundCid', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
+      const needsApply = Boolean(newSecret) || webphoneRemoved || directNumberChanged ||
+        ['displayName', 'email', 'outboundNumberId', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
           .some((k) => k in patch);
       if (needsApply) {
         try {
@@ -637,9 +651,15 @@ export class AsteriskExtensionController {
       if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
       await requireExtensionTypePermission(req, ext.type, 'delete');
       // Calls routed to a deleted extension would just drop, so the routes must move first.
-      const inbound = await AsteriskInboundRoute.listByExtension(tenant.id, ext.extension);
-      if (inbound.length) {
-        const numbers = inbound.map((route) => (route.cid ? `${route.did} (caller ${route.cid})` : route.did));
+      const [routedNumbers, inbound] = await Promise.all([
+        AsteriskNumber.listRoutedTo(ext.id),
+        AsteriskInboundRoute.listByExtension(tenant.id, ext.extension),
+      ]);
+      if (routedNumbers.length || inbound.length) {
+        const numbers = [
+          ...routedNumbers.map((number) => number.number),
+          ...inbound.map((route) => (route.cid ? `${route.did} (caller ${route.cid})` : route.did)),
+        ];
         throw new BadRequestError(
           `Extension ${ext.extension} still receives calls from ${numbers.join(', ')}. ` +
           'Point those numbers somewhere else in Numbers or Inbound Routes, then delete the extension.'

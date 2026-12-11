@@ -10,38 +10,29 @@ import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useNumbersList, useCreateNumber, useUpdateNumber, useDeleteNumber } from '@/hooks/use-numbers'
-import type { PhoneNumberRecord, NumberDestType } from '@wisecall/types'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
+import { PHONE_NUMBER_TYPES } from '@wisecall/types'
+import type { PhoneNumber, PhoneNumberType } from '@wisecall/types'
+import { PHONE_NUMBER_TYPE_LABELS, formatPhoneNumber } from '@/lib/phone-numbers'
+import { EXTENSION_TYPE_LABELS, extensionLabel, sortByExtension } from '@/lib/extensions'
 import { apiErrorMessage } from '@/lib/api-errors'
-
-const NUMBER_TYPES = [
-  { value: 'primary', label: 'Primary' },
-  { value: 'additional', label: 'Additional' },
-] as const
 
 interface NumberForm {
   number: string
-  type: 'primary' | 'additional'
+  label: string
   siteId: string
-  description: string
-  destType: NumberDestType
-  destValue: string
+  type: PhoneNumberType
+  extensionId: string
 }
 
-const emptyForm: NumberForm = {
-  number: '',
-  type: 'additional',
-  siteId: '',
-  description: '',
-  destType: 'none',
-  destValue: '',
-}
+const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct', extensionId: '' }
 
-const DEST_TYPES: { value: NumberDestType; label: string }[] = [
-  { value: 'none', label: 'Unassigned' },
-  { value: 'extension', label: 'Extension' },
-  { value: 'hangup', label: 'Hangup' },
-]
+const ROUTING_HINTS: Record<PhoneNumberType, string> = {
+  main: 'The Main number is the account’s default outbound caller ID.',
+  direct: 'Calls to this number ring the extension, and it becomes the extension’s outbound caller ID.',
+  toll_free: 'Calls to this number ring the extension.',
+  fax: 'Fax delivery is coming soon. Fax numbers don’t ring an extension.',
+}
 
 export default function NumbersView() {
   const { status } = useSession()
@@ -54,48 +45,33 @@ export default function NumbersView() {
   const canDelete = hasPermission(myPermissions, 'numbers.delete')
   const effectiveAccountId = tenantAccountId || currentUser?.accountId || null
 
-  const { data: numbersData, isLoading, error: listError } = useNumbersList()
+  const { data: numbersData, isLoading, error: listError } = useNumbersList({ enabled: isAllowed })
   const { data: sites = [] } = useAdminSites(effectiveAccountId, { enabled: !!effectiveAccountId && isAllowed })
   const { data: extData } = useAsteriskExtensions({ enabled: isAllowed })
   const createMutation = useCreateNumber()
   const updateMutation = useUpdateNumber()
   const deleteMutation = useDeleteNumber()
 
-  const extensionOptions = useMemo(() => {
-    if (!extData?.extensions) return []
-    return [...extData.extensions]
-      .sort((a, b) => a.extension.localeCompare(b.extension, undefined, { numeric: true }))
-      .map((extension) => ({
-        value: extension.extension,
-        label: `${extension.extension}${extension.displayName ? ' — ' + extension.displayName : ''}`,
-      }))
-  }, [extData])
+  const extensions = useMemo(() => sortByExtension(extData?.extensions || []), [extData])
+  const extensionById = useMemo(() => new Map(extensions.map((e) => [e.id, e])), [extensions])
+  const siteName = useCallback((id: string | null) => sites.find((s) => s.id === id)?.name || null, [sites])
+  const numbers = useMemo(
+    () => [...(numbersData?.numbers || [])].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })),
+    [numbersData]
+  )
 
-  const labelForDestination = useCallback((destType: NumberDestType, destValue: string) => {
-    if (destType === 'extension') {
-      return extensionOptions.find((option) => option.value === destValue)?.label || `Extension ${destValue}`
-    }
-    if (destType === 'hangup') return 'Hangup'
-    return null
-  }, [extensionOptions])
-
-  const numbers = useMemo(() => {
-    if (!numbersData?.numbers) return []
-    return [...numbersData.numbers]
-      .map((number) => ({
-        ...number,
-        destinationLabel: labelForDestination(number.destType, number.destValue),
-      }))
-      .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
-  }, [numbersData, labelForDestination])
-
-  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [notification, setNotification] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null)
   const [isCreating, setIsCreating] = useState(false)
-  const [editTarget, setEditTarget] = useState<PhoneNumberRecord | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<PhoneNumberRecord | null>(null)
+  const [editTarget, setEditTarget] = useState<PhoneNumber | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<PhoneNumber | null>(null)
   const [form, setForm] = useState<NumberForm>(emptyForm)
   const [modalError, setModalError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+
+  const otherMain = numbers.find((n) => n.type === 'main' && n.id !== editTarget?.id) || null
+  const replacedDirect = form.type === 'direct' && form.extensionId
+    ? numbers.find((n) => n.type === 'direct' && n.extensionId === form.extensionId && n.id !== editTarget?.id) || null
+    : null
 
   useEffect(() => {
     if (notification) {
@@ -113,19 +89,18 @@ export default function NumbersView() {
   }, [status, isUserLoading, isPermsLoading, isAllowed, router])
 
   const handleOpenCreate = useCallback(() => {
-    setForm(emptyForm)
+    setForm({ ...emptyForm, type: numbers.some((n) => n.type === 'main') ? 'direct' : 'main' })
     setModalError(null)
     setIsCreating(true)
-  }, [])
+  }, [numbers])
 
-  const handleOpenEdit = useCallback((number: PhoneNumberRecord) => {
+  const handleOpenEdit = useCallback((number: PhoneNumber) => {
     setForm({
-      number: number.number,
-      type: number.type,
+      number: formatPhoneNumber(number.number),
+      label: number.label,
       siteId: number.siteId || '',
-      description: number.description || '',
-      destType: number.destType || 'none',
-      destValue: number.destValue || '',
+      type: number.type,
+      extensionId: number.extensionId || '',
     })
     setModalError(null)
     setEditTarget(number)
@@ -136,6 +111,10 @@ export default function NumbersView() {
     setEditTarget(null)
   }, [])
 
+  const handleTypeChange = useCallback((type: PhoneNumberType) => {
+    setForm((prev) => ({ ...prev, type, extensionId: type === 'fax' ? '' : prev.extensionId }))
+  }, [])
+
   const handleSave = useCallback(async () => {
     setModalError(null)
     if (!form.number.trim()) {
@@ -143,55 +122,39 @@ export default function NumbersView() {
       return
     }
 
-    if (form.destType === 'extension' && !form.destValue) {
-      setModalError('Select a destination extension.')
-      return
-    }
-
     setIsSaving(true)
     try {
-      const assigned = form.destType !== 'none'
-      const payload = {
+      const params = {
         number: form.number.trim(),
-        type: form.type,
+        label: form.label.trim(),
         siteId: form.siteId || null,
-        description: assigned ? (form.description.trim() || null) : null,
-        destType: form.destType,
-        destValue: form.destType === 'extension' ? form.destValue : '',
+        type: form.type,
+        extensionId: form.type === 'fax' ? null : form.extensionId || null,
       }
-
-      if (isCreating) {
-        await createMutation.mutateAsync(payload)
-        setNotification({
-          type: 'success',
-          message: assigned
-            ? `Number ${payload.number} saved and routed.`
-            : `Number ${payload.number} saved as unassigned.`,
-        })
-      } else if (editTarget) {
-        await updateMutation.mutateAsync({ id: editTarget.id, params: payload })
-        setNotification({
-          type: 'success',
-          message: assigned
-            ? `Number ${payload.number} updated and routed.`
-            : `Number ${payload.number} updated and left unassigned.`,
-        })
-      }
-
+      const res = editTarget
+        ? await updateMutation.mutateAsync({ id: editTarget.id, params })
+        : await createMutation.mutateAsync(params)
+      setNotification({
+        type: res.warning ? 'info' : 'success',
+        message: res.warning || `Number ${params.number} ${editTarget ? 'updated' : 'added'}.`,
+      })
       handleCloseModal()
     } catch (e) {
       setModalError(apiErrorMessage(e, 'Failed to save number.'))
     } finally {
       setIsSaving(false)
     }
-  }, [form, isCreating, editTarget, createMutation, updateMutation, handleCloseModal])
+  }, [form, editTarget, createMutation, updateMutation, handleCloseModal])
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return
     try {
-      await deleteMutation.mutateAsync(deleteTarget.id)
+      const res = await deleteMutation.mutateAsync(deleteTarget.id)
       setDeleteTarget(null)
-      setNotification({ type: 'success', message: `Number ${deleteTarget.number} deleted.` })
+      setNotification({
+        type: res.warning ? 'info' : 'success',
+        message: res.warning || `Number ${formatPhoneNumber(deleteTarget.number)} deleted.`,
+      })
     } catch (e) {
       setNotification({ type: 'error', message: apiErrorMessage(e, 'Failed to delete number.') })
     }
@@ -203,6 +166,17 @@ export default function NumbersView() {
 
   const showModal = isCreating || editTarget !== null
   const errorMsg = listError ? apiErrorMessage(listError, 'Failed to load numbers.') : null
+  const ringsLabel = (number: PhoneNumber) => {
+    const ext = number.extensionId ? extensionById.get(number.extensionId) : null
+    return ext ? extensionLabel(ext) : null
+  }
+  const callerIdLabel = (number: PhoneNumber) =>
+    [
+      ...number.callerIdFor.extensions.map((e) => extensionLabel(e)),
+      ...number.callerIdFor.routes.map((r) => r.name),
+    ].join(', ')
+  const deleteRings = deleteTarget ? ringsLabel(deleteTarget) : null
+  const deleteCallerId = deleteTarget ? callerIdLabel(deleteTarget) : ''
 
   return (
     <>
@@ -211,7 +185,7 @@ export default function NumbersView() {
           <div>
             <h1 className="page-title">Numbers</h1>
             <p className="page-subtitle">
-              {numbersData ? `${numbersData.totalCount} number${numbersData.totalCount !== 1 ? 's' : ''}` : ''}
+              {numbersData ? `${numbers.length} number${numbers.length !== 1 ? 's' : ''}` : ''}
             </p>
           </div>
           <div className="header-actions">
@@ -227,7 +201,7 @@ export default function NumbersView() {
         ) : numbers.length === 0 && !errorMsg ? (
           <div className="empty-state">
             <p>No numbers found.</p>
-            <p className="empty-hint">Create your first number. Leave it unassigned, or choose a destination to create its inbound route on the Asterisk tenant.</p>
+            <p className="empty-hint">Add your company&apos;s phone numbers, then choose which extension each one rings.</p>
           </div>
         ) : (
           <div className="table-wrap">
@@ -235,31 +209,26 @@ export default function NumbersView() {
               <thead>
                 <tr>
                   <th>Number</th>
+                  <th>Label</th>
                   <th>Type</th>
                   <th>Site</th>
-                  <th>Description</th>
-                  <th>Destination</th>
-                  <th>Status</th>
+                  <th>Incoming Calls</th>
+                  <th>Caller ID For</th>
                   <th style={{ textAlign: 'center', width: 110 }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {numbers.map((number) => {
-                  const description = number.description || '\u2014'
-                  const destination = number.destinationLabel || '\u2014'
-
+                  const rings = ringsLabel(number) || '\u2014'
+                  const callerId = callerIdLabel(number) || '\u2014'
                   return (
                     <tr key={number.id}>
-                      <td className="ext-number">{number.number}</td>
-                      <td className="text-cell">{number.type === 'primary' ? 'Primary' : 'Additional'}</td>
-                      <td className="text-cell">{number.siteName || '\u2014'}</td>
-                      <td className="text-cell" title={description}>{description}</td>
-                      <td className="text-cell" title={destination}>{destination}</td>
-                      <td className="text-cell">
-                        <span className={`status-badge ${number.isAssigned ? 'status-online' : 'status-offline'}`}>
-                          {number.isAssigned ? 'Assigned' : 'Unassigned'}
-                        </span>
-                      </td>
+                      <td className="ext-number">{formatPhoneNumber(number.number)}</td>
+                      <td className="text-cell" title={number.label}>{number.label || '\u2014'}</td>
+                      <td className="text-cell">{PHONE_NUMBER_TYPE_LABELS[number.type]}</td>
+                      <td className="text-cell">{siteName(number.siteId) || '\u2014'}</td>
+                      <td className="text-cell" title={rings}>{rings}</td>
+                      <td className="text-cell" title={callerId}>{callerId}</td>
                       <td>
                         <div className="actions-cell">
                           {canEdit && (
@@ -286,7 +255,7 @@ export default function NumbersView() {
       {showModal && (
         <div className="modal-overlay" onClick={handleCloseModal}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2 className="modal-title">{isCreating ? 'New Number' : `Edit Number ${editTarget?.number}`}</h2>
+            <h2 className="modal-title">{isCreating ? 'New Number' : `Edit Number ${formatPhoneNumber(editTarget?.number || '')}`}</h2>
             {modalError && <div className="notification error" style={{ marginBottom: 12 }}>{modalError}</div>}
 
             <div className="modal-field">
@@ -294,10 +263,22 @@ export default function NumbersView() {
               <input
                 type="text"
                 className="text-input"
-                placeholder="e.g. 18005551234"
+                placeholder="e.g. +1 717 555 0100"
                 value={form.number}
                 onChange={(e) => setForm((prev) => ({ ...prev, number: e.target.value }))}
                 autoFocus
+              />
+              <span className="field-hint">A 10-digit number is saved as a US/Canada number (+1). Include the country code for others.</span>
+            </div>
+
+            <div className="modal-field">
+              <label>Label</label>
+              <input
+                type="text"
+                className="text-input"
+                placeholder="e.g. Front desk"
+                value={form.label}
+                onChange={(e) => setForm((prev) => ({ ...prev, label: e.target.value }))}
               />
             </div>
 
@@ -306,12 +287,19 @@ export default function NumbersView() {
               <select
                 className="text-input"
                 value={form.type}
-                onChange={(e) => setForm((prev) => ({ ...prev, type: e.target.value as NumberForm['type'] }))}
+                onChange={(e) => handleTypeChange(e.target.value as PhoneNumberType)}
               >
-                {NUMBER_TYPES.map((type) => (
-                  <option key={type.value} value={type.value}>{type.label}</option>
+                {PHONE_NUMBER_TYPES.map((type) => (
+                  <option key={type} value={type} disabled={type === 'main' && !!otherMain}>
+                    {type === 'main' && otherMain
+                      ? `Main (currently ${formatPhoneNumber(otherMain.number)})`
+                      : PHONE_NUMBER_TYPE_LABELS[type]}
+                  </option>
                 ))}
               </select>
+              {otherMain && form.type !== 'main' && (
+                <span className="field-hint">One Main number per account. To make this the Main number, change {formatPhoneNumber(otherMain.number)} to another type first.</span>
+              )}
             </div>
 
             <div className="modal-field">
@@ -328,46 +316,51 @@ export default function NumbersView() {
               </select>
             </div>
 
-            <div className="modal-field">
-              <label>Description</label>
-              <input
-                type="text"
-                className="text-input"
-                placeholder="e.g. Main inbound line"
-                value={form.description}
-                onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-              />
-            </div>
-
-            <div className="modal-field">
-              <label>Destination</label>
-              <select
-                className="text-input"
-                value={form.destType}
-                onChange={(e) => setForm((prev) => ({ ...prev, destType: e.target.value as NumberDestType, destValue: '' }))}
-              >
-                {DEST_TYPES.map((dest) => (
-                  <option key={dest.value} value={dest.value}>{dest.label}</option>
-                ))}
-              </select>
-            </div>
-
-            {form.destType === 'extension' && (
+            {form.type === 'fax' ? (
               <div className="modal-field">
-                <label>Destination Extension</label>
+                <span className="field-hint">{ROUTING_HINTS.fax}</span>
+              </div>
+            ) : (
+              <div className="modal-field">
+                <label>{form.type === 'direct' ? 'Assigned to Extension' : 'Incoming Calls Go To'}</label>
                 <select
                   className="text-input"
-                  value={form.destValue}
-                  onChange={(e) => setForm((prev) => ({ ...prev, destValue: e.target.value }))}
+                  value={form.extensionId}
+                  onChange={(e) => setForm((prev) => ({ ...prev, extensionId: e.target.value }))}
                 >
-                  <option value="">Select an extension…</option>
-                  {extensionOptions.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
+                  <option value="">{form.type === 'direct' ? 'Unassigned' : 'Not routed'}</option>
+                  {extensions.map((ext) => (
+                    <option key={ext.id} value={ext.id}>
+                      {extensionLabel(ext)} — {EXTENSION_TYPE_LABELS[ext.type]}
+                    </option>
                   ))}
                 </select>
+                <span className="field-hint">{ROUTING_HINTS[form.type]}</span>
+                {replacedDirect && (
+                  <span className="field-warning">
+                    Extension {extensionById.get(form.extensionId)?.extension} already has {formatPhoneNumber(replacedDirect.number)}. Saving unassigns it.
+                  </span>
+                )}
               </div>
             )}
-            <span className="field-hint">Leave the destination unassigned to keep this number in the database only. Choosing a destination creates or updates its inbound route on the Asterisk tenant.</span>
+
+            {editTarget && (
+              <div className="modal-field">
+                <label>Used for Outbound Caller ID By</label>
+                {callerIdLabel(editTarget) ? (
+                  <ul className="usage-list">
+                    {editTarget.callerIdFor.extensions.map((e) => (
+                      <li key={e.id}>Extension {extensionLabel(e)}</li>
+                    ))}
+                    {editTarget.callerIdFor.routes.map((r) => (
+                      <li key={r.id}>Outbound route {r.name}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="field-hint">Nothing uses this number as caller ID.</span>
+                )}
+              </div>
+            )}
 
             <div className="modal-actions">
               <button className="ghost-btn" onClick={handleCloseModal}>Cancel</button>
@@ -386,7 +379,9 @@ export default function NumbersView() {
           <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
             <h2 className="modal-title">Delete Number</h2>
             <p className="modal-body">
-              Are you sure you want to delete number <strong>{deleteTarget.number}</strong>? If it currently has an inbound route on the Asterisk tenant, that route will be removed too.
+              Are you sure you want to delete <strong>{formatPhoneNumber(deleteTarget.number)}</strong>?
+              {deleteRings && <> Incoming calls to it will stop ringing {deleteRings}.</>}
+              {deleteCallerId && <> {deleteCallerId} will fall back to their default caller ID.</>}
             </p>
             <div className="modal-actions">
               <button className="ghost-btn" onClick={() => setDeleteTarget(null)}>Cancel</button>
@@ -413,6 +408,7 @@ export default function NumbersView() {
         .notification { padding: 10px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
         .notification.success { background: #dbf5e0; color: #1a7f37; border: 1px solid #a3d9b1; }
         .notification.error { background: #fce8e6; color: #c0362c; border: 1px solid #f0b8b4; }
+        .notification.info { background: #e7f0fd; color: #1b4b91; border: 1px solid #b3cdf5; }
         .loading-state { text-align: center; padding: 48px 0; color: #787774; font-size: 14px; }
         .empty-state { text-align: center; padding: 48px 0; color: #787774; }
         .empty-state p { margin: 0 0 6px; font-size: 14px; }
@@ -423,11 +419,8 @@ export default function NumbersView() {
         .ext-table td { padding: 10px 14px; border-bottom: 1px solid #f1f1ef; color: #37352f; }
         .ext-table tbody tr:last-child td { border-bottom: none; }
         .ext-table tbody tr:hover { background: #fafaf9; }
-        .ext-number { font-weight: 600; font-variant-numeric: tabular-nums; }
+        .ext-number { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .text-cell { font-size: 12px; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-        .status-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 3px; font-size: 12px; font-weight: 400; letter-spacing: 0; white-space: nowrap; line-height: 1.4; border: none; }
-        .status-badge.status-online { background-color: var(--app-accent-soft-bg); color: var(--app-accent-hover); }
-        .status-badge.status-offline { background-color: rgba(55, 53, 47, 0.09); color: #37352f; }
         .actions-cell { display: flex; align-items: center; justify-content: center; gap: 1px; }
         .icon-action { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; border: none; background: none; color: #5f5e59; cursor: pointer; transition: background 0.15s, color 0.15s; }
         .icon-action:hover:not(:disabled) { background: var(--app-accent-soft-bg); color: var(--app-accent); }
@@ -443,6 +436,8 @@ export default function NumbersView() {
         .text-input { width: 100%; border: 1px solid #e9e9e7; border-radius: 7px; padding: 9px 12px; background: #fff; font-size: 13px; color: #37352f; box-sizing: border-box; font-family: inherit; }
         .text-input:focus { outline: none; border-color: var(--app-accent); box-shadow: 0 0 0 2px var(--app-accent-ring); }
         .field-hint { display: block; font-size: 11px; color: #a5a5a0; margin-top: 4px; }
+        .field-warning { display: block; font-size: 11px; color: #b35c00; margin-top: 4px; }
+        .usage-list { margin: 0; padding-left: 18px; font-size: 13px; color: #37352f; line-height: 1.6; }
         .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
         .delete-btn-confirm { padding: 8px 18px; background: #c0362c; color: #fff; border: none; border-radius: 7px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; }
         .delete-btn-confirm:hover:not(:disabled) { background: #a22e25; }

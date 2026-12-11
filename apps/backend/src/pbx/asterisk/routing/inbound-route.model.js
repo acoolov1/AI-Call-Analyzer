@@ -88,6 +88,18 @@ export class AsteriskInboundRoute {
     return res.rows.length ? res.rows[0].tenant_id : null;
   }
 
+  /** Every route on any tenant of `serverId` (inbound DIDs share the box's system trunks). */
+  static async listOnServer(serverId) {
+    const res = await asteriskQuery(
+      `SELECT ir.id, ir.tenant_id, ir.did, ir.cid, ir.description, ir.dest_type, ir.dest_value, ir.created_at, ir.updated_at
+         FROM inbound_routes ir
+         JOIN tenants t ON t.id = ir.tenant_id
+        WHERE t.server_id = $1`,
+      [serverId]
+    );
+    return res.rows.map(mapRoute);
+  }
+
   /** Routes in the tenant that send calls to `extension`. */
   static async listByExtension(tenantId, extension) {
     const res = await asteriskQuery(

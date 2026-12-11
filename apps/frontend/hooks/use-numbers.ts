@@ -1,14 +1,21 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import apiClient from '@/lib/api-client'
 import { useTenantScope } from './use-tenant-scope'
 import { buildApiUrl } from '@/lib/api-helpers'
-import type { NumbersListResponse, SaveNumberParams } from '@wisecall/types'
+import type { NumbersListResponse, PhoneNumberInput } from '@wisecall/types'
 
 const BASE = '/api/v1/integrations/asterisk/numbers'
 
-export function useNumbersList() {
+// Extensions show their direct number and routes their caller ID, both read from numbers.
+function invalidateNumberViews(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
+  queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
+  queryClient.invalidateQueries({ queryKey: ['asterisk-outbound-routes'] })
+}
+
+export function useNumbersList(options?: { enabled?: boolean }) {
   const scope = useTenantScope()
 
   return useQuery<NumbersListResponse>({
@@ -17,6 +24,7 @@ export function useNumbersList() {
       const { data } = await apiClient.get(buildApiUrl(BASE, scope))
       return data.data
     },
+    enabled: options?.enabled ?? true,
     retry: 1,
     refetchOnWindowFocus: false,
   })
@@ -27,14 +35,11 @@ export function useCreateNumber() {
   const scope = useTenantScope()
 
   return useMutation({
-    mutationFn: async (params: SaveNumberParams) => {
+    mutationFn: async (params: PhoneNumberInput) => {
       const { data } = await apiClient.post(buildApiUrl(BASE, scope), params)
-      return data.data
+      return data as { data: unknown; warning?: string }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
-      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
-    },
+    onSuccess: () => invalidateNumberViews(queryClient),
   })
 }
 
@@ -43,14 +48,11 @@ export function useUpdateNumber() {
   const scope = useTenantScope()
 
   return useMutation({
-    mutationFn: async ({ id, params }: { id: string; params: SaveNumberParams }) => {
+    mutationFn: async ({ id, params }: { id: string; params: PhoneNumberInput }) => {
       const { data } = await apiClient.put(buildApiUrl(`${BASE}/${id}`, scope), params)
-      return data.data
+      return data as { data: unknown; warning?: string }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
-      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
-    },
+    onSuccess: () => invalidateNumberViews(queryClient),
   })
 }
 
@@ -61,11 +63,8 @@ export function useDeleteNumber() {
   return useMutation({
     mutationFn: async (id: string) => {
       const { data } = await apiClient.delete(buildApiUrl(`${BASE}/${id}`, scope))
-      return data.data
+      return data as { warning?: string }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
-      queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
-    },
+    onSuccess: () => invalidateNumberViews(queryClient),
   })
 }

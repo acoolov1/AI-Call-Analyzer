@@ -172,9 +172,10 @@ function buildTrunkPjsip(owner, trunks) {
 
 /**
  * Build the per-tenant trunk dialplan file: a landing context per distinct trunk context.
- * For now each is a safe catch-all (Inbound Routes will later add specific DID extens to
- * the SAME context — Asterisk merges same-named contexts across files, and specific
- * patterns win over the `_X.` fallback).
+ * Numbers and inbound routes add specific DID extens to the SAME context (Asterisk merges
+ * same-named contexts across files, and specific patterns win over the `_X.` fallback).
+ * Numbers are matched as E.164 digits, so a DID delivered as +E.164 or as a 10-digit North
+ * American number is rewritten to that form first.
  */
 function buildTrunkDialplan(owner, trunks) {
   let out = `${HEADER}; Trunk inbound landing contexts for ${ownerDesc(owner)}\n`;
@@ -182,7 +183,9 @@ function buildTrunkDialplan(owner, trunks) {
   if (!contexts.size) contexts.add(owner.defaultContext);
   for (const ctx of contexts) {
     out += `\n[${ctx}]\n`;
-    out += `; Inbound calls from provider trunks land here. Add DIDs via Inbound Routes.\n`;
+    out += `; Inbound calls from provider trunks land here.\n`;
+    out += `exten => _+X.,1,Goto(\${EXTEN:1},1)\n`;
+    out += `exten => _NXXNXXXXXX,1,Goto(1\${EXTEN},1)\n`;
     out += `exten => _X.,1,NoOp(wisecall ${owner.label} inbound ${ctx} - no route for \${EXTEN})\n`;
     out += ` same => n,Hangup(1)\n`;
     out += `exten => s,1,NoOp(wisecall ${owner.label} inbound ${ctx} - no DID)\n`;
