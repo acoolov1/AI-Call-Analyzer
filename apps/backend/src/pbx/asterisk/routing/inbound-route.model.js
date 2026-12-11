@@ -1,4 +1,5 @@
 import { asteriskQuery } from '../db.js';
+import { isDestinationType } from './destinations.js';
 
 /**
  * Inbound route model for the Asterisk integration. One row = a DID (+ optional CallerID
@@ -9,8 +10,6 @@ import { asteriskQuery } from '../db.js';
  *
  * DB is the source of truth — clean typed rows in the separate wisecall_asterisk DB.
  */
-
-const DEST_TYPES = new Set(['extension', 'hangup']);
 
 function mapRoute(row) {
   if (!row) return null;
@@ -40,7 +39,7 @@ function toColumns(input, { partial = false } = {}) {
   if (input.description !== undefined) set('description', String(input.description || '').trim());
   if (input.destType !== undefined) {
     const t = String(input.destType).trim().toLowerCase();
-    set('dest_type', DEST_TYPES.has(t) ? t : 'extension');
+    set('dest_type', isDestinationType(t) ? t : 'extension');
   }
   if (input.destValue !== undefined) set('dest_value', String(input.destValue || '').trim());
   if (!partial) {

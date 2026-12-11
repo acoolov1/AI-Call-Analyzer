@@ -163,7 +163,7 @@ function sanitizeToken(value) {
  * Build the inbound DID file. Each DID is emitted into BOTH the tenant's own landing context
  * and the shared system-trunk context, so it routes regardless of which trunk delivered it
  * (DID uniqueness across numbers, routes and tenants is enforced by the controllers).
- *   numbers: [{ did, extension }]                 numbers routed on the Numbers page
+ *   numbers: [{ did, destType, destValue }]       numbers routed on the Numbers page
  *   inbound: [{ did, cid, destType, destValue }]  raw inbound routes
  */
 function buildInbound(tenant, numbers, inbound) {
@@ -186,7 +186,7 @@ function buildInbound(tenant, numbers, inbound) {
   };
 
   const routes = [
-    ...numbers.map((n) => ({ did: n.did, cid: '', destType: 'extension', destValue: n.extension })),
+    ...numbers.map((n) => ({ ...n, cid: '' })),
     ...inbound,
   ].filter((r) => sanitizeToken(r.did));
 

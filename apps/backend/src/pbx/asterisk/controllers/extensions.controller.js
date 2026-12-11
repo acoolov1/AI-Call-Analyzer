@@ -4,7 +4,7 @@ import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
-import { parseCallerIdNumberId, parseDirectNumberId } from '../numbers/number.service.js';
+import { parseCallerIdNumberId, parseOwnedNumberId, numberFitsExtension } from '../numbers/number.service.js';
 import { getExtensionStatuses } from '../extensions/extension.service.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { enableWebphone, disableWebphone, buildWebphoneCredentials, getGlobalWebphoneConfig } from '../webphone/webphone.service.js';
@@ -18,13 +18,14 @@ import { hasPermission, requirePermission } from '../../../utils/require-permiss
 import { logger } from '../../../utils/logger.ts';
 
 // Extension types. These drive both the type grouping on the Extensions
-// page and the per-type permission keys (extensions.users|departments|common_area|rooms).
-const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room'];
+// page and the per-type permission keys (extensions.users|departments|common_area|rooms|fax).
+const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room', 'fax'];
 const EXTENSION_TYPE_PERMISSION_SEGMENTS = {
   user: 'users',
   department: 'departments',
   common_area: 'common_area',
   room: 'rooms',
+  fax: 'fax',
 };
 
 function normalizeExtensionType(type) {
@@ -256,8 +257,9 @@ export class AsteriskExtensionController {
         throw new BadRequestError(`Tenant extension limit (${maxExt}) reached.`);
       }
 
-      // Voicemail: when enabled, a numeric PIN is required (lands in voicemail.conf).
-      const voicemailEnabled = Boolean(b.voicemailEnabled);
+      // Voicemail: when enabled, a numeric PIN is required (lands in voicemail.conf). A fax
+      // machine has no mailbox: voicemail would answer fax calls it didn't pick up.
+      const voicemailEnabled = type !== 'fax' && Boolean(b.voicemailEnabled);
       const voicemailPin = String(b.voicemailPin || '').trim();
       if (voicemailEnabled && !/^\d{3,10}$/.test(voicemailPin)) {
         throw new BadRequestError('Voicemail PIN must be 3 to 10 digits when voicemail is enabled.');
@@ -280,7 +282,7 @@ export class AsteriskExtensionController {
       // Class of Service (optional): must be one of the tenant's classes; null = default.
       const cosId = await resolveCosId(tenant.id, b.cosId);
       const outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
-      const directNumberId = await parseDirectNumberId(tenant.id, b.directNumberId);
+      const assignedNumberId = await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: null, type });
 
       let created = await AsteriskExtension.create({
         tenantId: tenant.id,
@@ -300,8 +302,8 @@ export class AsteriskExtensionController {
         codecs: b.codecs,
         transport: transport || null,
       });
-      if (directNumberId) {
-        await AsteriskNumber.setDirectNumber(created.id, directNumberId);
+      if (assignedNumberId) {
+        await AsteriskNumber.setOwnedNumber(created.id, assignedNumberId);
         created = await AsteriskExtension.getById(created.id);
       }
 
@@ -327,7 +329,7 @@ export class AsteriskExtensionController {
 
   /**
    * PATCH /integrations/asterisk/extensions/:id — edit an extension.
-   * Editable: type, assignedUserId, displayName, email, outboundNumberId, directNumberId, voicemail(+pin),
+   * Editable: type, assignedUserId, displayName, email, outboundNumberId, assignedNumberId, voicemail(+pin),
    * transport + password (primary device). Changing `type` requires per-type edit on BOTH
    * the old and new type. Re-applies to Asterisk only when a field that affects generated
    * config (display/voicemail/transport/password) changed; pure UI metadata (type/assigned
@@ -362,10 +364,21 @@ export class AsteriskExtensionController {
       if (b.displayName !== undefined) patch.displayName = String(b.displayName || '');
       if (b.email !== undefined) patch.email = String(b.email || '') || null;
       if (b.outboundNumberId !== undefined) patch.outboundNumberId = await parseCallerIdNumberId(tenant.id, b.outboundNumberId);
-      const directNumberId = b.directNumberId !== undefined
-        ? await parseDirectNumberId(tenant.id, b.directNumberId, ext.id)
-        : ext.directNumberId;
-      const directNumberChanged = directNumberId !== ext.directNumberId;
+      const assignedNumberId = b.assignedNumberId !== undefined
+        ? await parseOwnedNumberId(tenant.id, b.assignedNumberId, { id: ext.id, type: effectiveType })
+        : ext.assignedNumberId;
+      const assignedNumberChanged = assignedNumberId !== ext.assignedNumberId;
+      if (effectiveType !== ext.type) {
+        const kept = (await AsteriskNumber.listRoutedTo(ext.id))
+          .filter((n) => n.id !== ext.assignedNumberId || !assignedNumberChanged);
+        const misfits = kept.filter((n) => !numberFitsExtension(n.type, effectiveType));
+        if (misfits.length) {
+          throw new BadRequestError(
+            `${misfits.map((n) => n.number).join(', ')} can't ring a ${effectiveType === 'fax' ? 'fax' : 'non-fax'} ` +
+            'extension. Point those numbers somewhere else first.'
+          );
+        }
+      }
       if (b.cosId !== undefined) patch.cosId = await resolveCosId(tenant.id, b.cosId);
 
       if (b.voicemailEnabled !== undefined) {
@@ -388,6 +401,10 @@ export class AsteriskExtensionController {
         }
         patch.voicemailPin = pin || null;
       }
+      if (effectiveType === 'fax' && (ext.voicemailEnabled || patch.voicemailEnabled)) {
+        patch.voicemailEnabled = false;
+        patch.voicemailPin = null;
+      }
 
       if (b.transport !== undefined) {
         const transport = String(b.transport || '').trim().toLowerCase();
@@ -402,8 +419,8 @@ export class AsteriskExtensionController {
 
       let updated = await AsteriskExtension.update(ext.id, patch);
       if (newSecret) await AsteriskExtension.setSecret(ext.id, newSecret);
-      if (directNumberChanged) {
-        await AsteriskNumber.setDirectNumber(ext.id, directNumberId);
+      if (assignedNumberChanged) {
+        await AsteriskNumber.setOwnedNumber(ext.id, assignedNumberId);
         updated = await AsteriskExtension.getById(ext.id);
       }
       // Leaving the 'user' type drops the webphone device along with the assigned user.
@@ -412,7 +429,7 @@ export class AsteriskExtensionController {
         : false;
 
       // Only reload Asterisk when the change affects generated config.
-      const needsApply = Boolean(newSecret) || webphoneRemoved || directNumberChanged ||
+      const needsApply = Boolean(newSecret) || webphoneRemoved || assignedNumberChanged ||
         ['displayName', 'email', 'outboundNumberId', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
           .some((k) => k in patch);
       if (needsApply) {

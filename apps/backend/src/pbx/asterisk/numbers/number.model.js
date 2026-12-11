@@ -1,13 +1,15 @@
 import { asteriskQuery, getAsteriskPool } from '../db.js';
 
 /**
- * A tenant's phone numbers (E.164). A number routed to an extension rings it on inbound
- * calls; a 'direct' number routed to an extension is also that extension's caller ID; the
- * single 'main' number is the tenant's default outbound caller ID. An extension has at most
- * one direct number, so routing a direct number to an extension releases the one it had.
+ * A tenant's phone numbers (E.164). `destType` says where inbound calls go (see
+ * routing/destinations.js; null = not routed), with `extensionId` set for 'extension'.
+ * An extension owns at most one number — a Direct number, or a Fax number for a fax
+ * extension — which is also its caller ID; the single 'main' number is the tenant's default
+ * outbound caller ID. Assigning an owned number to an extension releases the one it had.
  */
 
 export const NUMBER_TYPES = ['main', 'direct', 'fax', 'toll_free'];
+export const OWNED_NUMBER_TYPES = ['direct', 'fax'];
 
 function mapNumber(row) {
   return {
@@ -17,6 +19,7 @@ function mapNumber(row) {
     label: row.label || '',
     siteId: row.site_id || null,
     type: row.type,
+    destType: row.dest_type || null,
     extensionId: row.extension_id || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -24,7 +27,7 @@ function mapNumber(row) {
 }
 
 const SELECT = `
-  SELECT id, tenant_id, number, label, site_id, type, extension_id, created_at, updated_at
+  SELECT id, tenant_id, number, label, site_id, type, dest_type, extension_id, created_at, updated_at
   FROM numbers
 `;
 
@@ -43,12 +46,16 @@ async function inTransaction(work) {
   }
 }
 
-async function releaseDirectNumber(client, extensionId, keepId) {
+async function releaseOwnedNumber(client, extensionId, keepId) {
   await client.query(
-    `UPDATE numbers SET extension_id = NULL, updated_at = NOW()
-      WHERE type = 'direct' AND extension_id = $1 AND id IS DISTINCT FROM $2`,
-    [extensionId, keepId]
+    `UPDATE numbers SET dest_type = NULL, extension_id = NULL, updated_at = NOW()
+      WHERE type = ANY($3::text[]) AND extension_id = $1 AND id IS DISTINCT FROM $2`,
+    [extensionId, keepId, OWNED_NUMBER_TYPES]
   );
+}
+
+function ownsExtension(input) {
+  return OWNED_NUMBER_TYPES.includes(input.type) && input.extensionId;
 }
 
 export class AsteriskNumber {
@@ -79,17 +86,15 @@ export class AsteriskNumber {
   }
 
   /**
-   * input: { tenantId, number, label, siteId, type, extensionId }
+   * input: { tenantId, number, label, siteId, type, destType, extensionId }
    */
   static async create(input) {
     const id = await inTransaction(async (client) => {
-      if (input.type === 'direct' && input.extensionId) {
-        await releaseDirectNumber(client, input.extensionId, null);
-      }
+      if (ownsExtension(input)) await releaseOwnedNumber(client, input.extensionId, null);
       const res = await client.query(
-        `INSERT INTO numbers (tenant_id, number, label, site_id, type, extension_id)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [input.tenantId, input.number, input.label, input.siteId, input.type, input.extensionId]
+        `INSERT INTO numbers (tenant_id, number, label, site_id, type, dest_type, extension_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [input.tenantId, input.number, input.label, input.siteId, input.type, input.destType, input.extensionId]
       );
       return res.rows[0].id;
     });
@@ -99,27 +104,27 @@ export class AsteriskNumber {
   /** Full replace of the editable fields. */
   static async update(id, input) {
     await inTransaction(async (client) => {
-      if (input.type === 'direct' && input.extensionId) {
-        await releaseDirectNumber(client, input.extensionId, id);
-      }
+      if (ownsExtension(input)) await releaseOwnedNumber(client, input.extensionId, id);
       await client.query(
         `UPDATE numbers
-            SET number = $1, label = $2, site_id = $3, type = $4, extension_id = $5, updated_at = NOW()
-          WHERE id = $6`,
-        [input.number, input.label, input.siteId, input.type, input.extensionId, id]
+            SET number = $1, label = $2, site_id = $3, type = $4, dest_type = $5, extension_id = $6,
+                updated_at = NOW()
+          WHERE id = $7`,
+        [input.number, input.label, input.siteId, input.type, input.destType, input.extensionId, id]
       );
     });
     return AsteriskNumber.getById(id);
   }
 
-  /** Make `numberId` (a direct number, or null for none) the extension's direct number. */
-  static async setDirectNumber(extensionId, numberId) {
+  /** Make `numberId` (a Direct or Fax number, or null for none) the extension's own number. */
+  static async setOwnedNumber(extensionId, numberId) {
     await inTransaction(async (client) => {
-      await releaseDirectNumber(client, extensionId, numberId);
+      await releaseOwnedNumber(client, extensionId, numberId);
       if (numberId) {
         await client.query(
-          `UPDATE numbers SET extension_id = $1, updated_at = NOW() WHERE id = $2 AND type = 'direct'`,
-          [extensionId, numberId]
+          `UPDATE numbers SET dest_type = 'extension', extension_id = $1, updated_at = NOW()
+            WHERE id = $2 AND type = ANY($3::text[])`,
+          [extensionId, numberId, OWNED_NUMBER_TYPES]
         );
       }
     });

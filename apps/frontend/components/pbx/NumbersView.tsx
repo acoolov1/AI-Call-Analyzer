@@ -12,9 +12,10 @@ import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useNumbersList, useCreateNumber, useUpdateNumber, useDeleteNumber } from '@/hooks/use-numbers'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import { PHONE_NUMBER_TYPES } from '@wisecall/types'
-import type { PhoneNumber, PhoneNumberType } from '@wisecall/types'
+import type { AsteriskExtensionType, AsteriskInboundDestType, PhoneNumber, PhoneNumberType } from '@wisecall/types'
 import { PHONE_NUMBER_TYPE_LABELS, formatPhoneNumber } from '@/lib/phone-numbers'
 import { EXTENSION_TYPE_LABELS, extensionLabel, sortByExtension } from '@/lib/extensions'
+import { DESTINATION_OPTIONS, destinationLabel } from '@/lib/destinations'
 import { apiErrorMessage } from '@/lib/api-errors'
 
 interface NumberForm {
@@ -22,16 +23,23 @@ interface NumberForm {
   label: string
   siteId: string
   type: PhoneNumberType
+  destType: AsteriskInboundDestType | ''
   extensionId: string
 }
 
-const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct', extensionId: '' }
+const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct', destType: '', extensionId: '' }
+
+// Direct and Fax numbers belong to one extension; Main and Toll-free go to any destination.
+const isOwnedType = (type: PhoneNumberType) => type === 'direct' || type === 'fax'
+
+// Fax numbers ring fax extensions only, and fax extensions only take fax numbers.
+const fitsExtension = (type: PhoneNumberType, extType: AsteriskExtensionType) => (type === 'fax') === (extType === 'fax')
 
 const ROUTING_HINTS: Record<PhoneNumberType, string> = {
   main: 'The Main number is the account’s default outbound caller ID.',
   direct: 'Calls to this number ring the extension, and it becomes the extension’s outbound caller ID.',
-  toll_free: 'Calls to this number ring the extension.',
-  fax: 'Fax delivery is coming soon. Fax numbers don’t ring an extension.',
+  toll_free: 'Where calls to this number go.',
+  fax: 'Calls to this number ring the fax extension, and it becomes the fax extension’s caller ID.',
 }
 
 export default function NumbersView() {
@@ -69,9 +77,10 @@ export default function NumbersView() {
   const [isSaving, setIsSaving] = useState(false)
 
   const otherMain = numbers.find((n) => n.type === 'main' && n.id !== editTarget?.id) || null
-  const replacedDirect = form.type === 'direct' && form.extensionId
-    ? numbers.find((n) => n.type === 'direct' && n.extensionId === form.extensionId && n.id !== editTarget?.id) || null
+  const replacedOwned = isOwnedType(form.type) && form.extensionId
+    ? numbers.find((n) => isOwnedType(n.type) && n.extensionId === form.extensionId && n.id !== editTarget?.id) || null
     : null
+  const destinationExtensions = extensions.filter((e) => fitsExtension(form.type, e.type))
 
   useEffect(() => {
     if (notification) {
@@ -100,6 +109,7 @@ export default function NumbersView() {
       label: number.label,
       siteId: number.siteId || '',
       type: number.type,
+      destType: number.destType || '',
       extensionId: number.extensionId || '',
     })
     setModalError(null)
@@ -112,13 +122,23 @@ export default function NumbersView() {
   }, [])
 
   const handleTypeChange = useCallback((type: PhoneNumberType) => {
-    setForm((prev) => ({ ...prev, type, extensionId: type === 'fax' ? '' : prev.extensionId }))
-  }, [])
+    setForm((prev) => {
+      const ext = prev.destType === 'extension' ? extensionById.get(prev.extensionId) : null
+      const destType = ext && fitsExtension(type, ext.type) ? 'extension'
+        : prev.destType === 'hangup' && !isOwnedType(type) ? 'hangup'
+          : ''
+      return { ...prev, type, destType, extensionId: destType === 'extension' ? prev.extensionId : '' }
+    })
+  }, [extensionById])
 
   const handleSave = useCallback(async () => {
     setModalError(null)
     if (!form.number.trim()) {
       setModalError('Number is required.')
+      return
+    }
+    if (form.destType === 'extension' && !form.extensionId) {
+      setModalError('Select an extension.')
       return
     }
 
@@ -129,7 +149,8 @@ export default function NumbersView() {
         label: form.label.trim(),
         siteId: form.siteId || null,
         type: form.type,
-        extensionId: form.type === 'fax' ? null : form.extensionId || null,
+        destType: form.destType || null,
+        extensionId: form.destType === 'extension' ? form.extensionId : null,
       }
       const res = editTarget
         ? await updateMutation.mutateAsync({ id: editTarget.id, params })
@@ -167,15 +188,16 @@ export default function NumbersView() {
   const showModal = isCreating || editTarget !== null
   const errorMsg = listError ? apiErrorMessage(listError, 'Failed to load numbers.') : null
   const ringsLabel = (number: PhoneNumber) => {
+    if (!number.destType) return null
     const ext = number.extensionId ? extensionById.get(number.extensionId) : null
-    return ext ? extensionLabel(ext) : null
+    return destinationLabel(number.destType, ext ? extensionLabel(ext) : '')
   }
   const callerIdLabel = (number: PhoneNumber) =>
     [
       ...number.callerIdFor.extensions.map((e) => extensionLabel(e)),
       ...number.callerIdFor.routes.map((r) => r.name),
     ].join(', ')
-  const deleteRings = deleteTarget ? ringsLabel(deleteTarget) : null
+  const deleteRings = deleteTarget?.destType === 'extension' ? ringsLabel(deleteTarget) : null
   const deleteCallerId = deleteTarget ? callerIdLabel(deleteTarget) : ''
 
   return (
@@ -316,32 +338,62 @@ export default function NumbersView() {
               </select>
             </div>
 
-            {form.type === 'fax' ? (
+            {isOwnedType(form.type) ? (
               <div className="modal-field">
-                <span className="field-hint">{ROUTING_HINTS.fax}</span>
-              </div>
-            ) : (
-              <div className="modal-field">
-                <label>{form.type === 'direct' ? 'Assigned to Extension' : 'Incoming Calls Go To'}</label>
+                <label>{form.type === 'fax' ? 'Assigned to Fax Extension' : 'Assigned to Extension'}</label>
                 <select
                   className="text-input"
                   value={form.extensionId}
-                  onChange={(e) => setForm((prev) => ({ ...prev, extensionId: e.target.value }))}
+                  onChange={(e) => setForm((prev) => ({ ...prev, destType: e.target.value ? 'extension' : '', extensionId: e.target.value }))}
                 >
-                  <option value="">{form.type === 'direct' ? 'Unassigned' : 'Not routed'}</option>
-                  {extensions.map((ext) => (
+                  <option value="">Unassigned</option>
+                  {destinationExtensions.map((ext) => (
                     <option key={ext.id} value={ext.id}>
                       {extensionLabel(ext)} — {EXTENSION_TYPE_LABELS[ext.type]}
                     </option>
                   ))}
                 </select>
                 <span className="field-hint">{ROUTING_HINTS[form.type]}</span>
-                {replacedDirect && (
+                {replacedOwned && (
                   <span className="field-warning">
-                    Extension {extensionById.get(form.extensionId)?.extension} already has {formatPhoneNumber(replacedDirect.number)}. Saving unassigns it.
+                    Extension {extensionById.get(form.extensionId)?.extension} already has {formatPhoneNumber(replacedOwned.number)}. Saving unassigns it.
                   </span>
                 )}
               </div>
+            ) : (
+              <>
+                <div className="modal-field">
+                  <label>Incoming Calls Go To</label>
+                  <select
+                    className="text-input"
+                    value={form.destType}
+                    onChange={(e) => setForm((prev) => ({ ...prev, destType: e.target.value as NumberForm['destType'], extensionId: '' }))}
+                  >
+                    <option value="">Not routed</option>
+                    {DESTINATION_OPTIONS.map((d) => (
+                      <option key={d.value} value={d.value}>{d.label}</option>
+                    ))}
+                  </select>
+                  <span className="field-hint">{ROUTING_HINTS[form.type]}</span>
+                </div>
+                {form.destType === 'extension' && (
+                  <div className="modal-field">
+                    <label>Destination Extension</label>
+                    <select
+                      className="text-input"
+                      value={form.extensionId}
+                      onChange={(e) => setForm((prev) => ({ ...prev, extensionId: e.target.value }))}
+                    >
+                      <option value="">Select an extension...</option>
+                      {destinationExtensions.map((ext) => (
+                        <option key={ext.id} value={ext.id}>
+                          {extensionLabel(ext)} — {EXTENSION_TYPE_LABELS[ext.type]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </>
             )}
 
             {editTarget && (
@@ -380,7 +432,7 @@ export default function NumbersView() {
             <h2 className="modal-title">Delete Number</h2>
             <p className="modal-body">
               Are you sure you want to delete <strong>{formatPhoneNumber(deleteTarget.number)}</strong>?
-              {deleteRings && <> Incoming calls to it will stop ringing {deleteRings}.</>}
+              {deleteRings && <> Incoming calls to it will stop going to {deleteRings}.</>}
               {deleteCallerId && <> {deleteCallerId} will fall back to their default caller ID.</>}
             </p>
             <div className="modal-actions">

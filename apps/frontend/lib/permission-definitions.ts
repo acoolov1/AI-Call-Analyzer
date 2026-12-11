@@ -9,6 +9,7 @@ export const EXTENSION_TYPE_PERMISSION_SEGMENTS = {
   department: 'departments',
   common_area: 'common_area',
   room: 'rooms',
+  fax: 'fax',
 } as const
 
 export const DEVICE_TYPE_PERMISSION_SEGMENTS = {
@@ -69,6 +70,7 @@ export const ACCOUNT_WORKSPACE_PERMISSION_MODULES: PermissionModuleDef[] = [
       { key: 'departments', label: 'Departments', actions: ['view', 'edit', 'delete'] },
       { key: 'common_area', label: 'Common Area', actions: ['view', 'edit', 'delete'] },
       { key: 'rooms', label: 'Rooms', actions: ['view', 'edit', 'delete'] },
+      { key: 'fax', label: 'Fax', actions: ['view', 'edit', 'delete'] },
     ],
   },
   {

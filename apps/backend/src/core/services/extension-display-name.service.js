@@ -68,7 +68,7 @@ export class ExtensionDisplayNameService {
 
     if (extType === 'room') return 'Room';
 
-    if (extType === 'department' || extType === 'common_area') {
+    if (extType === 'department' || extType === 'common_area' || extType === 'fax') {
       const current = normalizeText(currentName);
       return current || extensionNumber;
     }

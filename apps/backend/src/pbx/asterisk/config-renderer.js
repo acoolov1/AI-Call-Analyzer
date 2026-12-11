@@ -75,11 +75,15 @@ export async function renderTenantConfig(tenant, profile) {
     callerId: callerIds.forRoute(r),
   }));
 
-  // Numbers routed to an extension ring it; carriers deliver the DID as E.164 digits.
+  // Routed numbers land like inbound routes; carriers deliver the DID as E.164 digits.
   const extensionById = new Map(exts.map((e) => [e.id, e.extension]));
   const numbers = numbersRaw
-    .filter((n) => extensionById.has(n.extensionId))
-    .map((n) => ({ did: sipDigits(n.number), extension: extensionById.get(n.extensionId) }));
+    .filter((n) => n.destType === 'hangup' || (n.destType === 'extension' && extensionById.has(n.extensionId)))
+    .map((n) => ({
+      did: sipDigits(n.number),
+      destType: n.destType,
+      destValue: n.destType === 'extension' ? extensionById.get(n.extensionId) : '',
+    }));
 
   return [
     ...generateTenantExtensionFiles(tenant, exts, dir),

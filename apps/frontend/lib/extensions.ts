@@ -5,6 +5,7 @@ export const EXTENSION_TYPE_LABELS: Record<AsteriskExtensionType, string> = {
   department: 'Department',
   common_area: 'Common Area',
   room: 'Room',
+  fax: 'Fax',
 }
 
 /** "200 · Inna Akulov" */

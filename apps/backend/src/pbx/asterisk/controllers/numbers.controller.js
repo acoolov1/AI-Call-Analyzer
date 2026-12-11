@@ -1,4 +1,7 @@
-import { AsteriskNumber, NUMBER_TYPES } from '../numbers/number.model.js';
+import { AsteriskNumber, NUMBER_TYPES, OWNED_NUMBER_TYPES } from '../numbers/number.model.js';
+import { numberFitsExtension } from '../numbers/number.service.js';
+import { ownedNumbersByExtension } from '../numbers/caller-id.js';
+import { isDestinationType } from '../routing/destinations.js';
 import { toE164, tryE164 } from '../numbers/phone-number.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
@@ -12,9 +15,10 @@ import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
 import { logger } from '../../../utils/logger.ts';
 
 /**
- * Per-account phone numbers. Numbers are added here only; routing one to an extension makes
- * it ring there, and extensions and outbound routes pick their caller ID from these numbers
- * (see numbers/caller-id.js). Every write regenerates and reloads the tenant's config.
+ * Per-account phone numbers. Numbers are added here only. Main and Toll-free numbers send
+ * calls to any inbound destination; Direct and Fax numbers belong to an extension (a fax
+ * extension for Fax). Extensions and outbound routes pick their caller ID from these
+ * numbers (see numbers/caller-id.js). Every write regenerates and reloads the tenant's config.
  */
 
 const TYPE_LABELS = { main: 'Main', direct: 'Direct', fax: 'Fax', toll_free: 'Toll-free' };
@@ -53,12 +57,24 @@ async function parseNumberBody(tenant, body) {
     throw new BadRequestError('The selected site does not belong to this account.');
   }
 
-  const extensionId = b.extensionId ? String(b.extensionId) : null;
-  if (extensionId) {
-    if (type === 'fax') throw new BadRequestError('Fax numbers cannot ring an extension.');
-    const ext = await AsteriskExtension.getById(extensionId);
+  const destType = b.destType ? String(b.destType) : null;
+  if (destType && !isDestinationType(destType)) {
+    throw new BadRequestError('Choose a valid destination for incoming calls.');
+  }
+  if (destType === 'hangup' && OWNED_NUMBER_TYPES.includes(type)) {
+    throw new BadRequestError(`${TYPE_LABELS[type]} numbers are assigned to an extension.`);
+  }
+
+  const extensionId = destType === 'extension' ? String(b.extensionId || '') : '';
+  if (destType === 'extension') {
+    const ext = extensionId ? await AsteriskExtension.getById(extensionId) : null;
     if (!ext || ext.tenantId !== tenant.id) {
-      throw new BadRequestError('The selected extension does not belong to this account.');
+      throw new BadRequestError('Select one of this account\'s extensions.');
+    }
+    if (!numberFitsExtension(type, ext.type)) {
+      throw new BadRequestError(type === 'fax'
+        ? 'Fax numbers can only ring a fax extension.'
+        : 'Fax extensions only take Fax numbers.');
     }
   }
 
@@ -67,7 +83,8 @@ async function parseNumberBody(tenant, body) {
     label: String(b.label || '').trim(),
     siteId,
     type,
-    extensionId,
+    destType,
+    extensionId: extensionId || null,
   };
 }
 
@@ -97,7 +114,7 @@ async function guardNumber(tenant, input, existingId = null) {
   if (routes.some((route) => route.tenantId !== tenant.id)) {
     throw new BadRequestError(`${input.number} is routed by another account on this server.`);
   }
-  if (input.extensionId && routes.some((route) => !route.cid)) {
+  if (input.destType && routes.some((route) => !route.cid)) {
     throw new BadRequestError(
       `An inbound route already handles ${input.number}. Delete it on the Inbound Routes page first.`
     );
@@ -107,12 +124,10 @@ async function guardNumber(tenant, input, existingId = null) {
 /** Extensions and outbound routes whose outbound caller ID resolves to each number. */
 function callerIdUsage(numbers, extensions, routes) {
   const main = numbers.find((n) => n.type === 'main');
-  const directByExtension = new Map(
-    numbers.filter((n) => n.type === 'direct' && n.extensionId).map((n) => [n.extensionId, n.id])
-  );
+  const ownedByExtension = ownedNumbersByExtension(numbers);
   const usage = new Map(numbers.map((n) => [n.id, { extensions: [], routes: [] }]));
   for (const ext of extensions) {
-    const id = ext.outboundNumberId || directByExtension.get(ext.id);
+    const id = ext.outboundNumberId || ownedByExtension.get(ext.id)?.id;
     usage.get(id)?.extensions.push({ id: ext.id, extension: ext.extension, displayName: ext.displayName || '' });
   }
   for (const route of routes) {

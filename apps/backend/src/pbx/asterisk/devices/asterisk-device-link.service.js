@@ -22,7 +22,7 @@ import { logger } from '../../../utils/logger.ts';
  * exists is a pure DB-side link and skips the reload (the "don't touch Asterisk" rule).
  */
 
-const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room'];
+const EXTENSION_TYPES = ['user', 'department', 'common_area', 'room', 'fax'];
 const EXT_NUMBER_RE = /^\d{3,6}$/;
 
 function normalizeExtensionType(type) {

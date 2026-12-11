@@ -124,7 +124,7 @@ interface ExtForm {
   extension: string
   assignedUserId: string
   name: string
-  directNumberId: string
+  assignedNumberId: string
   outboundNumberId: string
   cosId: string
   transport: AsteriskTransport
@@ -140,7 +140,7 @@ const EMPTY_FORM: ExtForm = {
   extension: '',
   assignedUserId: '',
   name: '',
-  directNumberId: '',
+  assignedNumberId: '',
   outboundNumberId: '',
   cosId: '',
   transport: '',
@@ -264,17 +264,20 @@ export default function ExtensionsView() {
   }, [extensions, editTarget])
 
   const numberById = new Map(numbers.map((n) => [n.id, n]))
-  const directNumberText = (ext: AsteriskExtension) => {
-    const direct = ext.directNumberId ? numberById.get(ext.directNumberId) : null
-    return direct ? formatPhoneNumber(direct.number) : '\u2014'
+  const assignedNumberText = (ext: AsteriskExtension) => {
+    const assigned = ext.assignedNumberId ? numberById.get(ext.assignedNumberId) : null
+    return assigned ? formatPhoneNumber(assigned.number) : '\u2014'
   }
-  // Unassigned Direct numbers, plus the one this extension already has.
-  const directNumberOptions = numbers.filter(
-    (n) => n.type === 'direct' && (!n.extensionId || n.extensionId === editTarget?.id)
+  // A fax extension owns a Fax number, any other extension a Direct number.
+  const isFaxType = form.type === 'fax'
+  const ownedTypeLabel = isFaxType ? 'Fax' : 'Direct'
+  // Unassigned numbers of that type, plus the one this extension already has.
+  const assignedNumberOptions = numbers.filter(
+    (n) => n.type === (isFaxType ? 'fax' : 'direct') && (!n.destType || n.extensionId === editTarget?.id)
   )
-  const selectedDirect = form.directNumberId ? numberById.get(form.directNumberId) : null
-  const defaultCallerIdLabel = selectedDirect
-    ? `Direct number (${formatPhoneNumber(selectedDirect.number)})`
+  const selectedAssigned = form.assignedNumberId ? numberById.get(form.assignedNumberId) : null
+  const defaultCallerIdLabel = selectedAssigned
+    ? `${ownedTypeLabel} number (${formatPhoneNumber(selectedAssigned.number)})`
     : 'Outbound route default'
 
   const transports = data?.tenant?.connection?.transports
@@ -302,6 +305,9 @@ export default function ExtensionsView() {
     setForm((prev) => {
       // The webphone is per user, so only user extensions can have one.
       const updates: Partial<ExtForm> = { type: next, webphoneEnabled: next === 'user' && prev.webphoneEnabled }
+      // Fax extensions own a Fax number and have no voicemail; other types own a Direct number.
+      if ((next === 'fax') !== (prev.type === 'fax')) updates.assignedNumberId = ''
+      if (next === 'fax') updates.vmEnable = false
       if (next === 'user') {
         const u = assignableUsers.find((m) => m.id === prev.assignedUserId)
         updates.name = u?.fullName || ''
@@ -344,7 +350,7 @@ export default function ExtensionsView() {
       extension: ext.extension,
       assignedUserId: ext.assignedUserId || '',
       name: ext.displayName || '',
-      directNumberId: ext.directNumberId || '',
+      assignedNumberId: ext.assignedNumberId || '',
       outboundNumberId: ext.outboundNumberId || '',
       cosId: ext.cosId || '',
       transport: (ext.device?.transport as AsteriskTransport) || '',
@@ -400,7 +406,7 @@ export default function ExtensionsView() {
     const email = form.type === 'user' ? (assigned?.email || null) : (form.voicemailToEmail.trim() || null)
     const webphoneEnabled = form.type === 'user' && form.webphoneEnabled
     const numberPicks = canViewNumbers
-      ? { directNumberId: form.directNumberId || null, outboundNumberId: form.outboundNumberId || null }
+      ? { assignedNumberId: form.assignedNumberId || null, outboundNumberId: form.outboundNumberId || null }
       : {}
 
     setSaving(true)
@@ -604,7 +610,7 @@ export default function ExtensionsView() {
                       <th>Assigned User</th>
                       <th>Device</th>
                       <th>VM</th>
-                      {canViewNumbers && <th>Direct Number</th>}
+                      {canViewNumbers && <th>Number</th>}
                       <th>Presence</th>
                       <th style={{ textAlign: 'center' }}>Actions</th>
                     </tr>
@@ -633,7 +639,7 @@ export default function ExtensionsView() {
                           <td className="assigned-cell">{assigned || '\u2014'}</td>
                           <td className="text-cell" title={hardware.join(', ')}>{deviceText}</td>
                           <td className="text-cell">{ext.voicemailEnabled ? 'On' : '\u2014'}</td>
-                          {canViewNumbers && <td className="text-cell">{directNumberText(ext)}</td>}
+                          {canViewNumbers && <td className="text-cell">{assignedNumberText(ext)}</td>}
                           <td className="status-cell">
                             <span className="presence-row">
                               {devices.length === 0
@@ -732,7 +738,7 @@ export default function ExtensionsView() {
               </div>
             )}
 
-            {(form.type === 'department' || form.type === 'common_area' || form.type === 'room') && (
+            {(form.type === 'department' || form.type === 'common_area' || form.type === 'room' || form.type === 'fax') && (
               <div className="modal-field">
                 <label>Display Name</label>
                 <input
@@ -816,53 +822,57 @@ export default function ExtensionsView() {
               <span className="field-hint">SIP registration password for the phone</span>
             </div>
 
-            <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, vmEnable: !p.vmEnable }))}>
-              <button type="button" className={`icon-action bulk-check ${form.vmEnable ? 'bulk-check-selected' : ''}`}>
-                {form.vmEnable ? <SquareCheck size={15} /> : <Square size={15} />}
-              </button>
-              <span>Enable Voicemail</span>
-            </div>
+            {!isFaxType && (
+              <>
+                <div className="modal-field check-row" onClick={() => setForm((p) => ({ ...p, vmEnable: !p.vmEnable }))}>
+                  <button type="button" className={`icon-action bulk-check ${form.vmEnable ? 'bulk-check-selected' : ''}`}>
+                    {form.vmEnable ? <SquareCheck size={15} /> : <Square size={15} />}
+                  </button>
+                  <span>Enable Voicemail</span>
+                </div>
 
-            {form.vmEnable && (
-              <div className="modal-field">
-                <label>Voicemail Password</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  className="text-input"
-                  autoComplete="off"
-                  placeholder={editTarget ? 'Leave blank to keep current' : 'Numeric PIN'}
-                  value={form.vmPassword}
-                  onChange={(e) => setForm((p) => ({ ...p, vmPassword: e.target.value.replace(/\D/g, '') }))}
-                />
-              </div>
-            )}
+                {form.vmEnable && (
+                  <div className="modal-field">
+                    <label>Voicemail Password</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="text-input"
+                      autoComplete="off"
+                      placeholder={editTarget ? 'Leave blank to keep current' : 'Numeric PIN'}
+                      value={form.vmPassword}
+                      onChange={(e) => setForm((p) => ({ ...p, vmPassword: e.target.value.replace(/\D/g, '') }))}
+                    />
+                  </div>
+                )}
 
-            {isUserType ? (
-              <div className="modal-field">
-                <label>Voicemail to email</label>
-                <input
-                  type="email"
-                  className="text-input"
-                  value={assignableUsers.find((u) => u.id === form.assignedUserId)?.email || ''}
-                  placeholder="Assign a user to set the destination"
-                  disabled
-                />
-                <span className="field-hint">User extensions automatically email voicemails to the assigned user&apos;s address.</span>
-              </div>
-            ) : (
-              <div className="modal-field">
-                <label>Voicemail to email</label>
-                <input
-                  type="email"
-                  className="text-input"
-                  autoComplete="off"
-                  placeholder="name@example.com"
-                  value={form.voicemailToEmail}
-                  onChange={(e) => setForm((p) => ({ ...p, voicemailToEmail: e.target.value }))}
-                />
-                <span className="field-hint">Optional. Voicemails received at this extension are sent here. Leave blank to disable.</span>
-              </div>
+                {isUserType ? (
+                  <div className="modal-field">
+                    <label>Voicemail to email</label>
+                    <input
+                      type="email"
+                      className="text-input"
+                      value={assignableUsers.find((u) => u.id === form.assignedUserId)?.email || ''}
+                      placeholder="Assign a user to set the destination"
+                      disabled
+                    />
+                    <span className="field-hint">User extensions automatically email voicemails to the assigned user&apos;s address.</span>
+                  </div>
+                ) : (
+                  <div className="modal-field">
+                    <label>Voicemail to email</label>
+                    <input
+                      type="email"
+                      className="text-input"
+                      autoComplete="off"
+                      placeholder="name@example.com"
+                      value={form.voicemailToEmail}
+                      onChange={(e) => setForm((p) => ({ ...p, voicemailToEmail: e.target.value }))}
+                    />
+                    <span className="field-hint">Optional. Voicemails received at this extension are sent here. Leave blank to disable.</span>
+                  </div>
+                )}
+              </>
             )}
 
             {isUserType && (
@@ -878,18 +888,18 @@ export default function ExtensionsView() {
               <>
                 <div className="section-divider"><span>Numbers</span></div>
                 <div className="modal-field">
-                  <label>Direct Number</label>
+                  <label>{ownedTypeLabel} Number</label>
                   <select
                     className="text-input"
-                    value={form.directNumberId}
-                    onChange={(e) => setForm((p) => ({ ...p, directNumberId: e.target.value }))}
+                    value={form.assignedNumberId}
+                    onChange={(e) => setForm((p) => ({ ...p, assignedNumberId: e.target.value }))}
                   >
                     <option value="">None</option>
-                    {directNumberOptions.map((n) => (
+                    {assignedNumberOptions.map((n) => (
                       <option key={n.id} value={n.id}>{phoneNumberLabel(n)}</option>
                     ))}
                   </select>
-                  <span className="field-hint">Rings this extension and is its outbound caller ID. Lists Direct numbers not assigned elsewhere.</span>
+                  <span className="field-hint">Rings this extension and is its outbound caller ID. Lists {ownedTypeLabel} numbers not assigned elsewhere.</span>
                 </div>
                 <div className="modal-field">
                   <label>Outbound Caller ID</label>
@@ -903,7 +913,7 @@ export default function ExtensionsView() {
                       <option key={n.id} value={n.id}>{phoneNumberLabel(n)}</option>
                     ))}
                   </select>
-                  <span className="field-hint">Without a direct number, calls use the outbound route&apos;s caller ID (the company Main number unless the route picks another).</span>
+                  <span className="field-hint">Without its own number, calls use the outbound route&apos;s caller ID (the company Main number unless the route picks another).</span>
                 </div>
               </>
             )}

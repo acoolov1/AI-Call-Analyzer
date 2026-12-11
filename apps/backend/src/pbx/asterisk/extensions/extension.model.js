@@ -121,7 +121,7 @@ function extensionFields(row) {
     displayName: row.display_name,
     email: row.email,
     outboundNumberId: row.outbound_number_id || null,
-    directNumberId: row.direct_number_id || null,
+    assignedNumberId: row.assigned_number_id || null,
     voicemailEnabled: row.voicemail_enabled,
     cosId: row.cos_id || null,
     status: row.status,
@@ -163,12 +163,12 @@ function groupRows(rows, { internal = false } = {}) {
 const SELECT_JOINED = `
   SELECT e.id, e.tenant_id, e.extension, e.type, e.assigned_user_id, e.display_name, e.email,
          e.outbound_number_id, e.voicemail_enabled, e.voicemail_pin, e.cos_id, e.status, e.created_at, e.updated_at,
-         t.tenant_id_tag, dn.id AS direct_number_id,
+         t.tenant_id_tag, own.id AS assigned_number_id,
          d.id AS device_id, d.tech, d.sip_username, d.sip_secret, d.webrtc,
          d.max_contacts, d.codecs, d.transport, d.label, d.ring, d.extra
   FROM extensions e
   LEFT JOIN tenants t ON t.id = e.tenant_id
-  LEFT JOIN numbers dn ON dn.extension_id = e.id AND dn.type = 'direct'
+  LEFT JOIN numbers own ON own.extension_id = e.id AND own.type IN ('direct', 'fax')
   LEFT JOIN sip_devices d ON d.extension_id = e.id
 `;
 

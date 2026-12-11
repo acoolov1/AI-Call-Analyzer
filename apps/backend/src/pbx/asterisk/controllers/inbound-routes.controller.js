@@ -2,6 +2,7 @@ import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
 import { tryE164 } from '../numbers/phone-number.js';
+import { isDestinationType } from '../routing/destinations.js';
 import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { isAsteriskDbConfigured } from '../db.js';
@@ -39,7 +40,7 @@ function parseInboundBody(body, { partial = false } = {}) {
 
   if (!partial || b.destType !== undefined) {
     const destType = String(b.destType || 'extension').trim().toLowerCase();
-    if (!['extension', 'hangup'].includes(destType)) {
+    if (!isDestinationType(destType)) {
       throw new BadRequestError('Destination must be an extension or hangup.');
     }
     out.destType = destType;
@@ -73,7 +74,7 @@ async function guardDid(tenant, did, cid) {
   const number = e164 ? await AsteriskNumber.findByNumber(e164) : null;
   if (!number) return;
   if (number.tenantId !== tenant.id) throw new BadRequestError(`DID ${did} belongs to another account.`);
-  if (number.extensionId && !cid) {
+  if (number.destType && !cid) {
     throw new BadRequestError(`DID ${did} is already routed on the Numbers page.`);
   }
 }

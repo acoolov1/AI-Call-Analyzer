@@ -25,7 +25,7 @@ router.get('/available-servers', requirePerm('accounts.edit'), AsteriskTenantCon
 
 // --- Per-account extensions (promoted top-level Extensions page) ---
 // Permission enforcement lives in the controller (base extensions.view|edit|delete PLUS
-// per-type extensions.users|departments|common_area|rooms.<action>). The router is
+// per-type extensions.users|departments|common_area|rooms|fax.<action>). The router is
 // already behind authenticate, which also checks account access.
 router.get('/extensions', AsteriskExtensionController.list);
 router.get('/extensions/status', AsteriskExtensionController.status);

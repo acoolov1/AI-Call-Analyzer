@@ -133,8 +133,8 @@ export interface AsteriskExtensionDevice {
 }
 
 /** Extension types (type grouping + per-type permissions). */
-export type AsteriskExtensionType = 'user' | 'department' | 'common_area' | 'room'
-export const ASTERISK_EXTENSION_TYPES: AsteriskExtensionType[] = ['user', 'department', 'common_area', 'room']
+export type AsteriskExtensionType = 'user' | 'department' | 'common_area' | 'room' | 'fax'
+export const ASTERISK_EXTENSION_TYPES: AsteriskExtensionType[] = ['user', 'department', 'common_area', 'room', 'fax']
 
 export interface AsteriskExtension {
   id: string
@@ -145,10 +145,10 @@ export interface AsteriskExtension {
   assignedUserId: string | null
   displayName: string
   email: string | null
-  // Caller ID override (one of the tenant's numbers); null = its direct number, else the route's.
+  // Caller ID override (one of the tenant's numbers); null = its own number, else the route's.
   outboundNumberId: string | null
-  // The Direct number routed to this extension, if any.
-  directNumberId: string | null
+  // The number this extension owns: a Direct number, or a Fax number for a fax extension.
+  assignedNumberId: string | null
   voicemailEnabled: boolean
   // Class of Service id (VitalPBX-style outbound permissions); null = tenant default class.
   cosId: string | null
@@ -201,7 +201,7 @@ export interface AsteriskExtensionInput {
   transport?: AsteriskTransport
   sipSecret?: string
   outboundNumberId?: string | null
-  directNumberId?: string | null
+  assignedNumberId?: string | null
   voicemailEnabled?: boolean
   voicemailPin?: string
   cosId?: string | null
@@ -214,7 +214,7 @@ export interface AsteriskExtensionUpdateInput {
   displayName?: string
   email?: string
   outboundNumberId?: string | null
-  directNumberId?: string | null
+  assignedNumberId?: string | null
   transport?: AsteriskTransport
   sipSecret?: string
   voicemailEnabled?: boolean
@@ -469,7 +469,10 @@ export interface ServerTrunksResponse {
 export type PhoneNumberType = 'main' | 'direct' | 'fax' | 'toll_free'
 export const PHONE_NUMBER_TYPES: PhoneNumberType[] = ['main', 'direct', 'fax', 'toll_free']
 
-/** A tenant phone number (E.164). It rings `extensionId` and can be picked as caller ID. */
+/**
+ * A tenant phone number (E.164). Inbound calls go to `destType` (null = not routed), with
+ * `extensionId` set for 'extension'. Non-fax numbers can be picked as caller ID.
+ */
 export interface PhoneNumber {
   id: string
   tenantId: string
@@ -477,6 +480,7 @@ export interface PhoneNumber {
   label: string
   siteId: string | null
   type: PhoneNumberType
+  destType: AsteriskInboundDestType | null
   extensionId: string | null
   // Extensions and outbound routes whose outbound caller ID resolves to this number.
   callerIdFor: {
@@ -497,5 +501,6 @@ export interface PhoneNumberInput {
   label: string
   siteId: string | null
   type: PhoneNumberType
+  destType: AsteriskInboundDestType | null
   extensionId: string | null
 }

@@ -16,7 +16,9 @@ import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { getDeviceTypePermissionKey } from '@/lib/permission-definitions'
 import { useDevicesList, useCreateDevice, useUpdateDevice, useDeleteDevice, downloadDeviceConfig } from '@/hooks/use-devices'
+import { ASTERISK_EXTENSION_TYPES } from '@wisecall/types'
 import type { AsteriskExtension, AtaPort, CreateDeviceParams, Device, LineKeyConfig } from '@wisecall/types'
+import { EXTENSION_TYPE_LABELS } from '@/lib/extensions'
 import { Download, Eye, EyeOff, SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
 
@@ -31,12 +33,7 @@ const DEVICE_MODELS: Record<string, string[]> = {
   Adtran: ['924e'],
 }
 
-const ATA_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: 'user', label: 'User' },
-  { value: 'department', label: 'Department' },
-  { value: 'room', label: 'Room' },
-  { value: 'common_area', label: 'Common Area' },
-]
+const ATA_TYPE_OPTIONS = ASTERISK_EXTENSION_TYPES.map((value) => ({ value, label: EXTENSION_TYPE_LABELS[value] }))
 
 function defaultAtaPorts(): AtaPort[] {
   return Array.from({ length: 24 }, (_, i) => ({

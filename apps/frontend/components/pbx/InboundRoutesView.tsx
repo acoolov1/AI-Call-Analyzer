@@ -25,6 +25,7 @@ import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import type { AsteriskInboundRoute, AsteriskInboundDestType } from '@wisecall/types'
 import { SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
+import { DESTINATION_OPTIONS, destinationLabel as describeDestination } from '@/lib/destinations'
 
 interface RouteForm {
   did: string
@@ -84,7 +85,7 @@ export default function InboundRoutesView() {
   }, [notification])
 
   const destinationLabel = useCallback(
-    (route: AsteriskInboundRoute) => (route.destType === 'hangup' ? 'Hangup' : `Extension ${extLabel(route.destValue)}`),
+    (route: AsteriskInboundRoute) => describeDestination(route.destType, extLabel(route.destValue)),
     [extLabel]
   )
 
@@ -268,8 +269,9 @@ export default function InboundRoutesView() {
                 value={form.destType}
                 onChange={(e) => setForm((p) => ({ ...p, destType: e.target.value as AsteriskInboundDestType, destValue: '' }))}
               >
-                <option value="extension">Extension</option>
-                <option value="hangup">Hangup</option>
+                {DESTINATION_OPTIONS.map((d) => (
+                  <option key={d.value} value={d.value}>{d.label}</option>
+                ))}
               </select>
             </div>
 
