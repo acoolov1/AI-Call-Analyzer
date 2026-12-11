@@ -12,7 +12,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { useParams, useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
@@ -24,10 +23,9 @@ import {
 } from '@/hooks/use-asterisk-inbound-routes'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import { PHONE_NUMBER_TYPE_LABELS, type AsteriskInboundRoute, type DestinationType, type NumberInboundRoute } from '@wisecall/types'
-import { SquarePen, Trash } from 'lucide-react'
+import { Hash, SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
 import { DESTINATION_OPTIONS, destinationLabel as describeDestination } from '@/lib/destinations'
-import { formatPhoneNumber } from '@/lib/phone-numbers'
 
 interface RouteForm {
   did: string
@@ -38,6 +36,14 @@ interface RouteForm {
 }
 
 const emptyForm: RouteForm = { did: '', cid: '', description: '', destType: 'extension', destValue: '' }
+
+type RouteRow = { kind: 'route'; route: AsteriskInboundRoute } | { kind: 'number'; route: NumberInboundRoute }
+
+/** "Main number", "Direct number · Front desk" */
+function numberDescription(route: NumberInboundRoute): string {
+  const type = PHONE_NUMBER_TYPE_LABELS[route.type]
+  return route.label && route.label !== type ? `${type} number \u00b7 ${route.label}` : `${type} number`
+}
 
 export default function InboundRoutesView() {
   const { status } = useSession()
@@ -75,14 +81,13 @@ export default function InboundRoutesView() {
   const [modalError, setModalError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
 
-  const routes = useMemo(() => {
-    if (!routeData?.routes) return []
-    return [...routeData.routes].sort((a, b) => a.did.localeCompare(b.did, undefined, { numeric: true }))
-  }, [routeData])
-
-  const numberRoutes = useMemo(() => {
-    if (!routeData?.numberRoutes) return []
-    return [...routeData.numberRoutes].sort((a, b) => a.did.localeCompare(b.did, undefined, { numeric: true }))
+  // Manual routes plus the read-only routes numbers create (managed on the Numbers page).
+  const rows = useMemo<RouteRow[]>(() => {
+    if (!routeData) return []
+    return [
+      ...routeData.routes.map((route) => ({ kind: 'route' as const, route })),
+      ...routeData.numberRoutes.map((route) => ({ kind: 'number' as const, route })),
+    ].sort((a, b) => a.route.did.localeCompare(b.route.did, undefined, { numeric: true }))
   }, [routeData])
 
   useEffect(() => {
@@ -183,7 +188,7 @@ export default function InboundRoutesView() {
             <p className="page-subtitle">
               {routeData
                 ? `${routeData.routes.length} route${routeData.routes.length !== 1 ? 's' : ''}` +
-                  (numberRoutes.length ? ` \u00b7 ${numberRoutes.length} from numbers` : '')
+                  (routeData.numberRoutes.length ? ` \u00b7 ${routeData.numberRoutes.length} from numbers` : '')
                 : ''}
             </p>
           </div>
@@ -197,90 +202,63 @@ export default function InboundRoutesView() {
 
         {isLoading && !routeData ? (
           <div className="loading-state">Loading inbound routes...</div>
-        ) : routes.length === 0 && numberRoutes.length === 0 && !errorMsg ? (
+        ) : rows.length === 0 && !errorMsg ? (
           <div className="empty-state">
             <p>No inbound routes found.</p>
             <p className="empty-hint">Create your first inbound route to send a DID to an extension.</p>
           </div>
         ) : (
-          <>
-            {routes.length > 0 && (
-              <div className="table-wrap">
-                <table className="ext-table">
-                  <thead>
-                    <tr>
-                      <th>DID Number</th>
-                      <th>Caller ID</th>
-                      <th>Description</th>
-                      <th>Destination</th>
-                      <th style={{ textAlign: 'center', width: 110 }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {routes.map((route) => (
-                      <tr key={route.id}>
-                        <td className="ext-number">{route.did}</td>
-                        <td className="text-cell">{route.cid || 'Any'}</td>
-                        <td className="text-cell">{route.description || '\u2014'}</td>
-                        <td className="text-cell">{destinationLabel(route)}</td>
-                        <td>
-                          <div className="actions-cell">
-                            {canEdit && (
-                              <button className="icon-action" onClick={() => handleOpenEdit(route)} title="Edit route">
-                                <SquarePen size={13} />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button className="icon-action delete" onClick={() => setDeleteTarget(route)} disabled={deleteMutation.isPending} title="Delete route">
-                                <Trash size={13} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {numberRoutes.length > 0 && (
-              <section className="number-routes">
-                <div className="section-head">
-                  <h2 className="section-title">From Numbers</h2>
-                  <p className="section-hint">
-                    Routes your phone numbers create. Read-only here; change them on the{' '}
-                    <Link href={`/console/accounts/${accountId}/numbers`} className="section-link">Numbers</Link> page.
-                  </p>
-                </div>
-                <div className="table-wrap">
-                  <table className="ext-table">
-                    <thead>
-                      <tr>
-                        <th>DID Number</th>
-                        <th>Number</th>
-                        <th>Type</th>
-                        <th>Destination</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {numberRoutes.map((route) => (
-                        <tr key={route.numberId}>
-                          <td className="ext-number">{route.did}</td>
-                          <td className="text-cell">
-                            {formatPhoneNumber(route.number)}
-                            {route.label ? ` \u00b7 ${route.label}` : ''}
-                          </td>
-                          <td className="text-cell">{PHONE_NUMBER_TYPE_LABELS[route.type]}</td>
-                          <td className="text-cell">{destinationLabel(route)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
-          </>
+          <div className="table-wrap">
+            <table className="ext-table">
+              <thead>
+                <tr>
+                  <th>DID Number</th>
+                  <th>Caller ID</th>
+                  <th>Description</th>
+                  <th>Destination</th>
+                  <th style={{ textAlign: 'center', width: 110 }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => row.kind === 'number' ? (
+                  <tr key={row.route.numberId}>
+                    <td className="ext-number">{row.route.did}</td>
+                    <td className="text-cell">Any</td>
+                    <td className="text-cell">{numberDescription(row.route)}</td>
+                    <td className="text-cell">{destinationLabel(row.route)}</td>
+                    <td>
+                      <div className="actions-cell">
+                        <button className="icon-action" onClick={() => router.push(`/console/accounts/${accountId}/numbers`)} title="Managed on the Numbers page">
+                          <Hash size={13} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={row.route.id}>
+                    <td className="ext-number">{row.route.did}</td>
+                    <td className="text-cell">{row.route.cid || 'Any'}</td>
+                    <td className="text-cell">{row.route.description || '\u2014'}</td>
+                    <td className="text-cell">{destinationLabel(row.route)}</td>
+                    <td>
+                      <div className="actions-cell">
+                        {canEdit && (
+                          <button className="icon-action" onClick={() => handleOpenEdit(row.route)} title="Edit route">
+                            <SquarePen size={13} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button className="icon-action delete" onClick={() => setDeleteTarget(row.route)} disabled={deleteMutation.isPending} title="Delete route">
+                            <Trash size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -399,12 +377,6 @@ export default function InboundRoutesView() {
         .ext-table tbody tr:hover { background: #fafaf9; }
         .ext-number { font-weight: 600; font-variant-numeric: tabular-nums; }
         .text-cell { font-size: 12px; white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
-        .table-wrap + .number-routes { margin-top: 28px; }
-        .section-head { margin-bottom: 10px; }
-        .section-title { font-size: 14px; font-weight: 600; color: #37352f; margin: 0 0 2px; }
-        .section-hint { font-size: 12px; color: #787774; margin: 0; }
-        .section-hint :global(.section-link) { color: var(--app-accent); text-decoration: none; }
-        .section-hint :global(.section-link:hover) { text-decoration: underline; }
         .actions-cell { display: flex; align-items: center; justify-content: center; gap: 1px; }
         .icon-action { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; border: none; background: none; color: #5f5e59; cursor: pointer; transition: background 0.15s, color 0.15s; }
         .icon-action:hover:not(:disabled) { background: var(--app-accent-soft-bg); color: var(--app-accent); }
