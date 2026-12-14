@@ -46,7 +46,14 @@ import { useNumbersList } from '@/hooks/use-numbers'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 import { callerIdNumbers, formatPhoneNumber, phoneNumberLabel } from '@/lib/phone-numbers'
-import { EXTENSION_TYPES, EXTENSION_TYPE_LABELS as TYPE_LABELS, extensionTypePermissionKey } from '@wisecall/types'
+import {
+  EXTENSION_TYPES,
+  EXTENSION_TYPE_LABELS as TYPE_LABELS,
+  SIP_TRANSPORTS,
+  SIP_TRANSPORT_LABELS,
+  SIP_TRANSPORT_PORTS,
+  extensionTypePermissionKey,
+} from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
 
 import { Globe, SquarePen, Trash, Eye, EyeOff, SquareCheck, Square, RotateCw, Plus } from 'lucide-react'
@@ -286,7 +293,6 @@ export default function ExtensionsView() {
     ? `${ownedTypeLabel} number (${formatPhoneNumber(selectedAssigned.number)})`
     : 'Outbound route default'
 
-  const transports = data?.tenant?.connection?.transports
   const notConnected =
     (error as { response?: { status?: number } } | null)?.response?.status === 400
 
@@ -799,12 +805,12 @@ export default function ExtensionsView() {
                 value={form.transport}
                 onChange={(e) => setForm((p) => ({ ...p, transport: e.target.value as AsteriskTransport }))}
               >
-                <option value="">Auto (honor device)</option>
-                <option value="udp">UDP · port {transports?.udp ?? 5060}</option>
-                <option value="tcp">TCP · port {transports?.tcp ?? 5060}</option>
-                <option value="tls">TLS · port {transports?.tls ?? 5061}</option>
+                <option value="">Auto (global default)</option>
+                {SIP_TRANSPORTS.map((t) => (
+                  <option key={t} value={t}>{SIP_TRANSPORT_LABELS[t]} · port {SIP_TRANSPORT_PORTS[t]}</option>
+                ))}
               </select>
-              <span className="field-hint">Transport for the primary desk device. The browser webphone always uses WSS.</span>
+              <span className="field-hint">How the desk phone connects. Phones set up from the Devices page use it; Auto uses the global provisioning default. The browser webphone always uses WSS.</span>
             </div>
 
             <div className="modal-field">
@@ -1029,9 +1035,9 @@ export default function ExtensionsView() {
                           onChange={(e) => setAddDeviceTransport(e.target.value as AsteriskTransport)}
                         >
                           <option value="">Auto</option>
-                          <option value="udp">UDP</option>
-                          <option value="tcp">TCP</option>
-                          <option value="tls">TLS</option>
+                          {SIP_TRANSPORTS.map((t) => (
+                            <option key={t} value={t}>{SIP_TRANSPORT_LABELS[t]}</option>
+                          ))}
                         </select>
                         <button
                           type="button"

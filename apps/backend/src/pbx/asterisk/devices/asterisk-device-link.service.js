@@ -115,7 +115,7 @@ export async function resolveAsteriskDeviceForPhoneSlot({ tenant, accountId, dev
     sipUsername: mint,
     sipSecret: generateStrongPassword(28),
     webrtc: false,
-    transport: null,
+    transport: ext.device.transport,
     codecs: ext.device.codecs,
     maxContacts: 1,
     label: 'Hardware phone',
@@ -199,7 +199,7 @@ export async function syncAtaPortsToAsterisk({ tenant, ataPorts }) {
 }
 
 /**
- * Enrich ATA ports with the Asterisk device identity + secret for config generation.
+ * Enrich ATA ports with the Asterisk device identity, secret and transport for config generation.
  * Each port maps to its extension's PRIMARY device "<tag>-<ext>"; the secret is pulled
  * from the Asterisk DB (source of truth). Ports whose extension is missing keep their raw
  * values so the generator still emits a (non-registering) stub.
@@ -211,15 +211,16 @@ export async function buildAsteriskAtaPorts(tenant, ataPorts) {
     if (!ext) { out.push(p); continue; }
     const username = `${tenant.tenantIdTag}-${ext}`;
     const dev = await AsteriskExtension.getDeviceByUsername(tenant.id, username, { internal: true });
-    out.push({ ...p, authId: username, password: dev?.sipSecret || String(p?.password || '') });
+    out.push({ ...p, authId: username, password: dev?.sipSecret || String(p?.password || ''), transport: dev?.transport || null });
   }
   return out;
 }
 
 /**
  * Build Yealink account rows for a hardware phone bound to Asterisk. Each assignment
- * resolves to its linked Asterisk device (sip_username + decrypted secret). authId carries
- * the full Asterisk username so the phone registers correctly; the label stays the bare ext.
+ * resolves to its linked Asterisk device (sip_username, decrypted secret, transport). authId
+ * carries the full Asterisk username so the phone registers correctly; the label stays the
+ * bare ext.
  */
 export async function buildAsteriskYealinkAccounts(tenant, assignments) {
   const [numbers, primarySite] = await Promise.all([
@@ -245,6 +246,7 @@ export async function buildAsteriskYealinkAccounts(tenant, assignments) {
       outboundCid: callerId ? sipDigits(callerId.number) : '',
       sipSecret: dev.sipSecret || '',
       authId: username,
+      transport: dev.transport || null,
     });
   }
   return out;

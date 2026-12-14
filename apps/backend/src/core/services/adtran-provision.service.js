@@ -1,4 +1,6 @@
+import { SIP_TRANSPORT_PORTS } from '@wisecall/types/catalog';
 import { logger } from '../../utils/logger.ts';
+import { ataSipTarget } from './sip-target.js';
 
 function sanitizeAdtranQuoted(value) {
   // Adtran running-config uses double quotes for many fields; avoid breaking syntax.
@@ -28,15 +30,14 @@ function resolveSipTarget({ device, provisionSettings, sipHost: sipHostOverride 
     throw new Error('No SIP server host configured (provision SIP host)');
   }
 
-  const sipPort = dev.sipPort ?? dev.sip_port ?? ps.default_sip_port ?? 5060;
-  const transportRaw = dev.transportType ?? dev.transport_type ?? ps.default_transport ?? 0;
-  const transport = Number(transportRaw);
+  const { transport, port } = ataSipTarget(dev.ataPorts, ps);
 
-  // TA924e 2nd gen commonly lacks TLS; map 2->tcp with warning comment later.
-  const proto = transport === 1 ? 'tcp' : transport === 2 ? 'tcp' : 'udp';
-  const tlsRequested = transport === 2;
+  // TA924e 2nd gen commonly lacks TLS, so TLS falls back to TCP on TCP's port (with a warning
+  // comment later).
+  const tlsRequested = transport === 'tls';
+  const proto = transport === 'udp' ? 'udp' : 'tcp';
 
-  return { sipHost: String(sipHost).trim(), sipPort: Number(sipPort) || 5060, proto, tlsRequested };
+  return { sipHost: String(sipHost).trim(), sipPort: tlsRequested ? SIP_TRANSPORT_PORTS.tcp : port, proto, tlsRequested };
 }
 
 function parseAutoDialPorts(autoDialRaw) {

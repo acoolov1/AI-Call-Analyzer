@@ -34,8 +34,6 @@ export interface Device {
   model: string | null
   webLogin: string | null
   sipDomain?: string | null
-  sipPort: number | null
-  transportType: number | null
   webPassword: string | null
   lineKeys: LineKeyConfig[]
   ataPorts: AtaPort[] | null
@@ -66,8 +64,6 @@ export interface CreateDeviceParams {
   model?: string
   webLogin?: string
   sipDomain?: string | null
-  sipPort?: number | null
-  transportType?: number | null
   webPassword?: string
   lineKeys?: LineKeyConfig[]
   ataPorts?: AtaPort[]

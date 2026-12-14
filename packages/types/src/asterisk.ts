@@ -1,6 +1,6 @@
 // Shared types for the Asterisk integration (Phase 1).
 
-import type { AsteriskExtensionType, DestinationType, PhoneNumberType, RingGroupStrategy } from './catalog'
+import type { AsteriskExtensionType, DestinationType, PhoneNumberType, RingGroupStrategy, SipTransport } from './catalog'
 
 export type AsteriskServerStatus = 'new' | 'provisioning' | 'online' | 'degraded' | 'offline'
 export type AsteriskTenantStatus = 'provisioning' | 'active' | 'error' | 'disabled'
@@ -177,18 +177,14 @@ export interface AsteriskWebphoneCredentials {
   proxyToken: string
 }
 
-export interface AsteriskConnectionInfo {
-  sipDomain: string
-  host: string
-  wssUrl: string
-  transports: { udp: number; tcp: number; tls: number; wss: number }
-}
-
-/** Per-extension SIP transport choice. '' = Auto (honor whatever the device registered with). */
-export type AsteriskTransport = '' | 'udp' | 'tcp' | 'tls'
+/**
+ * A SIP device's transport. '' = Auto: Asterisk honors whatever the phone registers with, and
+ * phones WiseCall provisions use the global provisioning default.
+ */
+export type AsteriskTransport = '' | SipTransport
 
 export interface AsteriskExtensionsResponse {
-  tenant: { id: string; domain: string; tenantIdTag: string; connection?: AsteriskConnectionInfo }
+  tenant: { id: string; domain: string; tenantIdTag: string }
   extensions: AsteriskExtension[]
 }
 

@@ -1,6 +1,7 @@
 import { logger } from '../../utils/logger.ts';
 import { ExtensionDisplayNameService } from './extension-display-name.service.js';
 import { resolveYealinkTimezone } from '../../utils/yealink-timezone.ts';
+import { TRANSPORT_CODES, lineSipTarget } from './sip-target.js';
 
 function sanitizeYealinkText(value) {
   // Yealink config parsing/UI can behave badly with control chars (e.g. CR can overwrite characters).
@@ -13,41 +14,12 @@ function sanitizeYealinkText(value) {
 
 export class YealinkProvisionService {
   /**
-   * Generate a Yealink .cfg provisioning file content.
-   *
-   * @param {object} opts
-   * @param {object} opts.extension      Extension data
-   * @param {object} opts.provision      Provision record from our DB
-   * @param {string} [opts.timezone]     IANA timezone of the device's site
-   * @returns {string} .cfg file content
-   */
-  static generate({ extension, provision, provisionSettings, timezone }) {
-    const device = {
-      mac: provision?.macAddress || provision?.mac || '',
-      model: provision?.model || provision?.deviceModel || null,
-      sipPort: provision?.sipPort ?? null,
-      transportType: provision?.transportType ?? null,
-      lineKeys: Array.isArray(provision?.lineKeys) ? provision.lineKeys : [],
-      webPassword: provision?.webPassword ?? null,
-    };
-    const assignedExtensions = [
-      {
-        extNumber: String(extension?.extensionId || ''),
-        accountIndex: 1,
-        name: extension?.name ?? null,
-        outboundCid: extension?.outboundCid ?? '',
-        sipSecret: extension?.extPassword ?? '',
-      },
-    ];
-    return YealinkProvisionService.generateForDevice({ device, assignedExtensions, provisionSettings, timezone });
-  }
-
-  /**
    * Generate a Yealink .cfg for a device that can have multiple SIP accounts.
    *
    * @param {object} opts
    * @param {object} opts.device
-   * @param {Array<{extNumber: string, accountIndex: number, name?: string|null, assignedUserName?: string|null, outboundCid?: string, sipSecret?: string}>} opts.assignedExtensions
+   * @param {Array<{extNumber: string, accountIndex: number, name?: string|null, assignedUserName?: string|null, outboundCid?: string, sipSecret?: string, transport?: string|null}>} opts.assignedExtensions
+   *   `transport` is the line's Asterisk device transport (empty = Auto, the global default).
    * @param {object} opts.provisionSettings
    * @param {string} [opts.timezone] IANA timezone of the device's site (e.g. "America/New_York"); defaults to UTC.
    */
@@ -67,6 +39,7 @@ export class YealinkProvisionService {
         // Asterisk registers as "<tag>-<ext>"; the bare extension is used otherwise. When the
         // caller omits authId we fall back to the bare extension (output unchanged).
         authId: a?.authId != null && String(a.authId).trim() ? String(a.authId).trim() : null,
+        sipTarget: lineSipTarget(a?.transport, ps),
       }))
       .filter((a) => a.extNumber && /^\d+$/.test(a.extNumber))
       .sort((a, b) => a.accountIndex - b.accountIndex);
@@ -78,8 +51,6 @@ export class YealinkProvisionService {
       throw new Error('No SIP server host configured (provision SIP host)');
     }
 
-    const sipPort = dev.sipPort ?? dev.sip_port ?? ps.default_sip_port ?? 5060;
-    const transport = dev.transportType ?? dev.transport_type ?? ps.default_transport ?? 0;
     const vmCode = ps.voicemail_code || '*97';
     const resolvedWebPassword =
       (dev.webPassword != null && String(dev.webPassword).trim().length ? String(dev.webPassword).trim() : '') ||
@@ -121,8 +92,8 @@ export class YealinkProvisionService {
       lines.push(`account.${n}.auth_name = ${authId}`);
       lines.push(`account.${n}.password = ${secret}`);
       lines.push(`account.${n}.sip_server.1.address = ${sipHost}`);
-      lines.push(`account.${n}.sip_server.1.port = ${sipPort}`);
-      lines.push(`account.${n}.sip_server.1.transport_type = ${transport}`);
+      lines.push(`account.${n}.sip_server.1.port = ${acct.sipTarget.port}`);
+      lines.push(`account.${n}.sip_server.1.transport_type = ${TRANSPORT_CODES[acct.sipTarget.transport]}`);
       lines.push(`account.${n}.sip_server.1.expires = 3600`);
 
       if (outboundCid) {

@@ -7,7 +7,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useUser } from '@/hooks/use-user'
 import { useScopedUser } from '@/hooks/use-scoped-user'
 import { useTenantScope } from '@/hooks/use-tenant-scope'
-import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import { useAccountSites } from '@/hooks/use-account-management'
 import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
@@ -91,8 +90,6 @@ interface DeviceForm {
   mac: string
   webLogin: string
   sipDomain: string
-  sipPort: string
-  transportType: number | null
   autoDialPorts: string
   webPassword: string
   assignedExtensions: string[]
@@ -106,51 +103,30 @@ interface PbxExtensionOption {
   extPassword?: string
 }
 
-function DevicesTableColGroup({
-  showClientNetworkColumns,
-  showActionsColumn,
-}: {
-  showClientNetworkColumns: boolean
-  showActionsColumn: boolean
-}) {
+function DevicesTableColGroup({ showActionsColumn }: { showActionsColumn: boolean }) {
   return (
     <colgroup>
-      {showClientNetworkColumns ? (
+      {showActionsColumn ? (
         <>
-          <col style={{ width: '8%' }} />
+          <col style={{ width: '9%' }} />
           <col style={{ width: '14%' }} />
           <col style={{ width: '12%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '15%' }} />
           <col style={{ width: '10%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '8%' }} />
-          {showActionsColumn && <col style={{ width: '8%' }} />}
+          <col style={{ width: '18%' }} />
+          <col style={{ width: '10%' }} />
         </>
       ) : (
-        showActionsColumn ? (
-          <>
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '12%' }} />
-            <col style={{ width: '12%' }} />
-            <col style={{ width: '15%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '18%' }} />
-            <col style={{ width: '10%' }} />
-          </>
-        ) : (
-          <>
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '15%' }} />
-            <col style={{ width: '12%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '24%' }} />
-          </>
-        )
+        <>
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '15%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '16%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '24%' }} />
+        </>
       )}
     </colgroup>
   )
@@ -167,12 +143,9 @@ export default function DevicesView() {
   const canEdit = hasPermission(myPermissions, 'devices.edit')
   const canDelete = hasPermission(myPermissions, 'devices.delete')
   const canViewExtensions = isPlatformAdmin || hasPermission(myPermissions, 'extensions.view')
-  const showClientNetworkColumns = isPlatformAdmin
   const showDownloadAction = isPlatformAdmin
   const effectiveAccountId = tenantScope.accountId || currentUser?.accountId || null
-  const { data: accountSettings } = useAccountSettings(effectiveAccountId)
   const { data: selectedUser } = useScopedUser()
-  const globalProvision = accountSettings?.provisionSettings
   const siteAccountId = effectiveAccountId
   const { data: adminSites = [] } = useAdminSites(siteAccountId, {
     enabled: isAllowed && !!siteAccountId && isPlatformAdmin,
@@ -181,10 +154,6 @@ export default function DevicesView() {
     enabled: isAllowed && !!siteAccountId && !isPlatformAdmin,
   })
   const sites = isPlatformAdmin ? adminSites : accountSites
-
-  const globalSipPort = globalProvision?.defaultSipPort || 5060
-  const globalTransport = (globalProvision?.defaultTransport ?? 0) as number
-  const globalTransportLabel = globalTransport === 2 ? 'TLS' : globalTransport === 1 ? 'TCP' : 'UDP'
 
   const { data, isLoading, error } = useDevicesList()
   const createMutation = useCreateDevice()
@@ -245,8 +214,6 @@ export default function DevicesView() {
     mac: '',
     webLogin: '',
     sipDomain: '',
-    sipPort: '',
-    transportType: null,
     autoDialPorts: '',
     webPassword: '',
     assignedExtensions: [],
@@ -403,8 +370,6 @@ export default function DevicesView() {
       mac: formatMac(d.mac || ''),
       webLogin: d.webLogin || '',
       sipDomain: d.sipDomain || '',
-      sipPort: d.sipPort != null ? String(d.sipPort) : '',
-      transportType: d.transportType ?? null,
       autoDialPorts: d.autoDialPorts || '',
       webPassword: d.webPassword || '',
       assignedExtensions,
@@ -663,8 +628,6 @@ export default function DevicesView() {
         model: form.model.trim() || undefined,
         webLogin: form.webLogin.trim() || '',
         sipDomain: form.sipDomain.trim() || null,
-        sipPort: form.sipPort.trim() ? Number(form.sipPort.trim()) : null,
-        transportType: form.transportType,
         autoDialPorts: form.autoDialPorts.trim() || null,
         webPassword: form.webPassword,
       }
@@ -769,10 +732,7 @@ export default function DevicesView() {
             {groupedDevices.map(({ type, items }) => (
               <div key={type} className="table-wrap">
                 <table className="dev-table">
-                  <DevicesTableColGroup
-                    showClientNetworkColumns={showClientNetworkColumns}
-                    showActionsColumn={showActionsColumn}
-                  />
+                  <DevicesTableColGroup showActionsColumn={showActionsColumn} />
                   <thead>
                     <tr>
                       <th>Type</th>
@@ -781,8 +741,6 @@ export default function DevicesView() {
                       <th>Site</th>
                       <th>MAC</th>
                       <th>Extensions</th>
-                      {showClientNetworkColumns && <th>SIP Port</th>}
-                      {showClientNetworkColumns && <th>Transport</th>}
                       <th>Last Provision</th>
                       {showActionsColumn && <th style={{ textAlign: 'center' }}>Actions</th>}
                     </tr>
@@ -817,8 +775,6 @@ export default function DevicesView() {
                           <td className="text-cell">{siteText}</td>
                           <td className="mac-cell">{d.mac ? formatMac(d.mac) : '\u2014'}</td>
                           <td className="text-cell exts-cell" title={extsTitle}>{extsText}</td>
-                          {showClientNetworkColumns && <td className="text-cell">{d.sipPort != null ? d.sipPort : <span className="global-hint">Global</span>}</td>}
-                          {showClientNetworkColumns && <td className="text-cell">{d.transportType != null ? ['UDP', 'TCP', 'TLS'][d.transportType] || d.transportType : <span className="global-hint">Global</span>}</td>}
                           <td className="text-cell" title={lpText}>{lpText || '\u2014'}</td>
                           {showActionsColumn && (
                             <td>
@@ -1038,37 +994,6 @@ export default function DevicesView() {
                 <span className="field-hint">Hint: For two-way audio. Adds a trunk domain line using the IP address.</span>
               </div>
             )}
-
-            {/* SIP Port */}
-            <div className="modal-field">
-              <label>SIP Port</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                className="text-input"
-                placeholder={`Global (${globalSipPort})`}
-                value={form.sipPort}
-                onChange={(e) => setForm((p) => ({ ...p, sipPort: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
-              />
-            </div>
-
-            {/* Transport */}
-            <div className="modal-field">
-              <label>Transport</label>
-              <select
-                className="text-input"
-                value={form.transportType === null ? '' : String(form.transportType)}
-                onChange={(e) => {
-                  const v = e.target.value
-                  setForm((p) => ({ ...p, transportType: v === '' ? null : Number(v) }))
-                }}
-              >
-                <option value="">{`Global (${globalTransportLabel})`}</option>
-                <option value="0">UDP</option>
-                <option value="1">TCP</option>
-                <option value="2">TLS</option>
-              </select>
-            </div>
 
             {/* Auto Dial Ports — ATA (Audiocodes/Adtran) */}
             {form.type === 'ata' && (form.make === 'Audiocodes' || form.make === 'Adtran') && (
@@ -1861,11 +1786,6 @@ export default function DevicesView() {
         }
         .mono-input {
           font-family: 'SF Mono', 'Menlo', 'Monaco', monospace;
-        }
-        .global-hint {
-          font-size: 12px;
-          color: #a5a5a0;
-          font-style: italic;
         }
         .field-hint {
           display: block;

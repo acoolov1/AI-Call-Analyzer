@@ -1,6 +1,5 @@
 import { logger } from '../../utils/logger.ts';
-
-const TRANSPORT_MAP = { 0: 0, 1: 1, 2: 2 }; // UDP=0, TCP=1, TLS=2 (same convention)
+import { TRANSPORT_CODES, ataSipTarget } from './sip-target.js';
 
 export class AudiocodesProvisionService {
   /**
@@ -23,8 +22,9 @@ export class AudiocodesProvisionService {
       throw new Error('No SIP server host configured (provision SIP host)');
     }
 
-    const sipPort = dev.sipPort ?? dev.sip_port ?? ps.default_sip_port ?? 5060;
-    const transport = TRANSPORT_MAP[dev.transportType ?? dev.transport_type ?? ps.default_transport ?? 0] ?? 0;
+    const sipTarget = ataSipTarget(ports, ps);
+    const sipPort = sipTarget.port;
+    const transport = TRANSPORT_CODES[sipTarget.transport];
     const registrarAddr = `${sipHost}:${sipPort}`;
 
     const populated = ports

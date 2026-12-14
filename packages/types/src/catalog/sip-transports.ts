@@ -1,0 +1,12 @@
+/** How a SIP phone talks to Asterisk. The webphone always uses WSS and is not listed here. */
+export const SIP_TRANSPORTS = ['udp', 'tcp', 'tls'] as const
+export type SipTransport = (typeof SIP_TRANSPORTS)[number]
+
+export const SIP_TRANSPORT_LABELS: Record<SipTransport, string> = { udp: 'UDP', tcp: 'TCP', tls: 'TLS' }
+
+/** The port each transport listens on, on every Asterisk server. */
+export const SIP_TRANSPORT_PORTS: Record<SipTransport, number> = { udp: 5060, tcp: 5060, tls: 5061 }
+
+export function isSipTransport(value: unknown): value is SipTransport {
+  return typeof value === 'string' && (SIP_TRANSPORTS as readonly string[]).includes(value)
+}

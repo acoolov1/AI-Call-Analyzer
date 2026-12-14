@@ -4,9 +4,10 @@ import {
   isExtensionType,
   extensionTypePermissionKey,
   numberFitsExtension,
+  SIP_TRANSPORTS,
+  isSipTransport,
 } from '@wisecall/types/catalog';
 import { AsteriskExtension } from '../extensions/extension.model.js';
-import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
@@ -84,19 +85,13 @@ async function requireExtensionTypePermission(req, type, action) {
   }
 }
 
-/** Build the phone-registration connection block for a tenant (shown in the UI). */
-async function buildConnectionInfo(tenant) {
-  const server = await AsteriskServer.getById(tenant.serverId);
-  const host = server?.sshHost || server?.baseDomain || tenant.domain;
-  return {
-    sipDomain: tenant.domain,
-    host,
-    wssUrl: `wss://${host}:8089/ws`,
-    // Standard SIP ports. UDP and plain TCP share 5060; TLS uses 5061; WSS (WebRTC)
-    // is served by the HTTP TLS listener on 8089. A box provisioned with custom ports
-    // would surface them here (sourced from the server record) in the future.
-    transports: { udp: 5060, tcp: 5060, tls: 5061, wss: 8089 },
-  };
+/** A device transport from a request body: udp, tcp or tls, or null for Auto. */
+function parseTransport(value) {
+  const transport = String(value || '').trim().toLowerCase();
+  if (transport && !isSipTransport(transport)) {
+    throw new BadRequestError(`Transport must be one of: ${SIP_TRANSPORTS.join(', ')} (or empty for Auto).`);
+  }
+  return transport || null;
 }
 
 /**
@@ -171,11 +166,10 @@ export class AsteriskExtensionController {
         }
       }
       await attachLinkedHardware(tenant.accountId, extensions);
-      const connection = await buildConnectionInfo(tenant);
       res.json({
         success: true,
         data: {
-          tenant: { id: tenant.id, domain: tenant.domain, tenantIdTag: tenant.tenantIdTag, connection },
+          tenant: { id: tenant.id, domain: tenant.domain, tenantIdTag: tenant.tenantIdTag },
           extensions,
         },
       });
@@ -239,10 +233,7 @@ export class AsteriskExtensionController {
       // Transport: per-extension choice of udp/tcp/tls, or '' = Auto
       // (Asterisk honors whatever the device registered with). WebRTC endpoints always
       // use wss regardless, so transport is irrelevant for a browser-only extension.
-      const transport = String(b.transport || '').trim().toLowerCase();
-      if (transport && !['udp', 'tcp', 'tls'].includes(transport)) {
-        throw new BadRequestError('Transport must be one of: udp, tcp, tls (or empty for Auto).');
-      }
+      const transport = parseTransport(b.transport);
 
       // Registration identity is globally unique: <tag>-<extension> (e.g. t1003-1000).
       const sipUsername = `${tenant.tenantIdTag}-${extension}`;
@@ -274,7 +265,7 @@ export class AsteriskExtensionController {
         webrtc: b.webrtc !== undefined ? Boolean(b.webrtc) : true,
         maxContacts: b.maxContacts,
         codecs: b.codecs,
-        transport: transport || null,
+        transport,
       });
       if (assignedNumberId) {
         await AsteriskNumber.setOwnedNumber(created.id, assignedNumberId);
@@ -388,11 +379,7 @@ export class AsteriskExtensionController {
       }
 
       if (b.transport !== undefined) {
-        const transport = String(b.transport || '').trim().toLowerCase();
-        if (transport && !['udp', 'tcp', 'tls'].includes(transport)) {
-          throw new BadRequestError('Transport must be one of: udp, tcp, tls (or empty for Auto).');
-        }
-        patch.transport = transport || null;
+        patch.transport = parseTransport(b.transport);
       }
 
       // Optional: set a specific SIP password on the PRIMARY device.
@@ -494,10 +481,7 @@ export class AsteriskExtensionController {
       await requireExtensionTypePermission(req, ext.type, 'edit');
       const b = req.body || {};
 
-      const transport = String(b.transport || '').trim().toLowerCase();
-      if (transport && !['udp', 'tcp', 'tls'].includes(transport)) {
-        throw new BadRequestError('Transport must be one of: udp, tcp, tls (or empty for Auto).');
-      }
+      const transport = parseTransport(b.transport);
 
       // Mint off the canonical base "<tag>-<ext>" (never off the picked primary device) so
       // extra devices are always "<tag>-<ext>-1", "-2", … and can't nest ("-1-1").
@@ -513,7 +497,7 @@ export class AsteriskExtensionController {
         sipUsername,
         sipSecret,
         webrtc: false, // a SIP device (desk/mobile); the WebRTC webphone has its own flow
-        transport: transport || null,
+        transport,
         codecs: ext.device.codecs, // inherit the extension's codec set
         maxContacts: 1,
         label,
