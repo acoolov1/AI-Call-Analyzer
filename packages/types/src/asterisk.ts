@@ -69,9 +69,36 @@ export interface AsteriskServer {
   lastHealthAt: string | null
   /** New self-service sign-ups may be placed on this server. */
   acceptsSignups: boolean
+  sipSettings: AsteriskSipSettings
   tenantCount?: number
   createdAt: string
   updatedAt: string
+}
+
+/** A server's own Asterisk SIP settings (Servers > SIP Settings). */
+export interface AsteriskSipSettings {
+  udpPort: number
+  tcpPort: number
+  tlsPort: number
+  /** Asterisk's HTTP TLS listener: WebRTC (WSS) and ARI over TLS. */
+  wssPort: number
+  rtpStart: number
+  rtpEnd: number
+  /** Public IP or hostname for NAT; empty when the server isn't behind NAT. */
+  externalAddress: string
+  /** Networks reached without NAT, in CIDR form. */
+  localNets: string[]
+  /** STUN server (host[:port]) Asterisk uses to find its public address for ICE; empty for none. */
+  stunServer: string
+}
+
+/** Saved SIP settings next to what the box runs (null values: not found in its config files). */
+export interface AsteriskSipSettingsView {
+  settings: AsteriskSipSettings
+  live: { [K in keyof AsteriskSipSettings]: AsteriskSipSettings[K] | null }
+  inSync: boolean
+  /** Set by a save: Asterisk restarted to apply transport changes. */
+  restarted?: boolean
 }
 
 export interface AsteriskDnsVerifyResult {

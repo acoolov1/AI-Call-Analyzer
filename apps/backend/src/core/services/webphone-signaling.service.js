@@ -79,7 +79,7 @@ async function resolveUpstream(payload) {
   if (!server) return null;
   const host = server.tlsFqdn || server.sshHost || server.baseDomain;
   if (!host) return null;
-  return `wss://${host}:8089/ws`;
+  return `wss://${host}:${server.sipSettings.wssPort}/ws`;
 }
 
 function close(ws, code, reason) {

@@ -108,7 +108,7 @@ echo "WISECALL_CERT_OK=1"`;
 /**
  * Issue (or renew) a real Let's Encrypt cert for the node FQDN via HTTP-01, install it
  * into the box, reload Asterisk, and record TLS state. After success ARI is served over
- * trusted TLS at https://<fqdn>:8089. Re-runs a fresh health check so the UI updates.
+ * trusted TLS at https://<fqdn>:<WSS port>. Re-runs a fresh health check so the UI updates.
  */
 export async function issueCertificate(serverId, { fqdn, email } = {}) {
   const server = await loadServer(serverId);

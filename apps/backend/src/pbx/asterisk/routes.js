@@ -6,6 +6,7 @@ import { AsteriskServerTrunkController } from './controllers/servers-trunks.cont
 import { AsteriskServerSectionStatusController } from './controllers/servers-section-status.controller.js';
 import { AsteriskServerLogsController } from './controllers/servers-logs.controller.js';
 import { AsteriskServerResourcesController } from './controllers/servers-resources.controller.js';
+import { AsteriskServerSipSettingsController } from './controllers/servers-sip-settings.controller.js';
 import { AsteriskTenantController } from './controllers/tenant.controller.js';
 import { AsteriskExtensionController } from './controllers/extensions.controller.js';
 import { AsteriskTrunkController } from './controllers/trunks.controller.js';
@@ -114,6 +115,8 @@ router.get('/servers/:id/logs/tail', requirePerm('asterisk_servers.view'), Aster
 router.post('/servers/:id/logs/debug', requirePerm('asterisk_servers.edit'), AsteriskServerLogsController.setDebug);
 router.put('/servers/:id/logs/rotation', requirePerm('asterisk_servers.edit'), AsteriskServerLogsController.setRotation);
 router.put('/servers/:id/logs/alert', requirePerm('asterisk_servers.edit'), AsteriskServerLogsController.setAlert);
+router.get('/servers/:id/sip-settings', requirePerm('asterisk_servers.view'), AsteriskServerSipSettingsController.get);
+router.put('/servers/:id/sip-settings', requirePerm('asterisk_servers.edit'), AsteriskServerSipSettingsController.apply);
 router.post('/servers/:id/firewall/whitelist', requirePerm('asterisk_servers.edit'), AsteriskServerFirewallController.whitelist);
 router.post('/servers/:id/firewall/port', requirePerm('asterisk_servers.edit'), AsteriskServerFirewallController.port);
 

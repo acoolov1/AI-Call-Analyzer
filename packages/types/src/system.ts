@@ -419,5 +419,7 @@ export interface ServerSectionStatus {
   firewall: { active: boolean }
   fail2ban: { active: boolean }
   logs: { state: 'on' | 'warn' | 'off' }
+  /** The box runs the saved SIP settings; null when it couldn't be read. */
+  sip: { inSync: boolean | null }
   trunks: { enabledTotal: number; online: number; state: 'on' | 'warn' | 'off' | 'none' }
 }

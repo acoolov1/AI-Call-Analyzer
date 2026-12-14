@@ -34,7 +34,7 @@ const shortDate = (ms: number | null): string =>
   ms == null ? '' : new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /**
- * Per-server Logs section (nested in the server card, between Fail2ban and Trunks). Read-only:
+ * Per-server Logs section (nested in the server card, between Fail2ban and SIP Settings). Read-only:
  * lists the logs Asterisk is currently writing (+ a couple of OS logs) with live sizes, and a
  * per-log button tails the latest output on demand. Mirrors the compact Firewall/Trunks styling.
  * Collapsed by default; only queries the box when expanded.

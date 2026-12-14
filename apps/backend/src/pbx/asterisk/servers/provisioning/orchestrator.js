@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { AsteriskServer } from '../server.model.js';
 import { getVersionProfile } from '../../version-profiles/index.js';
+import { SIP_SETTINGS_DEFAULTS, renderSipConfigFiles, sipSettings } from '../sip-settings.js';
 import { execOnce, putFile } from '../../connection/ssh.client.js';
 import { checkServerHealth } from '../health.service.js';
 import { generateStrongPassword } from '../../../../utils/crypto.ts';
@@ -115,20 +116,15 @@ export async function provisionServer(serverId, { onProgress } = {}) {
     TARGET_VERSION: server.target_version || '22',
   };
 
+  // tls.sh installs these next to itself, rendered from the server's SIP settings.
+  const sipFiles = renderSipConfigFiles(sipSettings(server.sip_settings), profile.paths);
+
   const files = {
     'bootstrap.sh': applyTemplate(loadScript('bootstrap'), baseVars),
-    'tls.sh': applyTemplate(loadScript('tls'), {
-      ...baseVars,
-      BASE_DOMAIN: server.base_domain,
-      RTP_START: 10000,
-      RTP_END: 20000,
-      // Standard SIP transport ports (UDP and plain TCP share 5060; TLS 5061;
-      // WSS 8089). Sourced per-server if custom ports are ever configured on the record.
-      SIP_UDP_PORT: server.sip_udp_port || 5060,
-      SIP_TCP_PORT: server.sip_tcp_port || 5060,
-      SIP_TLS_PORT: server.sip_tls_port || 5061,
-      SIP_WSS_PORT: server.sip_wss_port || 8089,
-    }),
+    'tls.sh': applyTemplate(loadScript('tls'), { ...baseVars, BASE_DOMAIN: server.base_domain }),
+    'sip-rtp.conf': sipFiles['rtp.conf'],
+    'sip-http.conf': sipFiles['http.conf'],
+    'sip-transports.conf': sipFiles['wisecall/includes/transports.conf'],
     'security.sh': applyTemplate(loadScript('security'), {
       ...baseVars,
       WISECALL_IP: config.asterisk.wisecallPublicIp || '',
@@ -136,8 +132,9 @@ export async function provisionServer(serverId, { onProgress } = {}) {
       AMI_SECRET: server.ami_secret,
       ARI_USERNAME: server.ari_username,
       ARI_PASSWORD: server.ari_password,
-      RTP_START: 10000,
-      RTP_END: 20000,
+      // The firewall opens the default RTP range; SIP Settings don't change the firewall.
+      RTP_START: SIP_SETTINGS_DEFAULTS.rtpStart,
+      RTP_END: SIP_SETTINGS_DEFAULTS.rtpEnd,
     }),
     'run-all.sh': buildRunner(),
   };

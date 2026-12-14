@@ -23,8 +23,6 @@ export const ast22 = {
     voicemailSpool: '/var/spool/asterisk/voicemail',
     runUser: 'asterisk',
   },
-  // Transports we provision on the shared instance.
-  transports: ['udp', 'tls', 'wss'],
   // `module.conf`/feature notes that differ by version can be recorded here.
   notes: 'Baseline profile. chan_sip unavailable; use res_pjsip. ARI + AMI enabled, locked to localhost + wisecall IP.',
 };

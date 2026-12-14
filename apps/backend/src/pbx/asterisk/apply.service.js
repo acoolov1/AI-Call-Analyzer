@@ -40,7 +40,7 @@ const RELOADS = [
 // An #include that matches no file fails its whole config file, and Asterisk then drops
 // everything in it, system trunks included. A box may have zero tenant folders ("t<code>"),
 // so those use #tryinclude; the transports and system trunk files always exist, so a missing
-// one is a real error. pjsip.inc must pull in transports.conf (written by tls.sh); without it
+// one is a real error. pjsip.inc must pull in transports.conf (from the server's SIP settings); without it
 // every PJSIP transport (SIP/WSS) disappears on reload.
 const TENANT_FILES = 'wisecall/t[0-9]*';
 const INCLUDE_FILES = {

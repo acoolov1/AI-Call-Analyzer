@@ -9,6 +9,7 @@ import ServerTrunksCard from '@/components/console/servers/ServerTrunksCard'
 import ServerLogsCard from '@/components/console/servers/ServerLogsCard'
 import ServerResourcesCard from '@/components/console/servers/ServerResourcesCard'
 import ServerTlsCard from '@/components/console/servers/ServerTlsCard'
+import ServerSipSettingsCard from '@/components/console/servers/ServerSipSettingsCard'
 import StatusDot from '@/components/ui/StatusDot'
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
@@ -392,6 +393,10 @@ export default function AsteriskServersPage() {
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (
                       <ServerLogsCard server={server} canEdit={canEdit} />
+                    )}
+
+                    {server.status !== 'new' && server.status !== 'provisioning' && (
+                      <ServerSipSettingsCard server={server} canEdit={canEdit} />
                     )}
 
                     {server.status !== 'new' && server.status !== 'provisioning' && (

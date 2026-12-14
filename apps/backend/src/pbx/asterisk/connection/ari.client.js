@@ -1,5 +1,6 @@
 import axios from 'axios';
 import https from 'node:https';
+import { sipSettings } from '../servers/sip-settings.js';
 
 /**
  * ARI (Asterisk REST Interface) client. Uses GET /ari/asterisk/info as a
@@ -7,13 +8,11 @@ import https from 'node:https';
  *
  * Transport:
  *   - When the box has an active Let's Encrypt cert (tls_status === 'active'), we talk to
- *     ARI over trusted TLS at https://<tls_fqdn>:8089 — the cert's name matches the FQDN,
+ *     ARI over trusted TLS at https://<tls_fqdn>:<WSS port> — the cert's name matches the FQDN,
  *     so strict validation (rejectUnauthorized) authenticates the server and protects the
  *     ARI credentials in transit.
  *   - Otherwise we fall back to plaintext http on the configured ARI port (8088).
  */
-
-const ARI_TLS_PORT = 8089; // Asterisk HTTP server's TLS listener (shared with WSS).
 
 export async function ariInfo(server, timeoutMs = 8000) {
   const username = server.ari_username;
@@ -24,7 +23,8 @@ export async function ariInfo(server, timeoutMs = 8000) {
 
   const useTls = server.tls_status === 'active' && Boolean(server.tls_fqdn);
   const host = useTls ? server.tls_fqdn : (server.ami_host || server.ssh_host);
-  const port = useTls ? ARI_TLS_PORT : (Number(server.ari_port) || 8088);
+  // The HTTP server's TLS listener is shared with WSS, so it's on the server's WSS port.
+  const port = useTls ? sipSettings(server.sip_settings).wssPort : (Number(server.ari_port) || 8088);
   const proto = useTls ? 'https' : 'http';
 
   try {

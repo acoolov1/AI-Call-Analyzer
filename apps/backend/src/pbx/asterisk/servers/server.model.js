@@ -1,5 +1,6 @@
 import { asteriskQuery } from '../db.js';
 import { encryptSecret, decryptSecret } from '../../../utils/crypto.ts';
+import { sipSettings, toStoredSipSettings } from './sip-settings.js';
 
 const SECRET_FIELDS = ['ssh_private_key', 'ssh_passphrase', 'ami_secret', 'ari_password'];
 
@@ -51,6 +52,7 @@ function toPublic(row) {
     lastHealth: row.last_health || {},
     lastHealthAt: row.last_health_at,
     logAlertBytes: row.log_alert_bytes != null ? Number(row.log_alert_bytes) : null,
+    sipSettings: sipSettings(row.sip_settings),
     acceptsSignups: row.accepts_signups === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -61,7 +63,7 @@ const COLUMNS = `id, name, ssh_host, ssh_port, ssh_username, ssh_private_key, ss
   ami_host, ami_port, ami_username, ami_secret, ari_port, ari_username, ari_password,
   base_domain, asterisk_version, target_version, max_tenants, status,
   tls_fqdn, tls_status, tls_issued_at, tls_expires_at, tls_last_error,
-  last_health, last_health_at, log_alert_bytes, accepts_signups, created_at, updated_at`;
+  last_health, last_health_at, log_alert_bytes, accepts_signups, sip_settings, created_at, updated_at`;
 
 export class AsteriskServer {
   static async list() {
@@ -184,6 +186,15 @@ export class AsteriskServer {
     const res = await asteriskQuery(
       `UPDATE servers SET log_alert_bytes=$2, updated_at=NOW() WHERE id=$1 RETURNING ${COLUMNS}`,
       [id, bytes == null ? null : Math.round(Number(bytes))]
+    );
+    return res.rows.length ? toPublic(res.rows[0]) : null;
+  }
+
+  /** Save the server's SIP settings (validated, camelCase). */
+  static async setSipSettings(id, settings) {
+    const res = await asteriskQuery(
+      `UPDATE servers SET sip_settings=$2, updated_at=NOW() WHERE id=$1 RETURNING ${COLUMNS}`,
+      [id, JSON.stringify(toStoredSipSettings(settings))]
     );
     return res.rows.length ? toPublic(res.rows[0]) : null;
   }

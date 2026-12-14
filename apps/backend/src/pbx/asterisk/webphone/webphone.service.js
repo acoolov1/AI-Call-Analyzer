@@ -11,7 +11,7 @@ import { logger } from '../../../utils/logger.ts';
 // separate from any desk device. "Enabling" the webphone idempotently ensures that
 // dedicated "<base>-wp" device and re-applies the tenant config. The browser dialer reuses
 // the shared SIP.js UI + WiseCall WSS signaling proxy (one app cert); the proxy routes an
-// "asterisk" token to the tenant's Asterisk box /ws (8089). Media is DTLS-SRTP direct.
+// "asterisk" token to the tenant's Asterisk box /ws (on its WSS port). Media is DTLS-SRTP direct.
 // --------------------------------------------------------------------------------------
 
 /**
