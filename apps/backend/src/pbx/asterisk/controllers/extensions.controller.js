@@ -6,7 +6,6 @@ import {
   numberFitsExtension,
 } from '@wisecall/types/catalog';
 import { AsteriskExtension } from '../extensions/extension.model.js';
-import { AsteriskTenant } from '../tenant/tenant.model.js';
 import { AsteriskServer } from '../servers/server.model.js';
 import { AsteriskCos } from '../routing/cos.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
@@ -19,11 +18,13 @@ import { isAsteriskDbConfigured } from '../db.js';
 import { query } from '../../../config/database.ts';
 import { UserAccountMembership } from '../../../core/models/UserAccountMembership.js';
 import { Site } from '../../../core/models/Site.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { BadRequestError, NotFoundError, ForbiddenError } from '../../../utils/errors.ts';
 import { hasPermission, requirePermission } from '../../../utils/require-permission.ts';
 import { logger } from '../../../utils/logger.ts';
+import { ensureConfigured, resolveTenant } from './tenant-request.js';
+import { assertDialNumberFree } from '../ring-groups/ring-group.service.js';
+import { AsteriskRingGroup } from '../ring-groups/ring-group.model.js';
 
 const INVALID_TYPE_MESSAGE = `Type must be one of: ${EXTENSION_TYPES.map((t) => EXTENSION_TYPE_LABELS[t]).join(', ')}.`;
 
@@ -98,14 +99,6 @@ async function buildConnectionInfo(tenant) {
   };
 }
 
-function ensureConfigured() {
-  if (!isAsteriskDbConfigured()) {
-    throw new BadRequestError(
-      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
-    );
-  }
-}
-
 /**
  * Next numbered device username for an extension (VitalPBX style): the base device is
  * "<tag>-<ext>", the webphone is "<tag>-<ext>-wp", and additional SIP devices are
@@ -120,17 +113,6 @@ function nextDeviceUsername(baseUsername, devices) {
     if (m) max = Math.max(max, Number(m[1]));
   }
   return `${baseUsername}-${max + 1}`;
-}
-
-/** Resolve the current account's active Asterisk tenant, or throw a clear error. */
-async function resolveTenant(req) {
-  const accountId = await resolveTargetAccountId(req);
-  if (!accountId) throw new BadRequestError('No account context available');
-  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-  if (!tenant) {
-    throw new BadRequestError('This account is not connected to an Asterisk tenant.');
-  }
-  return tenant;
 }
 
 /**
@@ -238,9 +220,7 @@ export class AsteriskExtensionController {
       if (!/^\d{3,6}$/.test(extension)) {
         throw new BadRequestError('Extension must be 3 to 6 digits.');
       }
-      if (await AsteriskExtension.existsInTenant(tenant.id, extension)) {
-        throw new BadRequestError(`Extension ${extension} already exists for this tenant.`);
-      }
+      await assertDialNumberFree(tenant.id, extension);
 
       // Enforce the tenant's max_extensions limit when configured.
       const maxExt = Number(tenant.limits?.max_extensions) || 0;
@@ -669,18 +649,20 @@ export class AsteriskExtensionController {
       if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
       await requireExtensionTypePermission(req, ext.type, 'delete');
       // Calls routed to a deleted extension would just drop, so the routes must move first.
-      const [routedNumbers, inbound] = await Promise.all([
+      const [routedNumbers, inbound, groups] = await Promise.all([
         AsteriskNumber.listRoutedTo(ext.id),
-        AsteriskInboundRoute.listByExtension(tenant.id, ext.extension),
+        AsteriskInboundRoute.listByDestination(tenant.id, 'extension', ext.extension),
+        AsteriskRingGroup.listByNoAnswerExtension(ext.id),
       ]);
-      if (routedNumbers.length || inbound.length) {
-        const numbers = [
+      if (routedNumbers.length || inbound.length || groups.length) {
+        const sources = [
           ...routedNumbers.map((number) => number.number),
           ...inbound.map((route) => (route.cid ? `${route.did} (caller ${route.cid})` : route.did)),
+          ...groups.map((group) => `ring group ${group.name} (unanswered calls)`),
         ];
         throw new BadRequestError(
-          `Extension ${ext.extension} still receives calls from ${numbers.join(', ')}. ` +
-          'Point those numbers somewhere else in Numbers or Inbound Routes, then delete the extension.'
+          `Extension ${ext.extension} still receives calls from ${sources.join(', ')}. ` +
+          'Send those calls somewhere else in Numbers, Inbound Routes or Ring Groups, then delete the extension.'
         );
       }
       await AsteriskExtension.remove(ext.id);

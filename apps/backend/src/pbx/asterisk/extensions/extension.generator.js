@@ -26,15 +26,24 @@ export function voicemailContext(tenant) {
   return `${tenant.contextPrefix}vm`;
 }
 
+/** The tenant's internal dialplan context: extensions, ring groups and feature codes. */
+export function internalContext(tenant) {
+  return `${tenant.contextPrefix}internal`;
+}
+
 /** All of an extension's devices (falls back to the single `device` convenience field). */
 function devicesOf(ext) {
   if (Array.isArray(ext.devices) && ext.devices.length) return ext.devices;
   return ext.device ? [ext.device] : [];
 }
 
-/** Devices that should ring when the extension is dialed (ring !== false). */
-function ringableDevices(ext) {
-  return devicesOf(ext).filter((d) => d && d.ring !== false);
+/**
+ * What dialing the extension rings: `PJSIP/<device>` for each ring-enabled device of an
+ * enabled extension. Ring groups dial members through this too.
+ */
+export function dialTargets(ext) {
+  if (ext.status === 'disabled') return [];
+  return devicesOf(ext).filter((d) => d && d.ring !== false).map((d) => `PJSIP/${d.sipUsername}`);
 }
 
 /** Is voicemail actually usable for this extension (enabled + has a PIN)? */
@@ -168,18 +177,15 @@ function buildEndpoint(tenant, exts) {
 }
 
 function buildDialplan(tenant, exts) {
-  const context = `${tenant.contextPrefix}internal`;
   const vmCtx = voicemailContext(tenant);
   let out = `${HEADER}; Dialplan for tenant ${tenant.tenantIdTag}\n`;
-  out += `\n[${context}]\n`;
+  out += `\n[${internalContext(tenant)}]\n`;
   for (const ext of exts) {
-    if (ext.status === 'disabled') continue;
-    const ring = ringableDevices(ext);
-    if (!ring.length) continue; // nothing to ring (e.g. virtual/voicemail-only)
+    const targets = dialTargets(ext);
+    if (!targets.length) continue; // disabled, or nothing to ring (e.g. virtual/voicemail-only)
     // VitalPBX multi-device: ring every enabled device together with '&'.
-    const dialTargets = ring.map((d) => `PJSIP/${d.sipUsername}`).join('&');
     out += `exten => ${ext.extension},1,NoOp(wisecall ${tenant.tenantIdTag} -> ${ext.extension})\n`;
-    out += ` same => n,Dial(${dialTargets},20)\n`;
+    out += ` same => n,Dial(${targets.join('&')},20)\n`;
     if (vmActive(ext)) {
       // On no-answer/busy, drop to the mailbox (b=busy greeting, u=unavailable greeting).
       out += ` same => n,Voicemail(${ext.extension}@${vmCtx},\${IF($["\${DIALSTATUS}"="BUSY"]?b:u)})\n`;

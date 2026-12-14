@@ -5,6 +5,7 @@ import { AsteriskCos } from './routing/cos.model.js';
 import { AsteriskOutboundRoute } from './routing/outbound-route.model.js';
 import { AsteriskInboundRoute } from './routing/inbound-route.model.js';
 import { AsteriskNumber } from './numbers/number.model.js';
+import { AsteriskRingGroup } from './ring-groups/ring-group.model.js';
 import { callerIdResolver } from './numbers/caller-id.js';
 import { numberInboundRoutes } from './numbers/number-routes.js';
 import { sipDigits } from './numbers/phone-number.js';
@@ -12,6 +13,7 @@ import { Site } from '../../core/models/Site.js';
 import { generateTenantExtensionFiles } from './extensions/extension.generator.js';
 import { generateTrunkFiles, trunkObjectName, tenantOwner, systemOwner } from './trunks/trunk.generator.js';
 import { generateRoutingFiles } from './routing/route.generator.js';
+import { generateRingGroupFiles } from './ring-groups/ring-group.generator.js';
 
 /**
  * Renders the Asterisk config files ({ path, content }) from the database. Pure read: no
@@ -51,7 +53,7 @@ async function trunkNamesForTenant(tenant) {
 export async function renderTenantConfig(tenant, profile) {
   const dir = tenantDir(profile, tenant);
 
-  const [exts, classes, trunks, trunkNames, routesRaw, inbound, numbersRaw] = await Promise.all([
+  const [exts, classes, trunks, trunkNames, routesRaw, inbound, numbersRaw, ringGroups] = await Promise.all([
     AsteriskExtension.listByTenantWithSecrets(tenant.id),
     AsteriskCos.listByTenant(tenant.id),
     AsteriskTrunk.listByTenantWithSecrets(tenant.id),
@@ -59,6 +61,7 @@ export async function renderTenantConfig(tenant, profile) {
     AsteriskOutboundRoute.listByTenant(tenant.id),
     AsteriskInboundRoute.listByTenant(tenant.id),
     AsteriskNumber.listByTenant(tenant.id),
+    AsteriskRingGroup.listByTenant(tenant.id),
   ]);
   const primarySite = await Site.findPrimaryByAccountId(tenant.accountId);
   const callerIds = callerIdResolver(numbersRaw, primarySite?.id);
@@ -80,13 +83,14 @@ export async function renderTenantConfig(tenant, profile) {
     callerId: digits(callerIds.routeNumber(r)),
   }));
 
-  const numbers = numberInboundRoutes(numbersRaw, exts);
+  const numbers = numberInboundRoutes(numbersRaw, exts, ringGroups);
   const defaultCallerId = digits(callerIds.accountMain);
 
   return [
     ...generateTenantExtensionFiles(tenant, exts, dir),
     ...generateTrunkFiles(tenantOwner(tenant), trunks, dir),
     ...generateRoutingFiles(tenant, { routes, classes, numbers, inbound, defaultCallerId }, dir),
+    ...generateRingGroupFiles(tenant, ringGroups, exts, dir),
   ];
 }
 

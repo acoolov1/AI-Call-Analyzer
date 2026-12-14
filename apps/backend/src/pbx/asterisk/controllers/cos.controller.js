@@ -1,27 +1,7 @@
 import { AsteriskCos } from '../routing/cos.model.js';
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
-import { AsteriskTenant } from '../tenant/tenant.model.js';
-import { applyTenantConfig } from '../apply.service.js';
-import { isAsteriskDbConfigured } from '../db.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
-import { logger } from '../../../utils/logger.ts';
-
-function ensureConfigured() {
-  if (!isAsteriskDbConfigured()) {
-    throw new BadRequestError(
-      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
-    );
-  }
-}
-
-async function resolveTenant(req) {
-  const accountId = await resolveTargetAccountId(req);
-  if (!accountId) throw new BadRequestError('No account context available');
-  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-  if (!tenant) throw new BadRequestError('This account is not connected to an Asterisk tenant.');
-  return tenant;
-}
+import { ensureConfigured, resolveTenant, applyAndWarn } from './tenant-request.js';
 
 /** Validate route ids all belong to the tenant; returns the de-duplicated ordered list. */
 async function sanitizeRouteIds(tenantId, rawRouteIds) {
@@ -127,12 +107,3 @@ export class AsteriskCosController {
   }
 }
 
-async function applyAndWarn(tenantId, ctx) {
-  try {
-    await applyTenantConfig(tenantId);
-    return null;
-  } catch (applyErr) {
-    logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Class of Service apply failed');
-    return `Saved but applying to Asterisk failed: ${applyErr.message}`;
-  }
-}

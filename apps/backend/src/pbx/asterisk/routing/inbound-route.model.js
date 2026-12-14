@@ -3,7 +3,8 @@ import { asteriskQuery } from '../db.js';
 
 /**
  * Inbound route model for the Asterisk integration. One row = a DID (+ optional CallerID
- * match) landing on a destination (an extension or hangup), scoped per tenant. The generator
+ * match) landing on a destination (an extension or ring group, by its number, or hangup),
+ * scoped per tenant. The generator
  * merges these as `exten => <did>[/<cid>]` entries into the tenant's trunk-landing contexts
  * (`[<prefix>from-trunk]` and the shared `[from-system-trunk]`) — Asterisk merges same-named
  * contexts across files, so specific DIDs win over the trunk generator's catch-all.
@@ -99,11 +100,11 @@ export class AsteriskInboundRoute {
     return res.rows.map(mapRoute);
   }
 
-  /** Routes in the tenant that send calls to `extension`. */
-  static async listByExtension(tenantId, extension) {
+  /** Routes in the tenant that send calls to an extension or ring group, by its number. */
+  static async listByDestination(tenantId, destType, destValue) {
     const res = await asteriskQuery(
-      `${SELECT} WHERE tenant_id = $1 AND dest_type = 'extension' AND dest_value = $2 ORDER BY did ASC, cid ASC`,
-      [tenantId, String(extension).trim()]
+      `${SELECT} WHERE tenant_id = $1 AND dest_type = $2 AND dest_value = $3 ORDER BY did ASC, cid ASC`,
+      [tenantId, destType, String(destValue).trim()]
     );
     return res.rows.map(mapRoute);
   }

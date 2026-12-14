@@ -117,6 +117,8 @@ export function useDeleteAsteriskExtension() {
       queryClient.invalidateQueries({ queryKey: ['asterisk-extensions'] })
       queryClient.invalidateQueries({ queryKey: ['numbers-list'] })
       queryClient.invalidateQueries({ queryKey: ['asterisk-inbound-routes'] })
+      // Deleting an extension takes it out of every ring group.
+      queryClient.invalidateQueries({ queryKey: ['ring-groups'] })
     },
   })
 }

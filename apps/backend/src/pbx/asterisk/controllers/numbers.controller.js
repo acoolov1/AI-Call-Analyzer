@@ -12,36 +12,18 @@ import { toE164, tryE164 } from '../numbers/phone-number.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
-import { AsteriskTenant } from '../tenant/tenant.model.js';
-import { applyTenantConfig } from '../apply.service.js';
-import { isAsteriskDbConfigured } from '../db.js';
 import { Site } from '../../../core/models/Site.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
-import { logger } from '../../../utils/logger.ts';
+import { ensureConfigured, resolveTenant, applyAndWarn } from './tenant-request.js';
+import { requireTenantRingGroup } from '../ring-groups/ring-group.service.js';
 
 /**
- * Per-account phone numbers. Numbers are added here only. Main and Toll-free numbers send
- * calls to any inbound destination; Direct and Fax numbers belong to an extension (a fax
- * extension for Fax). Extensions and outbound routes pick their caller ID from these
- * numbers (see numbers/caller-id.js). Every write regenerates and reloads the tenant's config.
+ * Per-account phone numbers. Numbers are added here only. Main, Shared and Toll-free numbers
+ * send calls to any destination (an extension, a ring group or hangup); Direct and Fax numbers
+ * belong to an extension (a fax extension for Fax). Extensions and outbound routes pick their
+ * caller ID from these numbers (see numbers/caller-id.js). Every write regenerates and reloads
+ * the tenant's config.
  */
-
-function ensureConfigured() {
-  if (!isAsteriskDbConfigured()) {
-    throw new BadRequestError(
-      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
-    );
-  }
-}
-
-async function resolveTenant(req) {
-  const accountId = await resolveTargetAccountId(req);
-  if (!accountId) throw new BadRequestError('No account context available');
-  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-  if (!tenant) throw new BadRequestError('This account is not connected to an Asterisk tenant.');
-  return tenant;
-}
 
 async function getTenantNumberOrThrow(tenant, id) {
   const number = await AsteriskNumber.getById(id);
@@ -65,9 +47,10 @@ async function parseNumberBody(tenant, body) {
   if (destType && !isDestinationType(destType)) {
     throw new BadRequestError('Choose a valid destination for incoming calls.');
   }
-  if (destType === 'hangup' && isOwnedPhoneNumberType(type)) {
+  if (destType && destType !== 'extension' && isOwnedPhoneNumberType(type)) {
     throw new BadRequestError(`${PHONE_NUMBER_TYPE_LABELS[type]} numbers are assigned to an extension.`);
   }
+  const ringGroupId = destType === 'ring_group' ? (await requireTenantRingGroup(tenant.id, b.ringGroupId)).id : null;
 
   const extensionId = destType === 'extension' ? String(b.extensionId || '') : '';
   if (destType === 'extension') {
@@ -89,6 +72,7 @@ async function parseNumberBody(tenant, body) {
     type,
     destType,
     extensionId: extensionId || null,
+    ringGroupId,
   };
 }
 
@@ -141,16 +125,6 @@ function callerIdUsage(numbers, extensions, routes, primarySiteId) {
     usage.get(callerIds.routeNumber(route)?.id)?.routes.push({ id: route.id, name: route.name });
   }
   return usage;
-}
-
-async function applyAndWarn(tenantId, ctx) {
-  try {
-    await applyTenantConfig(tenantId);
-    return null;
-  } catch (applyErr) {
-    logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Number apply failed');
-    return `Saved but applying to Asterisk failed: ${applyErr.message}`;
-  }
 }
 
 export class AsteriskNumbersController {

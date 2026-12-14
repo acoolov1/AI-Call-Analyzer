@@ -1,28 +1,8 @@
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
-import { AsteriskTenant } from '../tenant/tenant.model.js';
-import { applyTenantConfig } from '../apply.service.js';
 import { listTenantTrunks } from '../trunks/trunk.service.js';
 import { parseCallerIdNumberId } from '../numbers/number.service.js';
-import { isAsteriskDbConfigured } from '../db.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
-import { logger } from '../../../utils/logger.ts';
-
-function ensureConfigured() {
-  if (!isAsteriskDbConfigured()) {
-    throw new BadRequestError(
-      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
-    );
-  }
-}
-
-async function resolveTenant(req) {
-  const accountId = await resolveTargetAccountId(req);
-  if (!accountId) throw new BadRequestError('No account context available');
-  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-  if (!tenant) throw new BadRequestError('This account is not connected to an Asterisk tenant.');
-  return tenant;
-}
+import { ensureConfigured, resolveTenant, applyAndWarn } from './tenant-request.js';
 
 /** Normalize + validate a route body. `allowedTrunkIds` is the tenant's resolvable trunk set. */
 function parseRouteBody(body, allowedTrunkIds, { partial = false } = {}) {
@@ -158,13 +138,3 @@ export class AsteriskOutboundRouteController {
   }
 }
 
-/** Apply routing after a write; return a warning string (not throw) if the reload fails. */
-async function applyAndWarn(tenantId, ctx) {
-  try {
-    await applyTenantConfig(tenantId);
-    return null;
-  } catch (applyErr) {
-    logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Outbound route apply failed');
-    return `Saved but applying to Asterisk failed: ${applyErr.message}`;
-  }
-}

@@ -13,6 +13,7 @@ import { AsteriskOutboundRouteController } from './controllers/outbound-routes.c
 import { AsteriskInboundRouteController } from './controllers/inbound-routes.controller.js';
 import { AsteriskNumbersController } from './controllers/numbers.controller.js';
 import { AsteriskCosController } from './controllers/cos.controller.js';
+import { AsteriskRingGroupsController } from './controllers/ring-groups.controller.js';
 import { requirePerm } from '../../utils/require-permission.ts';
 
 const router = express.Router();
@@ -77,6 +78,12 @@ router.get('/numbers', requirePerm('numbers.view'), AsteriskNumbersController.li
 router.post('/numbers', requirePerm('numbers.edit'), AsteriskNumbersController.create);
 router.put('/numbers/:id', requirePerm('numbers.edit'), AsteriskNumbersController.update);
 router.delete('/numbers/:id', requirePerm('numbers.delete'), AsteriskNumbersController.remove);
+
+// --- Per-account ring groups (a number that rings several extensions) ---
+router.get('/ring-groups', requirePerm('ring_groups.view'), AsteriskRingGroupsController.list);
+router.post('/ring-groups', requirePerm('ring_groups.edit'), AsteriskRingGroupsController.create);
+router.put('/ring-groups/:id', requirePerm('ring_groups.edit'), AsteriskRingGroupsController.update);
+router.delete('/ring-groups/:id', requirePerm('ring_groups.delete'), AsteriskRingGroupsController.remove);
 
 // --- Per-account classes of service (VitalPBX-style per-extension outbound permissions) ---
 router.get('/class-of-service', requirePerm('class_of_service.view'), AsteriskCosController.list);

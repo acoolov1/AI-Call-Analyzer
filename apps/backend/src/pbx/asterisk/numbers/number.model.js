@@ -3,7 +3,8 @@ import { asteriskQuery, getAsteriskPool } from '../db.js';
 
 /**
  * A tenant's phone numbers (E.164). `destType` says where inbound calls go (a catalog
- * destination type; null = not routed), with `extensionId` set for 'extension'.
+ * destination type; null = not routed), with `extensionId` set for 'extension' and
+ * `ringGroupId` for 'ring_group'.
  * An extension owns at most one number — a Direct number, or a Fax number for a fax
  * extension — which is also its caller ID. Each site has at most one 'main' number, the
  * default caller ID for its extensions; 'shared' lines (Sales, Support) route anywhere, as
@@ -20,13 +21,14 @@ function mapNumber(row) {
     type: row.type,
     destType: row.dest_type || null,
     extensionId: row.extension_id || null,
+    ringGroupId: row.ring_group_id || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
 const SELECT = `
-  SELECT id, tenant_id, number, label, site_id, type, dest_type, extension_id, created_at, updated_at
+  SELECT id, tenant_id, number, label, site_id, type, dest_type, extension_id, ring_group_id, created_at, updated_at
   FROM numbers
 `;
 
@@ -84,16 +86,23 @@ export class AsteriskNumber {
     return res.rows.map(mapNumber);
   }
 
+  /** Numbers whose inbound calls go to the ring group `ringGroupId`. */
+  static async listRoutedToRingGroup(ringGroupId) {
+    const res = await asteriskQuery(`${SELECT} WHERE ring_group_id = $1 ORDER BY number ASC`, [ringGroupId]);
+    return res.rows.map(mapNumber);
+  }
+
   /**
-   * input: { tenantId, number, label, siteId, type, destType, extensionId }
+   * input: { tenantId, number, label, siteId, type, destType, extensionId, ringGroupId }
    */
   static async create(input) {
     const id = await inTransaction(async (client) => {
       if (ownsExtension(input)) await releaseOwnedNumber(client, input.extensionId, null);
       const res = await client.query(
-        `INSERT INTO numbers (tenant_id, number, label, site_id, type, dest_type, extension_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [input.tenantId, input.number, input.label, input.siteId, input.type, input.destType, input.extensionId]
+        `INSERT INTO numbers (tenant_id, number, label, site_id, type, dest_type, extension_id, ring_group_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [input.tenantId, input.number, input.label, input.siteId, input.type, input.destType, input.extensionId,
+          input.ringGroupId]
       );
       return res.rows[0].id;
     });
@@ -107,9 +116,9 @@ export class AsteriskNumber {
       await client.query(
         `UPDATE numbers
             SET number = $1, label = $2, site_id = $3, type = $4, dest_type = $5, extension_id = $6,
-                updated_at = NOW()
-          WHERE id = $7`,
-        [input.number, input.label, input.siteId, input.type, input.destType, input.extensionId, id]
+                ring_group_id = $7, updated_at = NOW()
+          WHERE id = $8`,
+        [input.number, input.label, input.siteId, input.type, input.destType, input.extensionId, input.ringGroupId, id]
       );
     });
     return AsteriskNumber.getById(id);

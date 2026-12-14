@@ -12,6 +12,8 @@ import { useAdminSites } from '@/hooks/use-admin-sites'
 import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 import { useNumbersList, useCreateNumber, useUpdateNumber, useDeleteNumber } from '@/hooks/use-numbers'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
+import { useRingGroups } from '@/hooks/use-ring-groups'
+import DestinationPicker from '@/components/pbx/DestinationPicker'
 import {
   EXTENSION_TYPE_LABELS,
   PHONE_NUMBER_TYPES,
@@ -22,7 +24,7 @@ import {
 import type { DestinationType, PhoneNumber, PhoneNumberType } from '@wisecall/types'
 import { formatPhoneNumber } from '@/lib/phone-numbers'
 import { extensionLabel, sortByExtension } from '@/lib/extensions'
-import { DESTINATION_OPTIONS, destinationLabel } from '@/lib/destinations'
+import { destinationLabel, ringGroupLabel } from '@/lib/destinations'
 import { apiErrorMessage } from '@/lib/api-errors'
 
 interface NumberForm {
@@ -31,10 +33,11 @@ interface NumberForm {
   siteId: string
   type: PhoneNumberType
   destType: DestinationType | ''
-  extensionId: string
+  /** The extension or ring group id the number rings. */
+  target: string
 }
 
-const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct', destType: '', extensionId: '' }
+const emptyForm: NumberForm = { number: '', label: '', siteId: '', type: 'direct', destType: '', target: '' }
 
 const ROUTING_HINTS: Record<PhoneNumberType, string> = {
   main: 'Calls from this site’s extensions go out with this number unless the extension or route picks another. The primary site’s Main is the account default.',
@@ -58,12 +61,15 @@ export default function NumbersView() {
   const { data: numbersData, isLoading, error: listError } = useNumbersList({ enabled: isAllowed })
   const { data: sites = [] } = useAdminSites(effectiveAccountId, { enabled: !!effectiveAccountId && isAllowed })
   const { data: extData } = useAsteriskExtensions({ enabled: isAllowed })
+  const { data: ringGroupData } = useRingGroups({ enabled: isAllowed })
   const createMutation = useCreateNumber()
   const updateMutation = useUpdateNumber()
   const deleteMutation = useDeleteNumber()
 
   const extensions = useMemo(() => sortByExtension(extData?.extensions || []), [extData])
   const extensionById = useMemo(() => new Map(extensions.map((e) => [e.id, e])), [extensions])
+  const ringGroups = useMemo(() => ringGroupData?.ringGroups || [], [ringGroupData])
+  const ringGroupById = useMemo(() => new Map(ringGroups.map((g) => [g.id, g])), [ringGroups])
   const siteName = useCallback((id: string | null) => sites.find((s) => s.id === id)?.name || null, [sites])
   const numbers = useMemo(
     () => [...(numbersData?.numbers || [])].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })),
@@ -82,8 +88,8 @@ export default function NumbersView() {
   const siteMain = (siteId: string) =>
     numbers.find((n) => n.type === 'main' && n.siteId === siteId && n.id !== editTarget?.id) || null
   const otherMain = form.siteId ? siteMain(form.siteId) : null
-  const replacedOwned = isOwnedPhoneNumberType(form.type) && form.extensionId
-    ? numbers.find((n) => isOwnedPhoneNumberType(n.type) && n.extensionId === form.extensionId && n.id !== editTarget?.id) || null
+  const replacedOwned = isOwnedPhoneNumberType(form.type) && form.target
+    ? numbers.find((n) => isOwnedPhoneNumberType(n.type) && n.extensionId === form.target && n.id !== editTarget?.id) || null
     : null
   const destinationExtensions = extensions.filter((e) => numberFitsExtension(form.type, e.type))
 
@@ -116,7 +122,7 @@ export default function NumbersView() {
       siteId: number.siteId || '',
       type: number.type,
       destType: number.destType || '',
-      extensionId: number.extensionId || '',
+      target: number.extensionId || number.ringGroupId || '',
     })
     setModalError(null)
     setEditTarget(number)
@@ -129,16 +135,16 @@ export default function NumbersView() {
 
   const handleTypeChange = useCallback((type: PhoneNumberType) => {
     setForm((prev) => {
-      const ext = prev.destType === 'extension' ? extensionById.get(prev.extensionId) : null
+      const ext = prev.destType === 'extension' ? extensionById.get(prev.target) : null
       const destType = ext && numberFitsExtension(type, ext.type) ? 'extension'
-        : prev.destType === 'hangup' && !isOwnedPhoneNumberType(type) ? 'hangup'
+        : prev.destType !== 'extension' && !isOwnedPhoneNumberType(type) ? prev.destType
           : ''
       return {
         ...prev,
         type,
         siteId: type === 'main' ? prev.siteId || primarySiteId : prev.siteId,
         destType,
-        extensionId: destType === 'extension' ? prev.extensionId : '',
+        target: destType ? prev.target : '',
       }
     })
   }, [extensionById, primarySiteId])
@@ -149,8 +155,12 @@ export default function NumbersView() {
       setModalError('Number is required.')
       return
     }
-    if (form.destType === 'extension' && !form.extensionId) {
+    if (form.destType === 'extension' && !form.target) {
       setModalError('Select an extension.')
+      return
+    }
+    if (form.destType === 'ring_group' && !form.target) {
+      setModalError('Select a ring group.')
       return
     }
 
@@ -162,7 +172,8 @@ export default function NumbersView() {
         siteId: form.siteId || null,
         type: form.type,
         destType: form.destType || null,
-        extensionId: form.destType === 'extension' ? form.extensionId : null,
+        extensionId: form.destType === 'extension' ? form.target : null,
+        ringGroupId: form.destType === 'ring_group' ? form.target : null,
       }
       const res = editTarget
         ? await updateMutation.mutateAsync({ id: editTarget.id, params })
@@ -202,14 +213,15 @@ export default function NumbersView() {
   const ringsLabel = (number: PhoneNumber) => {
     if (!number.destType) return null
     const ext = number.extensionId ? extensionById.get(number.extensionId) : null
-    return destinationLabel(number.destType, ext ? extensionLabel(ext) : '')
+    const group = number.ringGroupId ? ringGroupById.get(number.ringGroupId) : null
+    return destinationLabel(number.destType, ext ? extensionLabel(ext) : group ? ringGroupLabel(group) : '')
   }
   const callerIdLabel = (number: PhoneNumber) =>
     [
       ...number.callerIdFor.extensions.map((e) => extensionLabel(e)),
       ...number.callerIdFor.routes.map((r) => r.name),
     ].join(', ')
-  const deleteRings = deleteTarget?.destType === 'extension' ? ringsLabel(deleteTarget) : null
+  const deleteRings = deleteTarget?.destType && deleteTarget.destType !== 'hangup' ? ringsLabel(deleteTarget) : null
   const deleteCallerId = deleteTarget ? callerIdLabel(deleteTarget) : ''
 
   return (
@@ -354,8 +366,8 @@ export default function NumbersView() {
                 <label>{form.type === 'fax' ? 'Assigned to Fax Extension' : 'Assigned to Extension'}</label>
                 <select
                   className="text-input"
-                  value={form.extensionId}
-                  onChange={(e) => setForm((prev) => ({ ...prev, destType: e.target.value ? 'extension' : '', extensionId: e.target.value }))}
+                  value={form.target}
+                  onChange={(e) => setForm((prev) => ({ ...prev, destType: e.target.value ? 'extension' : '', target: e.target.value }))}
                 >
                   <option value="">Unassigned</option>
                   {destinationExtensions.map((ext) => (
@@ -367,44 +379,20 @@ export default function NumbersView() {
                 <span className="field-hint">{ROUTING_HINTS[form.type]}</span>
                 {replacedOwned && (
                   <span className="field-warning">
-                    Extension {extensionById.get(form.extensionId)?.extension} already has {formatPhoneNumber(replacedOwned.number)}. Saving unassigns it.
+                    Extension {extensionById.get(form.target)?.extension} already has {formatPhoneNumber(replacedOwned.number)}. Saving unassigns it.
                   </span>
                 )}
               </div>
             ) : (
-              <>
-                <div className="modal-field">
-                  <label>Incoming Calls Go To</label>
-                  <select
-                    className="text-input"
-                    value={form.destType}
-                    onChange={(e) => setForm((prev) => ({ ...prev, destType: e.target.value as NumberForm['destType'], extensionId: '' }))}
-                  >
-                    <option value="">Not routed</option>
-                    {DESTINATION_OPTIONS.map((d) => (
-                      <option key={d.value} value={d.value}>{d.label}</option>
-                    ))}
-                  </select>
-                  <span className="field-hint">{ROUTING_HINTS[form.type]}</span>
-                </div>
-                {form.destType === 'extension' && (
-                  <div className="modal-field">
-                    <label>Destination Extension</label>
-                    <select
-                      className="text-input"
-                      value={form.extensionId}
-                      onChange={(e) => setForm((prev) => ({ ...prev, extensionId: e.target.value }))}
-                    >
-                      <option value="">Select an extension...</option>
-                      {destinationExtensions.map((ext) => (
-                        <option key={ext.id} value={ext.id}>
-                          {extensionLabel(ext)} — {EXTENSION_TYPE_LABELS[ext.type]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </>
+              <DestinationPicker
+                label="Incoming Calls Go To"
+                noneLabel="Not routed"
+                hint={ROUTING_HINTS[form.type]}
+                value={{ destType: form.destType, target: form.target }}
+                onChange={(dest) => setForm((prev) => ({ ...prev, ...dest }))}
+                extensions={destinationExtensions.map((ext) => ({ value: ext.id, label: `${extensionLabel(ext)} — ${EXTENSION_TYPE_LABELS[ext.type]}` }))}
+                ringGroups={ringGroups.map((group) => ({ value: group.id, label: ringGroupLabel(group) }))}
+              />
             )}
 
             {editTarget && (

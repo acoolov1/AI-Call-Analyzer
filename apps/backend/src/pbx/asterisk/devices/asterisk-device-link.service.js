@@ -3,6 +3,7 @@ import { query } from '../../../config/database.ts';
 import { generateStrongPassword } from '../../../utils/crypto.ts';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
+import { assertDialNumberFree } from '../ring-groups/ring-group.service.js';
 import { callerIdResolver } from '../numbers/caller-id.js';
 import { sipDigits } from '../numbers/phone-number.js';
 import { Site } from '../../../core/models/Site.js';
@@ -169,6 +170,7 @@ export async function syncAtaPortsToAsterisk({ tenant, ataPorts }) {
   const toCreate = [];
   for (const p of byExt.values()) {
     if (await AsteriskExtension.existsInTenant(tenant.id, p.extension)) continue; // link-only
+    await assertDialNumberFree(tenant.id, p.extension);
     toCreate.push({
       tenantId: tenant.id,
       extension: p.extension,

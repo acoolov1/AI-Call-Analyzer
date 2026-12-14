@@ -4,8 +4,8 @@
 // Inbound Routes page — native Asterisk backend.
 //
 // The Inbound Routes UI (table + modal)
-// talks to the per-account Asterisk tenant. Destinations are limited to an extension or hangup (native
-// Asterisk Goto / Hangup), and a DID is required (specific DIDs merge into the trunk landing
+// talks to the per-account Asterisk tenant. Destinations are an extension, a ring group or hangup
+// (native Asterisk Goto / Hangup), and a DID is required (specific DIDs merge into the trunk landing
 // contexts and win over the catch-all).
 // -----------------------------------------------------------------------------------------
 
@@ -22,16 +22,19 @@ import {
   useDeleteAsteriskInboundRoute,
 } from '@/hooks/use-asterisk-inbound-routes'
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
+import { useRingGroups } from '@/hooks/use-ring-groups'
+import DestinationPicker from '@/components/pbx/DestinationPicker'
 import { PHONE_NUMBER_TYPE_LABELS, type AsteriskInboundRoute, type DestinationType, type NumberInboundRoute } from '@wisecall/types'
 import { Hash, SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
-import { DESTINATION_OPTIONS, destinationLabel as describeDestination } from '@/lib/destinations'
+import { destinationLabel as describeDestination, ringGroupLabel } from '@/lib/destinations'
 
 interface RouteForm {
   did: string
   cid: string
   description: string
-  destType: DestinationType
+  destType: DestinationType | ''
+  /** The extension or ring group number. */
   destValue: string
 }
 
@@ -57,6 +60,7 @@ export default function InboundRoutesView() {
 
   const { data: routeData, isLoading, error: listError } = useAsteriskInboundRoutes({ enabled: isAllowed })
   const { data: extData } = useAsteriskExtensions({ enabled: isAllowed })
+  const { data: ringGroupData } = useRingGroups({ enabled: isAllowed })
   const createMutation = useCreateAsteriskInboundRoute()
   const updateMutation = useUpdateAsteriskInboundRoute()
   const deleteMutation = useDeleteAsteriskInboundRoute()
@@ -68,9 +72,9 @@ export default function InboundRoutesView() {
       .map((e) => ({ value: e.extension, label: `${e.extension}${e.displayName ? ' \u2014 ' + e.displayName : ''}` }))
   }, [extData])
 
-  const extLabel = useCallback(
-    (num: string) => extensionOptions.find((o) => o.value === num)?.label || num,
-    [extensionOptions]
+  const ringGroupOptions = useMemo(
+    () => (ringGroupData?.ringGroups || []).map((g) => ({ value: g.number, label: ringGroupLabel(g) })),
+    [ringGroupData]
   )
 
   const [notification, setNotification] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null)
@@ -98,8 +102,11 @@ export default function InboundRoutesView() {
   }, [notification])
 
   const destinationLabel = useCallback(
-    (route: AsteriskInboundRoute | NumberInboundRoute) => describeDestination(route.destType, extLabel(route.destValue)),
-    [extLabel]
+    (route: AsteriskInboundRoute | NumberInboundRoute) => {
+      const targets = route.destType === 'ring_group' ? ringGroupOptions : extensionOptions
+      return describeDestination(route.destType, targets.find((o) => o.value === route.destValue)?.label || route.destValue)
+    },
+    [extensionOptions, ringGroupOptions]
   )
 
   const handleOpenCreate = useCallback(() => {
@@ -128,7 +135,9 @@ export default function InboundRoutesView() {
   const handleSave = useCallback(async () => {
     setModalError(null)
     if (!form.did.trim()) { setModalError('A DID number is required.'); return }
+    if (!form.destType) { setModalError('Choose a destination.'); return }
     if (form.destType === 'extension' && !form.destValue) { setModalError('Select a destination extension.'); return }
+    if (form.destType === 'ring_group' && !form.destValue) { setModalError('Select a destination ring group.'); return }
 
     setIsSaving(true)
     try {
@@ -137,7 +146,7 @@ export default function InboundRoutesView() {
         cid: form.cid.trim(),
         description: form.description.trim(),
         destType: form.destType,
-        destValue: form.destType === 'extension' ? form.destValue : '',
+        destValue: form.destType === 'hangup' ? '' : form.destValue,
       }
       if (isCreating) {
         const res = await createMutation.mutateAsync(payload)
@@ -292,34 +301,13 @@ export default function InboundRoutesView() {
               <input type="text" className="text-input" placeholder="e.g. Main inbound line" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
             </div>
 
-            <div className="modal-field">
-              <label>Destination *</label>
-              <select
-                className="text-input"
-                value={form.destType}
-                onChange={(e) => setForm((p) => ({ ...p, destType: e.target.value as DestinationType, destValue: '' }))}
-              >
-                {DESTINATION_OPTIONS.map((d) => (
-                  <option key={d.value} value={d.value}>{d.label}</option>
-                ))}
-              </select>
-            </div>
-
-            {form.destType === 'extension' && (
-              <div className="modal-field">
-                <label>Destination Extension</label>
-                <select
-                  className="text-input"
-                  value={form.destValue}
-                  onChange={(e) => setForm((p) => ({ ...p, destValue: e.target.value }))}
-                >
-                  <option value="">Select an extension...</option>
-                  {extensionOptions.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </div>
-            )}
+            <DestinationPicker
+              label="Destination *"
+              value={{ destType: form.destType, target: form.destValue }}
+              onChange={(dest) => setForm((p) => ({ ...p, destType: dest.destType, destValue: dest.target }))}
+              extensions={extensionOptions}
+              ringGroups={ringGroupOptions}
+            />
 
             <div className="modal-actions">
               <button className="ghost-btn" onClick={handleCloseModal}>Cancel</button>

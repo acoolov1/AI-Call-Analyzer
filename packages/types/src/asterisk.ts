@@ -1,6 +1,6 @@
 // Shared types for the Asterisk integration (Phase 1).
 
-import type { AsteriskExtensionType, DestinationType, PhoneNumberType } from './catalog'
+import type { AsteriskExtensionType, DestinationType, PhoneNumberType, RingGroupStrategy } from './catalog'
 
 export type AsteriskServerStatus = 'new' | 'provisioning' | 'online' | 'degraded' | 'offline'
 export type AsteriskTenantStatus = 'provisioning' | 'active' | 'error' | 'disabled'
@@ -370,7 +370,7 @@ export interface AsteriskOutboundRouteInput {
   trunkIds?: string[]
 }
 
-// ---- Inbound routes (DID -> extension|hangup) ------------------------------------------
+// ---- Inbound routes (DID -> extension|ring group|hangup) -------------------------------
 
 export interface AsteriskInboundRoute {
   id: string
@@ -394,7 +394,7 @@ export interface NumberInboundRoute {
   /** The digits the dialplan matches. */
   did: string
   destType: DestinationType
-  /** Extension number for 'extension', '' for 'hangup'. */
+  /** Extension or ring group number, '' for 'hangup'. */
   destValue: string
 }
 
@@ -484,7 +484,8 @@ export interface ServerTrunksResponse {
 
 /**
  * A tenant phone number (E.164). Inbound calls go to `destType` (null = not routed), with
- * `extensionId` set for 'extension'. Non-fax numbers can be picked as caller ID.
+ * `extensionId` set for 'extension' and `ringGroupId` for 'ring_group'. Non-fax numbers can
+ * be picked as caller ID.
  */
 export interface PhoneNumber {
   id: string
@@ -495,6 +496,7 @@ export interface PhoneNumber {
   type: PhoneNumberType
   destType: DestinationType | null
   extensionId: string | null
+  ringGroupId: string | null
   // Extensions and outbound routes whose outbound caller ID resolves to this number.
   callerIdFor: {
     extensions: Array<{ id: string; extension: string; displayName: string }>
@@ -516,4 +518,47 @@ export interface PhoneNumberInput {
   type: PhoneNumberType
   destType: DestinationType | null
   extensionId: string | null
+  ringGroupId: string | null
+}
+
+/**
+ * A number in the tenant's dial plan that rings its member extensions (in `memberIds`
+ * order for Hunt), then sends unanswered calls to an extension, another group, or hangup.
+ */
+export interface RingGroup {
+  id: string
+  tenantId: string
+  /** Fixed once created. */
+  number: string
+  name: string
+  siteId: string | null
+  strategy: RingGroupStrategy
+  ringTime: number
+  cidPrefix: string
+  skipBusy: boolean
+  noAnswerDestType: DestinationType
+  noAnswerExtensionId: string | null
+  noAnswerRingGroupId: string | null
+  memberIds: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RingGroupsListResponse {
+  ringGroups: RingGroup[]
+}
+
+/** Create sends `number`; updates leave it out. */
+export interface RingGroupInput {
+  number?: string
+  name: string
+  siteId: string | null
+  strategy: RingGroupStrategy
+  ringTime: number
+  cidPrefix: string
+  skipBusy: boolean
+  noAnswerDestType: DestinationType
+  noAnswerExtensionId: string | null
+  noAnswerRingGroupId: string | null
+  memberIds: string[]
 }

@@ -2,30 +2,11 @@ import { isDestinationType } from '@wisecall/types/catalog';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
+import { AsteriskRingGroup } from '../ring-groups/ring-group.model.js';
 import { tryE164 } from '../numbers/phone-number.js';
 import { numberInboundRoutes } from '../numbers/number-routes.js';
-import { AsteriskTenant } from '../tenant/tenant.model.js';
-import { applyTenantConfig } from '../apply.service.js';
-import { isAsteriskDbConfigured } from '../db.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
-import { logger } from '../../../utils/logger.ts';
-
-function ensureConfigured() {
-  if (!isAsteriskDbConfigured()) {
-    throw new BadRequestError(
-      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
-    );
-  }
-}
-
-async function resolveTenant(req) {
-  const accountId = await resolveTargetAccountId(req);
-  if (!accountId) throw new BadRequestError('No account context available');
-  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-  if (!tenant) throw new BadRequestError('This account is not connected to an Asterisk tenant.');
-  return tenant;
-}
+import { ensureConfigured, resolveTenant, applyAndWarn } from './tenant-request.js';
 
 function parseInboundBody(body, { partial = false } = {}) {
   const b = body || {};
@@ -42,7 +23,7 @@ function parseInboundBody(body, { partial = false } = {}) {
   if (!partial || b.destType !== undefined) {
     const destType = String(b.destType || 'extension').trim().toLowerCase();
     if (!isDestinationType(destType)) {
-      throw new BadRequestError('Destination must be an extension or hangup.');
+      throw new BadRequestError('Choose a valid destination for incoming calls.');
     }
     out.destType = destType;
   }
@@ -51,13 +32,19 @@ function parseInboundBody(body, { partial = false } = {}) {
   return out;
 }
 
-/** Validate an 'extension' destination points at one of the tenant's extensions. */
+/** An extension or ring group destination must be one of the tenant's, by its number. */
 async function validateDestination(tenantId, destType, destValue) {
-  if (destType !== 'extension') return;
-  const ext = String(destValue || '').trim();
-  if (!ext) throw new BadRequestError('Select a destination extension.');
-  if (!(await AsteriskExtension.existsInTenant(tenantId, ext))) {
-    throw new BadRequestError(`Extension ${ext} does not exist for this tenant.`);
+  const number = String(destValue || '').trim();
+  if (destType === 'extension') {
+    if (!number) throw new BadRequestError('Select a destination extension.');
+    if (!(await AsteriskExtension.existsInTenant(tenantId, number))) {
+      throw new BadRequestError(`Extension ${number} does not exist for this tenant.`);
+    }
+  }
+  if (destType === 'ring_group') {
+    if (!number || !(await AsteriskRingGroup.findByNumber(tenantId, number))) {
+      throw new BadRequestError('Select one of this account\'s ring groups.');
+    }
   }
 }
 
@@ -81,7 +68,7 @@ async function guardDid(tenant, did, cid) {
 }
 
 /**
- * Per-account Asterisk inbound routes (DID -> extension|hangup). Gated by
+ * Per-account Asterisk inbound routes (DID -> extension|ring group|hangup). Gated by
  * inbound_routes.view|edit|delete. DB is the source of truth; writes regenerate + reload.
  * The list also returns the routes the account's numbers create (read-only here; they are
  * managed on the Numbers page).
@@ -92,17 +79,18 @@ export class AsteriskInboundRouteController {
     try {
       ensureConfigured();
       const tenant = await resolveTenant(req);
-      const [routes, numbers, extensions] = await Promise.all([
+      const [routes, numbers, extensions, ringGroups] = await Promise.all([
         AsteriskInboundRoute.listByTenant(tenant.id),
         AsteriskNumber.listByTenant(tenant.id),
         AsteriskExtension.listByTenant(tenant.id),
+        AsteriskRingGroup.listByTenant(tenant.id),
       ]);
       res.json({
         success: true,
         data: {
           tenant: { id: tenant.id, domain: tenant.domain, tenantIdTag: tenant.tenantIdTag },
           routes,
-          numberRoutes: numberInboundRoutes(numbers, extensions),
+          numberRoutes: numberInboundRoutes(numbers, extensions, ringGroups),
         },
       });
     } catch (error) {
@@ -178,12 +166,3 @@ export class AsteriskInboundRouteController {
   }
 }
 
-async function applyAndWarn(tenantId, ctx) {
-  try {
-    await applyTenantConfig(tenantId);
-    return null;
-  } catch (applyErr) {
-    logger.error({ tenantId, ...ctx, error: applyErr.message }, 'Inbound route apply failed');
-    return `Saved but applying to Asterisk failed: ${applyErr.message}`;
-  }
-}

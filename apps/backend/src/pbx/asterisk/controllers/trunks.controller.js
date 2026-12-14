@@ -1,5 +1,4 @@
 import { AsteriskTrunk } from '../trunks/trunk.model.js';
-import { AsteriskTenant } from '../tenant/tenant.model.js';
 import {
   getTrunkStatuses,
   listTenantTrunks,
@@ -9,26 +8,9 @@ import {
 } from '../trunks/trunk.service.js';
 import { applyTenantConfig } from '../apply.service.js';
 import { parseTrunkBody, validateCoherence } from '../trunks/trunk.input.js';
-import { isAsteriskDbConfigured } from '../db.js';
-import { resolveTargetAccountId } from '../../../utils/account-scope.ts';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
 import { logger } from '../../../utils/logger.ts';
-
-function ensureConfigured() {
-  if (!isAsteriskDbConfigured()) {
-    throw new BadRequestError(
-      'The Asterisk database is not configured. Set ASTERISK_DATABASE_URL and run setup-asterisk-db.'
-    );
-  }
-}
-
-async function resolveTenant(req) {
-  const accountId = await resolveTargetAccountId(req);
-  if (!accountId) throw new BadRequestError('No account context available');
-  const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
-  if (!tenant) throw new BadRequestError('This account is not connected to an Asterisk tenant.');
-  return tenant;
-}
+import { ensureConfigured, resolveTenant } from './tenant-request.js';
 
 /**
  * Per-account Asterisk trunks (external SIP provider lines). Gated by

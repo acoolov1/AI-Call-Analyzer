@@ -1,7 +1,5 @@
-'use client'
-
-import ComingSoon from '@/components/ui/ComingSoon'
+import RingGroupsView from '@/components/pbx/RingGroupsView'
 
 export default function RingGroupsPage() {
-  return <ComingSoon title="Ring Groups" />
+  return <RingGroupsView />
 }

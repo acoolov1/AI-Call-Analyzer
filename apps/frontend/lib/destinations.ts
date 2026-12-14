@@ -1,9 +1,11 @@
-import { DESTINATION_TYPES, DESTINATION_TYPE_LABELS, type DestinationType } from '@wisecall/types'
+import { DESTINATION_TYPE_LABELS, type DestinationType, type RingGroup } from '@wisecall/types'
 
-/** The destination picker options, shared by Inbound Routes and Numbers. */
-export const DESTINATION_OPTIONS = DESTINATION_TYPES.map((value) => ({ value, label: DESTINATION_TYPE_LABELS[value] }))
+/** "Extension 200 · Inna Akulov", "Ring Group 600 · Sales", "Hangup". `targetText` describes the extension or group. */
+export function destinationLabel(destType: DestinationType, targetText: string): string {
+  return destType === 'hangup' ? DESTINATION_TYPE_LABELS.hangup : `${DESTINATION_TYPE_LABELS[destType]} ${targetText}`
+}
 
-/** "Extension 200 · Inna Akulov", "Hangup". `extensionText` describes the target extension. */
-export function destinationLabel(destType: DestinationType, extensionText: string): string {
-  return destType === 'extension' ? `Extension ${extensionText}` : 'Hangup'
+/** "600 · Sales" */
+export function ringGroupLabel(group: Pick<RingGroup, 'number' | 'name'>): string {
+  return `${group.number} \u00b7 ${group.name}`
 }

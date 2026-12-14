@@ -28,10 +28,11 @@
  * landing contexts (tenant + shared system), beating the trunk generator's `_X.` catch-all
  * because specific patterns win:
  *   [<prefix>from-trunk] / [from-system-trunk]
- *     exten => <did>[/<cid>],1,Goto(<prefix>internal,<ext>,1)   ; or Hangup()
+ *     exten => <did>[/<cid>],1,Goto(<prefix>internal,<ext or ring group>,1)   ; or Hangup()
  */
 
 import { OUTBOUND_CID_VAR, SITE_CID_VAR } from '../numbers/caller-id.js';
+import { internalContext } from '../extensions/extension.generator.js';
 
 const HEADER = '; Managed by wisecall. Do not edit by hand (regenerated on apply).\n';
 const SYSTEM_TRUNK_CONTEXT = 'from-system-trunk';
@@ -44,10 +45,6 @@ export function routeContext(tenant, route) {
 /** Context name for a class of service. */
 export function cosContext(tenant, slug) {
   return `${tenant.contextPrefix}cos-${slug || 'default'}`;
-}
-
-function internalContext(tenant) {
-  return `${tenant.contextPrefix}internal`;
 }
 
 /** Context name for the per-tenant "no matching route/permission" catch-all. */
