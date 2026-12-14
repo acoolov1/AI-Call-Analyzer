@@ -142,8 +142,8 @@ export default function RingGroupsView() {
 
   const handleSave = useCallback(async () => {
     setModalError(null)
-    if (isCreating && !/^\d{3,6}$/.test(form.number.trim())) {
-      setModalError('The ring group number must be 3 to 6 digits.')
+    if (isCreating && !/^\d+$/.test(form.number.trim())) {
+      setModalError('The ring group number must be digits only.')
       return
     }
     if (!form.name.trim()) {
@@ -276,7 +276,7 @@ export default function RingGroupsView() {
         >
           <FormField
             label="Number *"
-            hint={editTarget ? 'A ring group keeps its number.' : 'Extensions dial this number to reach the group. 3 to 6 digits, not used by an extension.'}
+            hint={editTarget ? 'A ring group keeps its number.' : 'Extensions dial this number to reach the group. Digits only, not used by an extension.'}
           >
             <input
               type="text"

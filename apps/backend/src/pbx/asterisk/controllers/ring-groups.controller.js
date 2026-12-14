@@ -118,7 +118,7 @@ export class AsteriskRingGroupsController {
       ensureConfigured();
       const tenant = await resolveTenant(req);
       const number = String(req.body?.number || '').trim();
-      if (!/^\d{3,6}$/.test(number)) throw new BadRequestError('The ring group number must be 3 to 6 digits.');
+      if (!/^\d+$/.test(number)) throw new BadRequestError('The ring group number must be digits only.');
       await assertDialNumberFree(tenant.id, number);
       const input = await parseRingGroupBody(tenant, req.body, null);
 
