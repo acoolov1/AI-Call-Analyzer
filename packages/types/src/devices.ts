@@ -1,5 +1,7 @@
 // Hardware devices (phones / ATAs), line keys and provisioning settings.
 
+import type { AtaSipTransport, SipTransport } from './catalog'
+
 export interface LineKeyConfig {
   type: 'line' | 'blf' | 'disabled'
   label?: string
@@ -38,6 +40,8 @@ export interface Device {
   lineKeys: LineKeyConfig[]
   ataPorts: AtaPort[] | null
   autoDialPorts: string | null
+  /** ATAs only: the transport their port devices share ('' = global default, 'mixed' when they differ). */
+  ataTransport?: '' | SipTransport | 'mixed'
   assignments?: DeviceAssignment[]
   assignedExtensions?: string[]
   lastProvision?: null | {
@@ -68,6 +72,8 @@ export interface CreateDeviceParams {
   lineKeys?: LineKeyConfig[]
   ataPorts?: AtaPort[]
   autoDialPorts?: string | null
+  /** ATAs only: set on every port's device ('' = global default); leave out to keep them as they are. */
+  ataTransport?: '' | AtaSipTransport
   assignedExtensions?: string[]
   assignments?: DeviceAssignment[]
 }

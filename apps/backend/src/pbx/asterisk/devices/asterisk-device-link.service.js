@@ -19,7 +19,8 @@ import { logger } from '../../../utils/logger.ts';
  *    reuses the extension's PRIMARY device; additional phones on the SAME extension get a
  *    dedicated "<base>-N" device minted on the fly.
  *  - syncAtaPortsToAsterisk: create-or-link an extension (+ primary device) for each ATA
- *    port in ONE transaction, then a SINGLE applyTenantConfig (one reload).
+ *    port in ONE transaction, set the ATA's transport on the port devices, then a SINGLE
+ *    applyTenantConfig (one reload).
  *
  * Both only trigger an Asterisk reload when they actually change config on the box
  * (minting a new device / creating a new extension); binding to something that already
@@ -146,14 +147,23 @@ export async function bindPhoneAssignmentsToAsterisk({ tenant, accountId, device
   return { assignments: out, createdAny };
 }
 
+/** The Asterisk device each populated ATA port registers as: its extension's primary "<tag>-<ext>". */
+function ataPortUsernames(tenant, ataPorts) {
+  return (Array.isArray(ataPorts) ? ataPorts : [])
+    .map((p) => String(p?.ext_number || '').trim())
+    .filter((ext) => EXT_NUMBER_RE.test(ext))
+    .map((ext) => `${tenant.tenantIdTag}-${ext}`);
+}
+
 /**
  * Create-or-link an Asterisk extension (+ primary device) for each populated ATA port.
- * New extensions are created in ONE transaction, then a SINGLE applyTenantConfig runs.
- * Existing extensions are left untouched (their secret stays the source of truth), so a
- * link-only save does not reload the box.
- * @returns {{ created: number }}
+ * New extensions are created in ONE transaction. An ATA registers all its ports one way, so
+ * `transport` ('' = Auto) is set on every port device; undefined leaves them as they are.
+ * Existing extensions otherwise stay untouched (their secret stays the source of truth).
+ * A SINGLE applyTenantConfig runs, and only when something changed.
+ * @returns {{ created: number, transportChanged: number }}
  */
-export async function syncAtaPortsToAsterisk({ tenant, ataPorts }) {
+export async function syncAtaPortsToAsterisk({ tenant, ataPorts, transport }) {
   const ports = (Array.isArray(ataPorts) ? ataPorts : [])
     .map((p) => ({
       extension: String(p?.ext_number || '').trim(),
@@ -184,18 +194,33 @@ export async function syncAtaPortsToAsterisk({ tenant, ataPorts }) {
       // or too short we generate a strong one. On link-to-existing we never overwrite.
       sipSecret: p.password && p.password.length >= 10 ? p.password : generateStrongPassword(28),
       webrtc: false,
-      transport: null,
+      transport: transport || null,
       label: 'ATA port',
     });
   }
 
-  if (toCreate.length > 0) {
-    await AsteriskExtension.createManyWithPrimaryDevices(toCreate);
-    await applyTenantConfig(tenant.id);
-    logger.info({ tenantId: tenant.id, created: toCreate.length }, 'ATA ports created as Asterisk extensions (single reload)');
-  }
+  if (toCreate.length > 0) await AsteriskExtension.createManyWithPrimaryDevices(toCreate);
+  const transportChanged = transport === undefined
+    ? 0
+    : await AsteriskExtension.setTransportByUsernames(tenant.id, ataPortUsernames(tenant, ataPorts), transport);
 
-  return { created: toCreate.length };
+  if (toCreate.length > 0 || transportChanged > 0) {
+    await applyTenantConfig(tenant.id);
+    logger.info({ tenantId: tenant.id, created: toCreate.length, transportChanged }, 'ATA ports synced to Asterisk (single reload)');
+  }
+  return { created: toCreate.length, transportChanged };
+}
+
+/**
+ * The transport an ATA's port devices share: 'udp' | 'tcp' | 'tls', '' for Auto (also when no
+ * port is in use), or 'mixed' when they differ.
+ */
+export async function ataPortsTransport(tenant, ataPorts) {
+  const usernames = ataPortUsernames(tenant, ataPorts);
+  if (!usernames.length) return '';
+  const transports = await AsteriskExtension.transportsByUsernames(tenant.id, usernames);
+  const distinct = new Set([...transports.values()].map((t) => t || ''));
+  return distinct.size > 1 ? 'mixed' : [...distinct][0] ?? '';
 }
 
 /**

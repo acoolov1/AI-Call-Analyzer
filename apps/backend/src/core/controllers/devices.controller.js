@@ -1,11 +1,11 @@
-import { deviceTypePermissionKey, normalizeDeviceType } from '@wisecall/types/catalog';
+import { ATA_SIP_TRANSPORTS, deviceTypePermissionKey, isAtaSipTransport, normalizeDeviceType } from '@wisecall/types/catalog';
 import { Device, normalizeMac } from '../models/Device.js';
 import { DeviceExtension } from '../models/DeviceExtension.js';
 import { DeviceProvisionLog } from '../models/DeviceProvisionLog.js';
 import { GlobalSettings } from '../models/GlobalSettings.js';
 import { Site } from '../models/Site.js';
 import { AsteriskTenant } from '../../pbx/asterisk/tenant/tenant.model.js';
-import { bindPhoneAssignmentsToAsterisk, syncAtaPortsToAsterisk, buildAsteriskAtaPorts, buildAsteriskYealinkAccounts } from '../../pbx/asterisk/devices/asterisk-device-link.service.js';
+import { ataPortsTransport, bindPhoneAssignmentsToAsterisk, syncAtaPortsToAsterisk, buildAsteriskAtaPorts, buildAsteriskYealinkAccounts } from '../../pbx/asterisk/devices/asterisk-device-link.service.js';
 import { YealinkProvisionService } from '../services/yealink-provision.service.js';
 import { AudiocodesProvisionService } from '../services/audiocodes-provision.service.js';
 import { AdtranProvisionService } from '../services/adtran-provision.service.js';
@@ -50,6 +50,13 @@ async function resolveDeviceSiteId({ accountId, requestedSiteId, fallbackSiteId 
   return primarySite.id;
 }
 
+/** An ATA's transport from a request body: udp, tcp, '' (global default), or undefined to keep. */
+function parseAtaTransport(value) {
+  if (value === undefined) return undefined;
+  if (value === '' || isAtaSipTransport(value)) return value;
+  throw new BadRequestError(`ATA transport must be one of: ${ATA_SIP_TRANSPORTS.join(', ')} (or empty for the global default).`);
+}
+
 /** The account's active tenant, or a clean error when it isn't connected. */
 async function resolveTenantOrThrow(accountId) {
   const tenant = await AsteriskTenant.findActiveByAccountId(accountId);
@@ -74,23 +81,25 @@ export class DevicesController {
         }
       }
       const deviceIds = visibleDevices.map((d) => d.id);
-      const [assignedByDevice, latestByDevice] = await Promise.all([
+      const [assignedByDevice, latestByDevice, tenant] = await Promise.all([
         DeviceExtension.listAssignedExtensionsByAccount(accountId),
         DeviceProvisionLog.findLatestByDeviceIds(deviceIds),
+        AsteriskTenant.findActiveByAccountId(accountId),
       ]);
 
-      const out = visibleDevices.map((d) => {
+      const out = await Promise.all(visibleDevices.map(async (d) => {
         const assigned = assignedByDevice.get(d.id) || [];
         const last = latestByDevice.get(d.id) || null;
         return {
           ...d,
+          ...(d.type === 'ata' ? { ataTransport: tenant ? await ataPortsTransport(tenant, d.ataPorts) : '' } : {}),
           assignedExtensions: assigned.map((a) => a.extNumber),
           assignments: assigned,
           lastProvision: last
             ? { status: last.status, remoteIp: last.remoteIp, createdAt: last.createdAt, extensions: last.extensions }
             : null,
         };
-      });
+      }));
 
       return res.json({ success: true, data: { totalCount: out.length, devices: out } });
     } catch (err) {
@@ -103,7 +112,7 @@ export class DevicesController {
       await requirePermission(req, 'devices.edit');
       const { accountId, siteId: fallbackSiteId } = await resolveContext(req);
 
-      const { type, make, label, mac, model, webLogin, siteId, sipDomain, autoDialPorts, webPassword, lineKeys, ataPorts, assignments, assignedExtensions } = req.body || {};
+      const { type, make, label, mac, model, webLogin, siteId, sipDomain, autoDialPorts, webPassword, lineKeys, ataPorts, ataTransport, assignments, assignedExtensions } = req.body || {};
       const cleanedMac = normalizeMac(mac);
       if (!MAC_REGEX.test(cleanedMac)) {
         return res.status(400).json({ success: false, error: 'Invalid MAC address. Must be 12 hex characters.' });
@@ -114,10 +123,11 @@ export class DevicesController {
       const resolvedSiteId = await resolveDeviceSiteId({ accountId, requestedSiteId: siteId, fallbackSiteId });
 
       const tenant = await resolveTenantOrThrow(accountId);
+      const transport = parseAtaTransport(ataTransport);
 
       if (deviceType === 'ata' && Array.isArray(ataPorts) && ataPorts.length > 0) {
         try {
-          const result = await syncAtaPortsToAsterisk({ tenant, ataPorts });
+          const result = await syncAtaPortsToAsterisk({ tenant, ataPorts, transport });
           logger.info({ accountId, mac: cleanedMac, created: result.created }, 'ATA extensions synced before device create');
         } catch (err) {
           logger.error({ err: err?.message, accountId, mac: cleanedMac }, 'ATA extension sync failed');
@@ -153,7 +163,7 @@ export class DevicesController {
       const { accountId, siteId: fallbackSiteId } = await resolveContext(req);
       const { deviceId } = req.params;
 
-      const { type, make, label, mac, model, webLogin, siteId, sipDomain, autoDialPorts, webPassword, lineKeys, ataPorts, assignments, assignedExtensions } = req.body || {};
+      const { type, make, label, mac, model, webLogin, siteId, sipDomain, autoDialPorts, webPassword, lineKeys, ataPorts, ataTransport, assignments, assignedExtensions } = req.body || {};
       if (mac !== undefined) {
         const cleanedMac = normalizeMac(mac);
         if (!MAC_REGEX.test(cleanedMac)) {
@@ -173,10 +183,11 @@ export class DevicesController {
         : undefined;
 
       const tenant = await resolveTenantOrThrow(accountId);
+      const transport = parseAtaTransport(ataTransport);
 
       if (nextDeviceType === 'ata' && Array.isArray(ataPorts) && ataPorts.length > 0) {
         try {
-          const result = await syncAtaPortsToAsterisk({ tenant, ataPorts });
+          const result = await syncAtaPortsToAsterisk({ tenant, ataPorts, transport });
           logger.info({ accountId, deviceId, created: result.created }, 'ATA extensions synced before device update');
         } catch (err) {
           logger.error({ err: err?.message, accountId, deviceId }, 'ATA extension sync failed');

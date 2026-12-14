@@ -491,6 +491,25 @@ export class AsteriskExtension {
     return internal ? mapDeviceInternal(res.rows[0]) : mapDevicePublic(res.rows[0]);
   }
 
+  /** Transport of each named device (null = Auto), keyed by sip_username. Missing devices are left out. */
+  static async transportsByUsernames(tenantId, sipUsernames) {
+    const res = await asteriskQuery(
+      `SELECT sip_username, transport FROM sip_devices WHERE tenant_id = $1 AND sip_username = ANY($2::text[])`,
+      [tenantId, sipUsernames]
+    );
+    return new Map(res.rows.map((r) => [r.sip_username, r.transport]));
+  }
+
+  /** Set the transport of the named devices (empty = Auto). Returns how many changed. */
+  static async setTransportByUsernames(tenantId, sipUsernames, transport) {
+    const res = await asteriskQuery(
+      `UPDATE sip_devices SET transport = $3, updated_at = NOW()
+        WHERE tenant_id = $1 AND sip_username = ANY($2::text[]) AND transport IS DISTINCT FROM $3`,
+      [tenantId, sipUsernames, normalizeTransport(transport)]
+    );
+    return res.rowCount;
+  }
+
   /** Fetch one device by id WITH decrypted secret (for building webphone credentials). */
   static async getDeviceWithSecret(deviceId) {
     const res = await asteriskQuery(`${SELECT_DEVICE} WHERE id = $1`, [deviceId]);

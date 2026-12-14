@@ -15,7 +15,16 @@ import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
 import apiClient from '@/lib/api-client'
 import { buildApiUrl } from '@/lib/api-helpers'
 import { useDevicesList, useCreateDevice, useUpdateDevice, useDeleteDevice, downloadDeviceConfig } from '@/hooks/use-devices'
-import { DEVICE_TYPES, DEVICE_TYPE_LABELS, EXTENSION_TYPES, EXTENSION_TYPE_LABELS, deviceTypePermissionKey } from '@wisecall/types'
+import {
+  ATA_SIP_TRANSPORTS,
+  DEVICE_TYPES,
+  DEVICE_TYPE_LABELS,
+  EXTENSION_TYPES,
+  EXTENSION_TYPE_LABELS,
+  SIP_TRANSPORT_LABELS,
+  deviceTypePermissionKey,
+  isAtaSipTransport,
+} from '@wisecall/types'
 import type { AsteriskExtension, AtaPort, CreateDeviceParams, Device, LineKeyConfig } from '@wisecall/types'
 import { Download, Eye, EyeOff, SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
@@ -91,6 +100,8 @@ interface DeviceForm {
   webLogin: string
   sipDomain: string
   autoDialPorts: string
+  /** The transport the ATA's ports share; 'tls' or 'mixed' (set from Extensions) is kept unless changed. */
+  ataTransport: NonNullable<Device['ataTransport']>
   webPassword: string
   assignedExtensions: string[]
   lineKeys: LineKeyConfig[]
@@ -215,6 +226,7 @@ export default function DevicesView() {
     webLogin: '',
     sipDomain: '',
     autoDialPorts: '',
+    ataTransport: '',
     webPassword: '',
     assignedExtensions: [],
     lineKeys: DEFAULT_LINE_KEYS.map((k) => ({ ...k })),
@@ -371,6 +383,7 @@ export default function DevicesView() {
       webLogin: d.webLogin || '',
       sipDomain: d.sipDomain || '',
       autoDialPorts: d.autoDialPorts || '',
+      ataTransport: d.ataTransport || '',
       webPassword: d.webPassword || '',
       assignedExtensions,
       lineKeys: Array.isArray(d.lineKeys) && d.lineKeys.length
@@ -637,6 +650,7 @@ export default function DevicesView() {
         payload.lineKeys = form.lineKeys
       } else {
         payload.ataPorts = form.ataPorts
+        if (form.ataTransport === '' || isAtaSipTransport(form.ataTransport)) payload.ataTransport = form.ataTransport
       }
 
       if (isCreating) {
@@ -1006,6 +1020,26 @@ export default function DevicesView() {
                   value={form.autoDialPorts}
                   onChange={(e) => setForm((p) => ({ ...p, autoDialPorts: e.target.value }))}
                 />
+              </div>
+            )}
+
+            {/* Transport — ATA (Audiocodes/Adtran): one setting for every port's extension */}
+            {form.type === 'ata' && (form.make === 'Audiocodes' || form.make === 'Adtran') && (
+              <div className="modal-field">
+                <label>Transport</label>
+                <select
+                  className="text-input"
+                  value={form.ataTransport}
+                  onChange={(e) => setForm((p) => ({ ...p, ataTransport: e.target.value as DeviceForm['ataTransport'] }))}
+                >
+                  <option value="">Global default</option>
+                  {ATA_SIP_TRANSPORTS.map((t) => (
+                    <option key={t} value={t}>{SIP_TRANSPORT_LABELS[t]}</option>
+                  ))}
+                  {form.ataTransport === 'tls' && <option value="tls">TLS (set in Extensions)</option>}
+                  {form.ataTransport === 'mixed' && <option value="mixed">Mixed (set in Extensions)</option>}
+                </select>
+                <span className="field-hint">Applied to every port&apos;s extension, since the ATA registers all ports one way.</span>
               </div>
             )}
 

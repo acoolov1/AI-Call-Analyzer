@@ -29,7 +29,7 @@ export function ataSipTarget(ataPorts, provisionSettings) {
   if (chosen.length > 1) {
     throw new BadRequestError(
       `This ATA's ports use different transports (${chosen.map((t) => SIP_TRANSPORT_LABELS[t]).join(', ')}). ` +
-      'Set its extensions to the same transport in Extensions.'
+      'Pick one Transport for the ATA on the Devices page.'
     );
   }
   return lineSipTarget(chosen[0] || null, provisionSettings);

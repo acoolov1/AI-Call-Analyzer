@@ -10,3 +10,11 @@ export const SIP_TRANSPORT_PORTS: Record<SipTransport, number> = { udp: 5060, tc
 export function isSipTransport(value: unknown): value is SipTransport {
   return typeof value === 'string' && (SIP_TRANSPORTS as readonly string[]).includes(value)
 }
+
+/** ATAs register over UDP or TCP (the Adtran TA924e has no TLS). */
+export const ATA_SIP_TRANSPORTS = ['udp', 'tcp'] as const satisfies readonly SipTransport[]
+export type AtaSipTransport = (typeof ATA_SIP_TRANSPORTS)[number]
+
+export function isAtaSipTransport(value: unknown): value is AtaSipTransport {
+  return typeof value === 'string' && (ATA_SIP_TRANSPORTS as readonly string[]).includes(value)
+}
