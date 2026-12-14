@@ -86,11 +86,20 @@ export interface GlobalProvisionSettingsResponse {
   provisionSettings: ProvisionSettings
 }
 
+/**
+ * How provisioned phones reach Asterisk: each transport's port, and the transport for devices
+ * left on Auto. Set on the Yealink provisioning page.
+ */
+export interface PhoneTransports {
+  defaultTransport: SipTransport
+  ports: Record<SipTransport, number>
+}
+
 export interface ProvisionSettings {
   enabled: boolean;
   sipHost: string;
-  defaultSipPort: number;
-  defaultTransport: number;
+  defaultTransport: SipTransport;
+  sipPorts: Record<SipTransport, number>;
   defaultLineKeys: boolean[];
   defaultWebPassword: string;
   voicemailCode: string;

@@ -33,21 +33,6 @@ function mapBillingSettings(raw = {}) {
   };
 }
 
-function mapProvisionSettings(raw = {}) {
-  return {
-    enabled: raw.enabled !== false,
-    sipHost: raw.sip_host || '',
-    defaultSipPort: Number(raw.default_sip_port) || 5060,
-    defaultTransport: [0, 1, 2].includes(raw.default_transport) ? raw.default_transport : 0,
-    defaultLineKeys: Array.isArray(raw.default_line_keys) ? raw.default_line_keys : [true, false, false, false],
-    defaultWebPassword: raw.default_web_password || '',
-    voicemailCode: raw.voicemail_code || '*97',
-    authUsername: raw.auth_username || '',
-    authPassword: raw.auth_password || '',
-    firmwareUrl: raw.firmware_url || '',
-  };
-}
-
 function mapIdentity(row) {
   return {
     id: row.id,
@@ -156,7 +141,6 @@ export class User {
       tosVersion: account?.tos_version || '',
       privacyVersion: account?.privacy_version || '',
       billingSettings: mapBillingSettings(account?.billing_settings || {}),
-      provisionSettings: mapProvisionSettings(account?.provision_settings || {}),
     };
   }
 

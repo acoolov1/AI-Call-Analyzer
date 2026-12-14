@@ -46,12 +46,13 @@ import { useNumbersList } from '@/hooks/use-numbers'
 import { useAdminSites } from '@/hooks/use-admin-sites'
 import SiteOptions, { defaultSiteId } from '@/components/ui/SiteOptions'
 import { callerIdNumbers, formatPhoneNumber, phoneNumberLabel } from '@/lib/phone-numbers'
+import { autoTransportLabel, transportOptionLabel } from '@/lib/sip-transports'
+import { usePhoneTransports } from '@/hooks/use-global-provision-settings'
 import {
   EXTENSION_TYPES,
   EXTENSION_TYPE_LABELS as TYPE_LABELS,
   SIP_TRANSPORTS,
   SIP_TRANSPORT_LABELS,
-  SIP_TRANSPORT_PORTS,
   extensionTypePermissionKey,
 } from '@wisecall/types'
 import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
@@ -186,6 +187,7 @@ export default function ExtensionsView() {
   const { data, isLoading, error } = useAsteriskExtensions({ enabled: isAllowed })
   const { data: statuses } = useAsteriskExtensionStatuses({ enabled: isAllowed })
   const { data: cosData } = useAsteriskCos({ enabled: isAllowed })
+  const { data: phoneTransports } = usePhoneTransports()
   const classes = useMemo(() => cosData?.classes || [], [cosData])
   const { data: numbersData } = useNumbersList({ enabled: isAllowed && canViewNumbers })
   const numbers = useMemo(() => numbersData?.numbers || [], [numbersData])
@@ -805,12 +807,12 @@ export default function ExtensionsView() {
                 value={form.transport}
                 onChange={(e) => setForm((p) => ({ ...p, transport: e.target.value as AsteriskTransport }))}
               >
-                <option value="">Auto (global default)</option>
+                <option value="">{autoTransportLabel(phoneTransports)}</option>
                 {SIP_TRANSPORTS.map((t) => (
-                  <option key={t} value={t}>{SIP_TRANSPORT_LABELS[t]} · port {SIP_TRANSPORT_PORTS[t]}</option>
+                  <option key={t} value={t}>{transportOptionLabel(t, phoneTransports)}</option>
                 ))}
               </select>
-              <span className="field-hint">How the desk phone connects. Phones set up from the Devices page use it; Auto uses the global provisioning default. The browser webphone always uses WSS.</span>
+              <span className="field-hint">How the desk phone connects. Phones set up from the Devices page use it; Ports and the Auto default are set on the Yealink provisioning page. The browser webphone always uses WSS.</span>
             </div>
 
             <div className="modal-field">

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { redirect } from 'next/navigation'
-import { useQueryClient, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import Toggle from '@/components/ui/Toggle'
 import { Eye, EyeOff } from 'lucide-react'
 import apiClient from '@/lib/api-client'
@@ -13,6 +13,7 @@ import { useGlobalProvisionSettings, useSaveGlobalProvisionSettings } from '@/ho
 import { useUser } from '@/hooks/use-user'
 import { isSuperAdmin } from '@/lib/permissions'
 import { useMyPermissions, hasPermission } from '@/hooks/use-permissions'
+import { SIP_TRANSPORTS, SIP_TRANSPORT_DEFAULT_PORTS, SIP_TRANSPORT_LABELS, isSipTransport } from '@wisecall/types'
 import type { ProvisionSettings } from '@wisecall/types'
 import { apiErrorMessage } from '@/lib/api-errors'
 
@@ -52,17 +53,12 @@ function statusClass(s: string) {
 }
 
 const LINE_KEY_LABELS = ['Line Key 1', 'Line Key 2', 'Line Key 3', 'Line Key 4']
-const TRANSPORT_OPTIONS = [
-  { value: 0, label: 'UDP' },
-  { value: 1, label: 'TCP' },
-  { value: 2, label: 'TLS' },
-]
 
 const defaultProvisionSettings: ProvisionSettings = {
   enabled: true,
   sipHost: '',
-  defaultSipPort: 5060,
-  defaultTransport: 0,
+  defaultTransport: 'udp',
+  sipPorts: SIP_TRANSPORT_DEFAULT_PORTS,
   defaultLineKeys: [true, false, false, false],
   defaultWebPassword: '',
   voicemailCode: '*97',
@@ -81,7 +77,6 @@ export default function YealinkProvisionSettingsPage() {
   const { data: globalSettings, isLoading: isLoadingGlobal } = useGlobalProvisionSettings()
   const saveGlobalSettings = useSaveGlobalProvisionSettings()
   const effectiveProvision = globalSettings?.provisionSettings
-  const queryClient = useQueryClient()
 
   const [form, setForm] = useState({
     ...defaultProvisionSettings,
@@ -111,8 +106,8 @@ export default function YealinkProvisionSettingsPage() {
     setForm({
       enabled: ps.enabled !== false,
       sipHost: ps.sipHost || '',
-      defaultSipPort: ps.defaultSipPort || 5060,
-      defaultTransport: ps.defaultTransport ?? 0,
+      defaultTransport: ps.defaultTransport,
+      sipPorts: ps.sipPorts,
       defaultLineKeys: Array.isArray(ps.defaultLineKeys) ? ps.defaultLineKeys : [true, false, false, false],
       defaultWebPassword: ps.defaultWebPassword || '',
       voicemailCode: ps.voicemailCode || '*97',
@@ -151,8 +146,8 @@ export default function YealinkProvisionSettingsPage() {
         provisionSettings: {
           enabled: form.enabled,
           sipHost: form.sipHost,
-          defaultSipPort: Number(form.defaultSipPort) || 5060,
           defaultTransport: form.defaultTransport,
+          sipPorts: form.sipPorts,
           defaultLineKeys: form.defaultLineKeys,
           defaultWebPassword: form.defaultWebPassword,
           voicemailCode: form.voicemailCode,
@@ -164,7 +159,6 @@ export default function YealinkProvisionSettingsPage() {
 
       setMessage('Provision server settings saved successfully.')
       setMessageType('success')
-      queryClient.invalidateQueries({ queryKey: ['user'] })
     } catch (error) {
       const msg = apiErrorMessage(error, 'Failed to save provision settings.')
       setMessage(msg)
@@ -257,28 +251,46 @@ export default function YealinkProvisionSettingsPage() {
                   </div>
                 </div>
                 <div>
-                  <div className="setting-label">Default SIP Port</div>
-                  <input
-                    type="number"
-                    className="text-input"
-                    min={1}
-                    max={65535}
-                    value={form.defaultSipPort}
-                    onChange={(e) => setForm((p) => ({ ...p, defaultSipPort: parseInt(e.target.value, 10) || 5060 }))}
-                  />
-                </div>
-                <div>
                   <div className="setting-label">Default Transport</div>
                   <select
                     className="text-input"
                     value={form.defaultTransport}
-                    onChange={(e) => setForm((p) => ({ ...p, defaultTransport: Number(e.target.value) }))}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      if (isSipTransport(value)) setForm((p) => ({ ...p, defaultTransport: value }))
+                    }}
                   >
-                    {TRANSPORT_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
+                    {SIP_TRANSPORTS.map((t) => (
+                      <option key={t} value={t}>{SIP_TRANSPORT_LABELS[t]}</option>
                     ))}
                   </select>
+                  <div className="setting-hint">
+                    Used by extensions and ATAs whose transport is Auto.
+                  </div>
                 </div>
+              </div>
+            </div>
+
+            <div className="setting-item">
+              <div className="setting-label">Transport Ports</div>
+              <div className="setting-hint" style={{ marginBottom: '12px' }}>
+                The port phones and ATAs register to for each transport. Changing these only changes the
+                generated configs; the Asterisk servers and firewall must listen on the same ports.
+              </div>
+              <div className="settings-grid">
+                {SIP_TRANSPORTS.map((t) => (
+                  <div key={t}>
+                    <div className="setting-label">{SIP_TRANSPORT_LABELS[t]} Port</div>
+                    <input
+                      type="number"
+                      className="text-input"
+                      min={1}
+                      max={65535}
+                      value={form.sipPorts[t] || ''}
+                      onChange={(e) => setForm((p) => ({ ...p, sipPorts: { ...p.sipPorts, [t]: Number(e.target.value) } }))}
+                    />
+                  </div>
+                ))}
               </div>
             </div>
 

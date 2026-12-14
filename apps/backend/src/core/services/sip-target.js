@@ -1,21 +1,39 @@
-import { SIP_TRANSPORT_LABELS, SIP_TRANSPORT_PORTS, isSipTransport } from '@wisecall/types/catalog';
+import { SIP_TRANSPORTS, SIP_TRANSPORT_DEFAULT_PORTS, SIP_TRANSPORT_LABELS, isSipTransport } from '@wisecall/types/catalog';
 import { BadRequestError } from '../../utils/errors.ts';
 
-/** Transport codes in phone config files (Yealink, AudioCodes), also how global settings store the default. */
+/** Transport codes in phone config files (Yealink, AudioCodes). */
 export const TRANSPORT_CODES = { udp: 0, tcp: 1, tls: 2 };
-const TRANSPORT_BY_CODE = ['udp', 'tcp', 'tls'];
+
+export function isPort(value) {
+  return Number.isInteger(value) && value >= 1 && value <= 65535;
+}
 
 /**
- * Where a provisioned line registers: its Asterisk device's transport, on that transport's
- * port. A device left on Auto uses the global provisioning default.
- * @param {string|null} transport  The Asterisk device's transport ('udp' | 'tcp' | 'tls'; empty = Auto).
+ * How provisioned phones reach Asterisk, from the global provision settings (Yealink page):
+ * each transport's port and the transport for devices on Auto. Unsaved values fall back to
+ * the standard ports and UDP.
  * @param {object} provisionSettings  Global provision settings (snake_case).
+ * @returns {{ defaultTransport: 'udp'|'tcp'|'tls', ports: Record<'udp'|'tcp'|'tls', number> }}
+ */
+export function phoneTransports(provisionSettings) {
+  const ps = provisionSettings || {};
+  const ports = Object.fromEntries(SIP_TRANSPORTS.map((t) => {
+    const port = Number(ps.sip_ports?.[t]);
+    return [t, isPort(port) ? port : SIP_TRANSPORT_DEFAULT_PORTS[t]];
+  }));
+  return { defaultTransport: isSipTransport(ps.default_transport) ? ps.default_transport : 'udp', ports };
+}
+
+/**
+ * Where a provisioned line registers: its Asterisk device's transport (Auto = the default
+ * transport), on that transport's port.
+ * @param {string|null} transport  The Asterisk device's transport ('udp' | 'tcp' | 'tls'; empty = Auto).
  * @returns {{ transport: 'udp'|'tcp'|'tls', port: number }}
  */
 export function lineSipTarget(transport, provisionSettings) {
-  if (isSipTransport(transport)) return { transport, port: SIP_TRANSPORT_PORTS[transport] };
-  const fallback = TRANSPORT_BY_CODE[provisionSettings?.default_transport] || 'udp';
-  return { transport: fallback, port: Number(provisionSettings?.default_sip_port) || SIP_TRANSPORT_PORTS[fallback] };
+  const { defaultTransport, ports } = phoneTransports(provisionSettings);
+  const chosen = isSipTransport(transport) ? transport : defaultTransport;
+  return { transport: chosen, port: ports[chosen] };
 }
 
 /**

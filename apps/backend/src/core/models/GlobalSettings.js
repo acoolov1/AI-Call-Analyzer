@@ -4,10 +4,9 @@ import { decryptSecret, encryptSecret } from '../../utils/crypto.ts';
 /**
  * Instance-wide (global) settings, stored as a single row in `global_settings`.
  *
- * Currently holds the instance-wide phone-provisioning defaults (per-account overrides live
- * in AccountSettings.provisionSettings). The stored object uses the same
- * snake_case keys the config generators consume (sip_host, default_sip_port, ...), and the
- * two secret fields are encrypted at rest.
+ * Holds the phone-provisioning settings every account uses, set on the Yealink page. The
+ * stored object uses the snake_case keys the config generators consume (sip_host,
+ * default_transport, sip_ports, ...), and the two secret fields are encrypted at rest.
  */
 
 const ROW_ID = 'default';

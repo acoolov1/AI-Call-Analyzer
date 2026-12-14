@@ -1,6 +1,5 @@
 // Users, accounts, sites, memberships and account-level settings.
 
-import type { ProvisionSettings } from './devices';
 import type { AccountRole, PlatformRole } from './catalog';
 
 export type MemberStatus = 'active' | 'inactive'
@@ -56,7 +55,6 @@ export interface User {
     basePlanMonthlyChargeUsd?: number | null
     basePlanIncludedAudioHours?: number | null
   }
-  provisionSettings?: ProvisionSettings
 }
 
 /** Console users list: everyone, with the accounts they belong to. */
@@ -275,7 +273,6 @@ export interface AccountSettings {
     basePlanMonthlyChargeUsd?: number | null;
     basePlanIncludedAudioHours?: number | null;
   };
-  provisionSettings: ProvisionSettings;
 }
 
 /** Whether the public sign-up page accepts new accounts (instance-wide). */

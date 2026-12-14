@@ -21,13 +21,14 @@ import {
   DEVICE_TYPE_LABELS,
   EXTENSION_TYPES,
   EXTENSION_TYPE_LABELS,
-  SIP_TRANSPORT_LABELS,
   deviceTypePermissionKey,
   isAtaSipTransport,
 } from '@wisecall/types'
 import type { AsteriskExtension, AtaPort, CreateDeviceParams, Device, LineKeyConfig } from '@wisecall/types'
 import { Download, Eye, EyeOff, SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
+import { autoTransportLabel, transportOptionLabel } from '@/lib/sip-transports'
+import { usePhoneTransports } from '@/hooks/use-global-provision-settings'
 
 const DEVICE_MAKES: Record<string, { value: string; label: string }[]> = {
   phone: [{ value: 'Yealink', label: 'Yealink' }],
@@ -167,6 +168,7 @@ export default function DevicesView() {
   const sites = isPlatformAdmin ? adminSites : accountSites
 
   const { data, isLoading, error } = useDevicesList()
+  const { data: phoneTransports } = usePhoneTransports()
   const createMutation = useCreateDevice()
   const updateMutation = useUpdateDevice()
   const deleteMutation = useDeleteDevice()
@@ -1032,14 +1034,14 @@ export default function DevicesView() {
                   value={form.ataTransport}
                   onChange={(e) => setForm((p) => ({ ...p, ataTransport: e.target.value as DeviceForm['ataTransport'] }))}
                 >
-                  <option value="">Global default</option>
+                  <option value="">{autoTransportLabel(phoneTransports)}</option>
                   {ATA_SIP_TRANSPORTS.map((t) => (
-                    <option key={t} value={t}>{SIP_TRANSPORT_LABELS[t]}</option>
+                    <option key={t} value={t}>{transportOptionLabel(t, phoneTransports)}</option>
                   ))}
                   {form.ataTransport === 'tls' && <option value="tls">TLS (set in Extensions)</option>}
                   {form.ataTransport === 'mixed' && <option value="mixed">Mixed (set in Extensions)</option>}
                 </select>
-                <span className="field-hint">Applied to every port&apos;s extension, since the ATA registers all ports one way.</span>
+                <span className="field-hint">Applied to every port&apos;s extension, since the ATA registers all ports one way. Ports and the Auto default are set on the Yealink provisioning page.</span>
               </div>
             )}
 

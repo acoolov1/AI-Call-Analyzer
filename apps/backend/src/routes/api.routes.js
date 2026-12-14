@@ -77,6 +77,7 @@ router.get('/yealink/provision-logs', YealinkProvisionController.listLogs);
 // Global (instance-wide) provisioning settings — used by the Asterisk side
 router.get('/yealink/global-provision-settings', GlobalSettingsController.getProvisionSettings);
 router.patch('/yealink/global-provision-settings', GlobalSettingsController.saveProvisionSettings);
+router.get('/yealink/phone-transports', GlobalSettingsController.getPhoneTransports);
 
 // Google Workspace email integration routes
 router.get('/integrations/email', EmailIntegrationController.getStatus);

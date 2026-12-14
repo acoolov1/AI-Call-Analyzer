@@ -1,6 +1,5 @@
-import { SIP_TRANSPORT_PORTS } from '@wisecall/types/catalog';
 import { logger } from '../../utils/logger.ts';
-import { ataSipTarget } from './sip-target.js';
+import { ataSipTarget, phoneTransports } from './sip-target.js';
 
 function sanitizeAdtranQuoted(value) {
   // Adtran running-config uses double quotes for many fields; avoid breaking syntax.
@@ -37,7 +36,7 @@ function resolveSipTarget({ device, provisionSettings, sipHost: sipHostOverride 
   const tlsRequested = transport === 'tls';
   const proto = transport === 'udp' ? 'udp' : 'tcp';
 
-  return { sipHost: String(sipHost).trim(), sipPort: tlsRequested ? SIP_TRANSPORT_PORTS.tcp : port, proto, tlsRequested };
+  return { sipHost: String(sipHost).trim(), sipPort: tlsRequested ? phoneTransports(ps).ports.tcp : port, proto, tlsRequested };
 }
 
 function parseAutoDialPorts(autoDialRaw) {

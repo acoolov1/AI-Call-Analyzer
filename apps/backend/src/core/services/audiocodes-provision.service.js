@@ -7,7 +7,7 @@ export class AudiocodesProvisionService {
    *
    * @param {object} opts
    * @param {object} opts.device           Device record from our DB (with ataPorts)
-   * @param {object} opts.provisionSettings User's provision_settings
+   * @param {object} opts.provisionSettings Global provision settings
    * @returns {string} .ini file content
    */
   static generateForDevice({ device, provisionSettings, sipHost: sipHostOverride }) {

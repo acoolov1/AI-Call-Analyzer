@@ -4,8 +4,8 @@ export type SipTransport = (typeof SIP_TRANSPORTS)[number]
 
 export const SIP_TRANSPORT_LABELS: Record<SipTransport, string> = { udp: 'UDP', tcp: 'TCP', tls: 'TLS' }
 
-/** The port each transport listens on, on every Asterisk server. */
-export const SIP_TRANSPORT_PORTS: Record<SipTransport, number> = { udp: 5060, tcp: 5060, tls: 5061 }
+/** Standard SIP ports: each transport's port until the Yealink provisioning page saves its own. */
+export const SIP_TRANSPORT_DEFAULT_PORTS: Record<SipTransport, number> = { udp: 5060, tcp: 5060, tls: 5061 }
 
 export function isSipTransport(value: unknown): value is SipTransport {
   return typeof value === 'string' && (SIP_TRANSPORTS as readonly string[]).includes(value)
