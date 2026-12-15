@@ -1,5 +1,5 @@
 import { AsteriskServer } from '../servers/server.model.js';
-import { execOnce, withSession } from '../connection/ssh.client.js';
+import { execOnce, markedSections, withSession } from '../connection/ssh.client.js';
 import { getVersionProfile } from '../version-profiles/index.js';
 import { isAsteriskDbConfigured } from '../db.js';
 import {
@@ -9,8 +9,8 @@ import {
   parseSipSettings,
   renderSipConfigFiles,
   sameSipSettings,
+  sipConfigFiles,
   sipSettings,
-  splitSipConfigFiles,
   transportsDiffer,
 } from '../servers/sip-settings.js';
 import { BadRequestError, NotFoundError } from '../../../utils/errors.ts';
@@ -35,7 +35,7 @@ async function loadServer(id) {
 
 async function readLiveFiles(server, paths, sudo) {
   const r = await execOnce(server, catSipConfigFilesCommand(paths.etc, sudo), 20000);
-  return splitSipConfigFiles(r.stdout);
+  return sipConfigFiles(markedSections(r.stdout));
 }
 
 function view(saved, liveFiles) {
@@ -71,7 +71,7 @@ export class AsteriskServerSipSettingsController {
       await AsteriskServer.setSipSettings(server.id, settings);
 
       const rendered = renderSipConfigFiles(settings, paths);
-      const changed = SIP_CONFIG_FILES.filter((f) => rendered[f] !== liveFiles[f]);
+      const changed = SIP_CONFIG_FILES.filter((f) => rendered[f].trimEnd() !== (liveFiles[f] ?? '').trimEnd());
       await withSession(server, async (session) => {
         for (const file of changed) {
           const tmp = `/tmp/wisecall-sip-${file.split('/').pop()}`;

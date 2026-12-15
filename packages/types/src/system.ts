@@ -397,6 +397,8 @@ export interface ServerLogsResponse {
 }
 
 export interface ServerResources {
+  /** CPU busy % over a one-second sample. */
+  cpuPct: number | null
   loadavg: [number | null, number | null, number | null]
   cores: number | null
   cpuModel: string | null
@@ -416,6 +418,8 @@ export interface ServerProcess {
 /** Aggregated, cheap per-server status that drives the collapsed section dots on the card. */
 export interface ServerSectionStatus {
   timezone: string | null
+  /** Amber when load, memory or disk is past the limits; warnings say which. */
+  resources: { state: 'on' | 'warn' | 'off'; warnings: string[] }
   firewall: { active: boolean }
   fail2ban: { active: boolean }
   logs: { state: 'on' | 'warn' | 'off' }

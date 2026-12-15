@@ -69,6 +69,17 @@ export async function execOnce(server, command, timeoutMs = 120000) {
 }
 
 /**
+ * Split the output of a command that prints `==NAME==` marker lines before each reading
+ * into { NAME: text }, so one SSH call can return several readings.
+ */
+export function markedSections(output) {
+  const sections = {};
+  const parts = String(output || '').split(/^==(.+)==$/m);
+  for (let i = 1; i < parts.length; i += 2) sections[parts[i]] = parts[i + 1].replace(/^\n/, '');
+  return sections;
+}
+
+/**
  * Run a sequence of commands, invoking onProgress({ step, index, total, result })
  * after each. Stops and throws on the first non-zero exit code.
  */

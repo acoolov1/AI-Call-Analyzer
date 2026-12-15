@@ -1,4 +1,5 @@
 import { BadRequestError } from '../../../utils/errors.ts';
+import { markedSections } from '../connection/ssh.client.js';
 
 /**
  * A server's own Asterisk SIP settings (Servers > SIP Settings): transport ports, the RTP
@@ -221,15 +222,12 @@ export function liveSipSettings(files) {
   };
 }
 
-/** Shell that prints each managed file between markers; pair with splitSipConfigFiles. */
+/** Shell that prints each managed file after a `==FILE <path>==` marker; read back with sipConfigFiles. */
 export function catSipConfigFilesCommand(etc, sudo = '') {
   return SIP_CONFIG_FILES.map((f) => `echo '==FILE ${f}=='; ${sudo}cat ${etc}/${f} 2>/dev/null`).join('; ');
 }
 
-/** Split catSipConfigFilesCommand output back into { path: content }. */
-export function splitSipConfigFiles(output) {
-  const files = {};
-  const parts = String(output || '').split(/^==FILE (.+)==$/m);
-  for (let i = 1; i < parts.length; i += 2) files[parts[i]] = parts[i + 1].replace(/^\n/, '');
-  return files;
+/** The managed files ({ path: content }) from markedSections of catSipConfigFilesCommand output. */
+export function sipConfigFiles(sections) {
+  return Object.fromEntries(SIP_CONFIG_FILES.map((f) => [f, sections[`FILE ${f}`]]));
 }

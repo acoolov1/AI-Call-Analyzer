@@ -1,8 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { AsteriskServer } from '@wisecall/types'
+import StatusDot from '@/components/ui/StatusDot'
 import { useServerResources, useServerProcesses } from '@/hooks/use-asterisk-server-resources'
+import { useServerSectionStatus } from '@/hooks/use-asterisk-section-status'
 
 const errMessage = (e: unknown, fallback: string): string => {
   const anyErr = e as { response?: { data?: { message?: string; error?: string } } }
@@ -37,17 +40,29 @@ const pct = (n: number | null) => (n == null ? '' : `${n}%`)
 
 /**
  * Per-server Resources section (first section in the server card, above TLS). Read-only OS
- * snapshot — CPU load, memory, disk, uptime — from one cheap SSH call, with a Processes button
+ * snapshot — CPU usage, load, memory, disk, uptime — from one SSH call, with a Processes button
  * that lists the top CPU/memory consumers on demand. Mirrors the compact Firewall/Logs styling.
  * Collapsed by default; only queries the box when expanded.
  */
 export default function ServerResourcesCard({ server }: { server: AsteriskServer }) {
   const [open, setOpen] = useState(false)
   const [showProcs, setShowProcs] = useState(false)
+  const queryClient = useQueryClient()
+  const { data: section } = useServerSectionStatus(server.id)
   const { data, isLoading, error, refetch, isFetching } = useServerResources(server.id, { enabled: open })
   const { data: procs, isFetching: procsFetching, error: procsError } = useServerProcesses(server.id, {
     enabled: open && showProcs,
   })
+
+  const resources = section?.resources
+  const dotTitle = !resources || resources.state === 'off'
+    ? 'Resources not read from the box'
+    : resources.warnings.length ? resources.warnings.join(' · ') : 'Load, memory and disk are within limits'
+
+  const refresh = () => {
+    refetch()
+    queryClient.invalidateQueries({ queryKey: ['asterisk-server-section-status', server.id] })
+  }
 
   const mem = data?.mem
   const swap = data?.swap
@@ -56,10 +71,11 @@ export default function ServerResourcesCard({ server }: { server: AsteriskServer
   return (
     <div className="rs-sec">
       <div className="rs-head">
+        <StatusDot state={resources?.state ?? 'off'} title={dotTitle} />
         <span className="rs-title">Resources</span>
         {open && data && (
           <span className="rs-meta">
-            {load(data.loadavg?.[0])} load · {humanSize(mem?.available ?? null)} free
+            CPU {pct(data.cpuPct) || '—'} · {humanSize(mem?.available ?? null)} free
           </span>
         )}
         <button className="link-btn" onClick={() => setOpen((v) => !v)}>
@@ -77,10 +93,17 @@ export default function ServerResourcesCard({ server }: { server: AsteriskServer
             <>
               <div className="rows">
                 <div className="row">
-                  <span className="label">CPU load</span>
+                  <span className="label">CPU</span>
+                  <span className="val">
+                    {pct(data.cpuPct) || '—'}
+                    {data.cores != null ? ` · ${data.cores} cores` : ''}
+                  </span>
+                </div>
+                <div className="row">
+                  <span className="label">Load average</span>
                   <span className="val">
                     {load(data.loadavg?.[0])} · {load(data.loadavg?.[1])} · {load(data.loadavg?.[2])}
-                    {data.cores != null ? ` · ${data.cores} cores` : ''}
+                    <span className="hint">1, 5, 15 min</span>
                   </span>
                 </div>
                 <div className="row">
@@ -103,7 +126,7 @@ export default function ServerResourcesCard({ server }: { server: AsteriskServer
                 </div>
                 {data.cpuModel && (
                   <div className="row">
-                    <span className="label">CPU</span>
+                    <span className="label">Processor</span>
                     <span className="val">{data.cpuModel}</span>
                   </div>
                 )}
@@ -113,7 +136,7 @@ export default function ServerResourcesCard({ server }: { server: AsteriskServer
                 <button className="txt view" onClick={() => setShowProcs((v) => !v)}>
                   {showProcs ? 'Hide processes' : 'Top processes'}
                 </button>
-                <button className="txt" onClick={() => refetch()} disabled={isFetching}>
+                <button className="txt" onClick={refresh} disabled={isFetching}>
                   {isFetching ? 'refreshing…' : 'refresh'}
                 </button>
               </div>
@@ -172,6 +195,7 @@ export default function ServerResourcesCard({ server }: { server: AsteriskServer
         .row:last-child { border-bottom: none; }
         .label { font-weight: 500; color: #6b7280; min-width: 92px; }
         .val { flex: 1 1 auto; min-width: 0; font-variant-numeric: tabular-nums; }
+        .hint { margin-left: 8px; color: #9ca3af; }
 
         .procs-bar { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
         .txt { background: none; border: none; padding: 0; font-size: 13px; cursor: pointer; color: #6b7280; white-space: nowrap; font-family: inherit; }

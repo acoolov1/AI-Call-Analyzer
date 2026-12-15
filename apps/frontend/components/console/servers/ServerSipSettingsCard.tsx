@@ -193,55 +193,53 @@ export default function ServerSipSettingsCard({ server, canEdit }: { server: Ast
               </div>
 
               <div className="col-head mt">NAT <span className="col-note">only when the box sits behind NAT</span></div>
-              <div className="fw-cols">
-                <div className="fw-col">
-                  <label className="field wide">
-                    <span>External address</span>
-                    <input
-                      className="in num"
-                      value={form.externalAddress}
-                      placeholder="None (public IP on the box)"
-                      onChange={(e) => setField('externalAddress', e.target.value)}
-                      disabled={busy || !canEdit}
-                    />
-                  </label>
-                </div>
-                <div className="fw-col">
-                  <div className="sub-head">Local networks</div>
-                  <div className="rows">
-                    {form.localNets.length === 0 ? (
-                      <div className="muted sm">None</div>
-                    ) : (
-                      form.localNets.map((net) => (
-                        <div key={net} className="row">
-                          <span className="mono">{net}</span>
-                          {canEdit && (
-                            <button
-                              className="txt danger"
-                              onClick={() => setForm({ ...form, localNets: form.localNets.filter((n) => n !== net) })}
-                              disabled={busy}
-                            >
-                              remove
-                            </button>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  {canEdit && (
-                    <div className="add-row">
-                      <input
-                        className="in flex"
-                        placeholder="CIDR, e.g. 192.168.1.0/24"
-                        value={newNet}
-                        onChange={(e) => setNewNet(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && addNet()}
-                        disabled={busy}
-                      />
-                      <button className="txt add" onClick={addNet} disabled={busy || !newNet.trim()}>+ add</button>
-                    </div>
+              <div className="settings-row">
+                <label className="field wide">
+                  <span>External address</span>
+                  <input
+                    className="in num"
+                    value={form.externalAddress}
+                    placeholder="None (public IP on the box)"
+                    onChange={(e) => setField('externalAddress', e.target.value)}
+                    disabled={busy || !canEdit}
+                  />
+                </label>
+              </div>
+              <div className="nets">
+                <div className="sub-head">Local networks</div>
+                <div className="rows">
+                  {form.localNets.length === 0 ? (
+                    <div className="muted sm">None</div>
+                  ) : (
+                    form.localNets.map((net) => (
+                      <div key={net} className="row">
+                        <span className="mono">{net}</span>
+                        {canEdit && (
+                          <button
+                            className="txt danger"
+                            onClick={() => setForm({ ...form, localNets: form.localNets.filter((n) => n !== net) })}
+                            disabled={busy}
+                          >
+                            remove
+                          </button>
+                        )}
+                      </div>
+                    ))
                   )}
                 </div>
+                {canEdit && (
+                  <div className="add-row">
+                    <input
+                      className="in flex"
+                      placeholder="CIDR, e.g. 192.168.1.0/24"
+                      value={newNet}
+                      onChange={(e) => setNewNet(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && addNet()}
+                      disabled={busy}
+                    />
+                    <button className="txt add" onClick={addNet} disabled={busy || !newNet.trim()}>+ add</button>
+                  </div>
+                )}
               </div>
 
               {canEdit && (
@@ -314,12 +312,10 @@ export default function ServerSipSettingsCard({ server, canEdit }: { server: Ast
 
         .summary { font-size: 13px; color: #787774; margin-bottom: 14px; }
 
-        .fw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
-        @media (max-width: 720px) { .fw-cols { grid-template-columns: 1fr; gap: 20px; } }
-
         .col-head { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: #787774; margin-bottom: 10px; }
         .col-head.mt { margin-top: 18px; }
         .col-note { font-weight: 400; text-transform: none; letter-spacing: 0; color: #9ca3af; margin-left: 6px; }
+        .nets { margin-top: 14px; max-width: 260px; }
         .sub-head { font-size: 11px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; color: #787774; margin-bottom: 5px; }
 
         .rows { display: flex; flex-direction: column; }
@@ -334,7 +330,7 @@ export default function ServerSipSettingsCard({ server, canEdit }: { server: Ast
         .txt.danger:hover:not(:disabled) { color: #c0362c; }
         .txt.add { color: var(--app-accent, #4f46e5); }
 
-        .add-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+        .add-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
         .in { height: 32px; padding: 0 10px; border: 1px solid #e9e9e7; border-radius: 6px; font-size: 13px; color: #37352f; outline: none; box-sizing: border-box; font-family: inherit; }
         .in:focus { border-color: var(--app-accent, #4f46e5); box-shadow: 0 0 0 2px var(--app-accent-ring, rgba(79,70,229,0.15)); }
         .in:disabled { background: #fafaf9; }
