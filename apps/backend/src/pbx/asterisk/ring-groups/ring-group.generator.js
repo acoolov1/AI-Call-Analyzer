@@ -1,4 +1,6 @@
+import { isExtensionDestination } from '@wisecall/types/catalog';
 import { dialTargets, internalContext } from '../extensions/extension.generator.js';
+import { destinationApp } from '../routing/destination.js';
 
 /**
  * Dialplan generator for ring groups. Emits <tenantDir>/extensions.ringgroups.conf, merged by
@@ -9,7 +11,7 @@ import { dialTargets, internalContext } from '../extensions/extension.generator.
  *   exten => 600,1,NoOp(wisecall t1003 ring group 600)
  *    same => n,Set(CALLERID(name)=Sales: ${CALLERID(name)})   ; caller ID prefix, if set
  *    same => n,Dial(PJSIP/t1003-200&PJSIP/t1003-201,20)        ; Ring all: one Dial
- *    same => n(noanswer),Goto(<prefix>internal,<ext or group>,1) ; or Hangup()
+ *    same => n(noanswer),Goto(<prefix>internal,<ext or group>,1) ; or a mailbox, or Hangup()
  *
  * Hunt dials one member at a time, each for the ring time. A member is every phone of its
  * extension, as when the extension is dialed directly (its voicemail never answers a group
@@ -69,7 +71,7 @@ function buildRingGroups(tenant, groups, exts) {
       .filter(Boolean)
       .map(dialTargets)
       .filter((targets) => targets.length);
-    const noAnswerTarget = group.noAnswerDestType === 'extension' ? extById.get(group.noAnswerExtensionId)?.extension
+    const noAnswerNumber = isExtensionDestination(group.noAnswerDestType) ? extById.get(group.noAnswerExtensionId)?.extension
       : group.noAnswerDestType === 'ring_group' ? groupNumberById.get(group.noAnswerRingGroupId)
         : null;
 
@@ -78,7 +80,7 @@ function buildRingGroups(tenant, groups, exts) {
     if (members.length) {
       steps.push(...(group.strategy === 'hunt' ? huntSteps(group, members) : ringAllSteps(group, members)));
     }
-    steps.push(step(noAnswerTarget ? `Goto(${internal},${noAnswerTarget},1)` : 'Hangup()', 'noanswer'));
+    steps.push(step(destinationApp(tenant, group.noAnswerDestType, noAnswerNumber), 'noanswer'));
 
     out += `\nexten => ${group.number},1,NoOp(wisecall ${tenant.tenantIdTag} ring group ${group.number})\n`;
     for (const { app, label } of steps) out += ` same => n${label ? `(${label})` : ''},${app}\n`;

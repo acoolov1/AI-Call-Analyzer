@@ -1,9 +1,17 @@
-import { DESTINATION_TYPES, DESTINATION_TYPE_LABELS, type DestinationType } from '@wisecall/types'
+import {
+  DESTINATION_TYPES,
+  DESTINATION_TYPE_LABELS,
+  isExtensionDestination,
+  isVoicemailDestination,
+  type DestinationType,
+} from '@wisecall/types'
 import FormField from '@/components/ui/FormField'
 
 export interface DestinationTarget {
   value: string
   label: string
+  /** Extensions only: has voicemail, so it can be a voicemail destination. */
+  hasMailbox?: boolean
 }
 
 export interface Destination {
@@ -13,9 +21,9 @@ export interface Destination {
 }
 
 /**
- * Where calls go: a type select (extension, ring group, hangup), then the extension or ring
- * group. Each caller decides what identifies a target (id or dial number) through the
- * options' `value`. `noneLabel` adds an empty "nowhere" choice.
+ * Where calls go: a type select (extension, voicemail, ring group, hangup), then the
+ * extension, mailbox or ring group. Each caller decides what identifies a target (id or dial
+ * number) through the options' `value`. `noneLabel` adds an empty "nowhere" choice.
  */
 export default function DestinationPicker({
   label,
@@ -34,7 +42,13 @@ export default function DestinationPicker({
   noneLabel?: string
   hint?: string
 }) {
-  const targets = value.destType === 'extension' ? extensions : value.destType === 'ring_group' ? ringGroups : null
+  const voicemail = isVoicemailDestination(value.destType)
+  const targets = voicemail ? extensions.filter((ext) => ext.hasMailbox)
+    : isExtensionDestination(value.destType) ? extensions
+      : value.destType === 'ring_group' ? ringGroups
+        : null
+  const kind = voicemail ? 'Mailbox' : value.destType === 'ring_group' ? 'Ring Group' : 'Extension'
+  const placeholder = voicemail ? 'Select a mailbox...' : value.destType === 'ring_group' ? 'Select a ring group...' : 'Select an extension...'
 
   return (
     <>
@@ -51,9 +65,12 @@ export default function DestinationPicker({
         </select>
       </FormField>
       {targets && (
-        <FormField label={value.destType === 'extension' ? 'Destination Extension' : 'Destination Ring Group'}>
+        <FormField
+          label={`Destination ${kind}`}
+          hint={voicemail && !targets.length ? 'No extension has voicemail yet. Turn it on for an extension first.' : undefined}
+        >
           <select className="text-input" value={value.target} onChange={(e) => onChange({ ...value, target: e.target.value })}>
-            <option value="">{value.destType === 'extension' ? 'Select an extension...' : 'Select a ring group...'}</option>
+            <option value="">{placeholder}</option>
             {targets.map((target) => (
               <option key={target.value} value={target.value}>{target.label}</option>
             ))}

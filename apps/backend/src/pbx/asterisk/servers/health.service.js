@@ -1,4 +1,4 @@
-import tls from 'node:tls';
+import https from 'node:https';
 import { AsteriskServer } from './server.model.js';
 import { sipSettings } from './sip-settings.js';
 import { execOnce } from '../connection/ssh.client.js';
@@ -23,32 +23,35 @@ function parseMarker(raw, marker) {
 
 /**
  * Whether the HTTP TLS listener (WSS for webphones, on the WSS port) presents a certificate
- * WiseCall trusts, for the node FQDN when one is set.
+ * WiseCall trusts, for the node FQDN when one is set. Makes one complete HTTPS request (any
+ * status will do) so Asterisk sees a normal exchange and close, not a dropped handshake.
  */
 function probeTls(server, timeoutMs = 8000) {
   const host = server.tls_fqdn || server.ssh_host;
   const port = sipSettings(server.sip_settings).wssPort;
   return new Promise((resolve) => {
-    const socket = tls.connect({
+    const req = https.request({
       host,
       port,
+      path: '/',
+      agent: false,
+      headers: { Connection: 'close' },
       ...(server.tls_fqdn ? { servername: server.tls_fqdn } : {}),
       rejectUnauthorized: true,
       timeout: timeoutMs,
+    }, (res) => {
+      const validTo = res.socket.getPeerCertificate()?.valid_to;
+      res.resume();
+      res.once('end', () => resolve({ host, port, ok: true, expiresAt: validTo ? new Date(validTo).toISOString() : null }));
     });
-    const done = (result) => {
-      socket.destroy();
-      resolve({ host, port, ...result });
-    };
-    socket.once('secureConnect', () => {
-      const validTo = socket.getPeerCertificate()?.valid_to;
-      done({ ok: true, expiresAt: validTo ? new Date(validTo).toISOString() : null });
-    });
-    socket.once('timeout', () => done({ ok: false, error: 'Timed out' }));
-    socket.once('error', (e) => done({
+    req.once('timeout', () => req.destroy(new Error('Timed out')));
+    req.once('error', (e) => resolve({
+      host,
+      port,
       ok: false,
       error: e.code === 'DEPTH_ZERO_SELF_SIGNED_CERT' ? 'Self-signed certificate' : e.message,
     }));
+    req.end();
   });
 }
 

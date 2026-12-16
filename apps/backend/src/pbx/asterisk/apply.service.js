@@ -59,6 +59,7 @@ const INCLUDE_FILES = {
     `#tryinclude "${TENANT_FILES}/extensions.routing.conf"`,
     `#tryinclude "${TENANT_FILES}/extensions.inbound.conf"`,
     `#tryinclude "${TENANT_FILES}/extensions.ringgroups.conf"`,
+    `#tryinclude "${TENANT_FILES}/extensions.voicemail.conf"`,
   ],
   'voicemail.inc': [`#tryinclude "${TENANT_FILES}/voicemail.conf"`],
 };

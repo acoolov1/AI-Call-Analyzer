@@ -2,11 +2,13 @@ import {
   RING_GROUP_CID_PREFIX_PATTERN,
   RING_GROUP_RING_TIME,
   isDestinationType,
+  isExtensionDestination,
   isRingGroupStrategy,
 } from '@wisecall/types/catalog';
 import { AsteriskRingGroup } from '../ring-groups/ring-group.model.js';
 import { assertDialNumberFree, requireTenantRingGroup } from '../ring-groups/ring-group.service.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
+import { assertExtensionDestination } from '../extensions/extension-destinations.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { Site } from '../../../core/models/Site.js';
@@ -51,14 +53,14 @@ async function assertNoLoop(tenantId, groupId, target) {
   }
 }
 
-/** Where unanswered calls go: an extension (not fax), another ring group, or hangup. */
+/** Where unanswered calls go: an extension (not fax) or its mailbox, another ring group, or hangup. */
 async function parseNoAnswer(tenant, body, groupId) {
   const destType = String(body.noAnswerDestType || 'hangup');
   if (!isDestinationType(destType)) throw new BadRequestError('Choose where unanswered calls go.');
 
-  if (destType === 'extension') {
+  if (isExtensionDestination(destType)) {
     const ext = body.noAnswerExtensionId ? await AsteriskExtension.getById(String(body.noAnswerExtensionId)) : null;
-    if (!ext || ext.tenantId !== tenant.id) throw new BadRequestError('Select one of this account\'s extensions for unanswered calls.');
+    assertExtensionDestination(tenant.id, destType, ext);
     if (ext.type === 'fax') throw new BadRequestError('Unanswered calls can\'t go to a fax extension.');
     return { noAnswerDestType: destType, noAnswerExtensionId: ext.id, noAnswerRingGroupId: null };
   }
@@ -155,7 +157,7 @@ export class AsteriskRingGroupsController {
       // Calls sent to a deleted group would just drop, so whatever sends them must move first.
       const [numbers, inbound, groups] = await Promise.all([
         AsteriskNumber.listRoutedToRingGroup(group.id),
-        AsteriskInboundRoute.listByDestination(tenant.id, 'ring_group', group.number),
+        AsteriskInboundRoute.listByDestination(tenant.id, ['ring_group'], group.number),
         AsteriskRingGroup.listByNoAnswerRingGroup(group.id),
       ]);
       if (numbers.length || inbound.length || groups.length) {

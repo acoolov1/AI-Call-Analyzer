@@ -24,7 +24,14 @@ import {
 import { useAsteriskExtensions } from '@/hooks/use-asterisk-extensions'
 import { useRingGroups } from '@/hooks/use-ring-groups'
 import DestinationPicker from '@/components/pbx/DestinationPicker'
-import { PHONE_NUMBER_TYPE_LABELS, type AsteriskInboundRoute, type DestinationType, type NumberInboundRoute } from '@wisecall/types'
+import {
+  PHONE_NUMBER_TYPE_LABELS,
+  isExtensionDestination,
+  isVoicemailDestination,
+  type AsteriskInboundRoute,
+  type DestinationType,
+  type NumberInboundRoute,
+} from '@wisecall/types'
 import { Hash, SquarePen, Trash } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
 import { destinationLabel as describeDestination, ringGroupLabel } from '@/lib/destinations'
@@ -69,7 +76,11 @@ export default function InboundRoutesView() {
     if (!extData?.extensions) return []
     return [...extData.extensions]
       .sort((a, b) => a.extension.localeCompare(b.extension, undefined, { numeric: true }))
-      .map((e) => ({ value: e.extension, label: `${e.extension}${e.displayName ? ' \u2014 ' + e.displayName : ''}` }))
+      .map((e) => ({
+        value: e.extension,
+        label: `${e.extension}${e.displayName ? ' \u2014 ' + e.displayName : ''}`,
+        hasMailbox: e.voicemailEnabled,
+      }))
   }, [extData])
 
   const ringGroupOptions = useMemo(
@@ -136,7 +147,10 @@ export default function InboundRoutesView() {
     setModalError(null)
     if (!form.did.trim()) { setModalError('A DID number is required.'); return }
     if (!form.destType) { setModalError('Choose a destination.'); return }
-    if (form.destType === 'extension' && !form.destValue) { setModalError('Select a destination extension.'); return }
+    if (isExtensionDestination(form.destType) && !form.destValue) {
+      setModalError(isVoicemailDestination(form.destType) ? 'Select a destination mailbox.' : 'Select a destination extension.')
+      return
+    }
     if (form.destType === 'ring_group' && !form.destValue) { setModalError('Select a destination ring group.'); return }
 
     setIsSaving(true)

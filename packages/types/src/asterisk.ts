@@ -399,7 +399,7 @@ export interface AsteriskOutboundRouteInput {
   trunkIds?: string[]
 }
 
-// ---- Inbound routes (DID -> extension|ring group|hangup) -------------------------------
+// ---- Inbound routes (DID -> extension|mailbox|ring group|hangup) -------------------------------
 
 export interface AsteriskInboundRoute {
   id: string
@@ -423,7 +423,7 @@ export interface NumberInboundRoute {
   /** The digits the dialplan matches. */
   did: string
   destType: DestinationType
-  /** Extension or ring group number, '' for 'hangup'. */
+  /** Extension (for a mailbox too) or ring group number, '' for 'hangup'. */
   destValue: string
 }
 
@@ -513,8 +513,8 @@ export interface ServerTrunksResponse {
 
 /**
  * A tenant phone number (E.164). Inbound calls go to `destType` (null = not routed), with
- * `extensionId` set for 'extension' and `ringGroupId` for 'ring_group'. Non-fax numbers can
- * be picked as caller ID.
+ * `extensionId` set for 'extension' and the voicemail types, and `ringGroupId` for
+ * 'ring_group'. Non-fax numbers can be picked as caller ID.
  */
 export interface PhoneNumber {
   id: string
@@ -552,7 +552,8 @@ export interface PhoneNumberInput {
 
 /**
  * A number in the tenant's dial plan that rings its member extensions (in `memberIds`
- * order for Hunt), then sends unanswered calls to an extension, another group, or hangup.
+ * order for Hunt), then sends unanswered calls to an extension or its mailbox, another group,
+ * or hangup.
  */
 export interface RingGroup {
   id: string

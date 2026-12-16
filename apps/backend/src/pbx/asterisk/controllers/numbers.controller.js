@@ -2,6 +2,7 @@ import {
   PHONE_NUMBER_TYPES,
   PHONE_NUMBER_TYPE_LABELS,
   isDestinationType,
+  isExtensionDestination,
   isOwnedPhoneNumberType,
   isPhoneNumberType,
   numberFitsExtension,
@@ -10,6 +11,7 @@ import { AsteriskNumber } from '../numbers/number.model.js';
 import { callerIdResolver } from '../numbers/caller-id.js';
 import { toE164, tryE164 } from '../numbers/phone-number.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
+import { assertExtensionDestination } from '../extensions/extension-destinations.js';
 import { AsteriskOutboundRoute } from '../routing/outbound-route.model.js';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { Site } from '../../../core/models/Site.js';
@@ -19,7 +21,7 @@ import { requireTenantRingGroup } from '../ring-groups/ring-group.service.js';
 
 /**
  * Per-account phone numbers. Numbers are added here only. Main, Shared and Toll-free numbers
- * send calls to any destination (an extension, a ring group or hangup); Direct and Fax numbers
+ * send calls to any destination (an extension or its mailbox, a ring group or hangup); Direct and Fax numbers
  * belong to an extension (a fax extension for Fax). Extensions and outbound routes pick their
  * caller ID from these numbers (see numbers/caller-id.js). Every write regenerates and reloads
  * the tenant's config.
@@ -52,12 +54,10 @@ async function parseNumberBody(tenant, body) {
   }
   const ringGroupId = destType === 'ring_group' ? (await requireTenantRingGroup(tenant.id, b.ringGroupId)).id : null;
 
-  const extensionId = destType === 'extension' ? String(b.extensionId || '') : '';
-  if (destType === 'extension') {
+  const extensionId = isExtensionDestination(destType) ? String(b.extensionId || '') : '';
+  if (isExtensionDestination(destType)) {
     const ext = extensionId ? await AsteriskExtension.getById(extensionId) : null;
-    if (!ext || ext.tenantId !== tenant.id) {
-      throw new BadRequestError('Select one of this account\'s extensions.');
-    }
+    assertExtensionDestination(tenant.id, destType, ext);
     if (!numberFitsExtension(type, ext.type)) {
       throw new BadRequestError(type === 'fax'
         ? 'Fax numbers can only ring a fax extension.'

@@ -1,6 +1,7 @@
-import { isDestinationType } from '@wisecall/types/catalog';
+import { isDestinationType, isExtensionDestination } from '@wisecall/types/catalog';
 import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskExtension } from '../extensions/extension.model.js';
+import { assertExtensionDestination } from '../extensions/extension-destinations.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
 import { AsteriskRingGroup } from '../ring-groups/ring-group.model.js';
 import { tryE164 } from '../numbers/phone-number.js';
@@ -32,14 +33,12 @@ function parseInboundBody(body, { partial = false } = {}) {
   return out;
 }
 
-/** An extension or ring group destination must be one of the tenant's, by its number. */
+/** An extension, mailbox or ring group destination must be one of the tenant's, by its number. */
 async function validateDestination(tenantId, destType, destValue) {
   const number = String(destValue || '').trim();
-  if (destType === 'extension') {
+  if (isExtensionDestination(destType)) {
     if (!number) throw new BadRequestError('Select a destination extension.');
-    if (!(await AsteriskExtension.existsInTenant(tenantId, number))) {
-      throw new BadRequestError(`Extension ${number} does not exist for this tenant.`);
-    }
+    assertExtensionDestination(tenantId, destType, await AsteriskExtension.getByTenantAndExtension(tenantId, number));
   }
   if (destType === 'ring_group') {
     if (!number || !(await AsteriskRingGroup.findByNumber(tenantId, number))) {
@@ -68,7 +67,7 @@ async function guardDid(tenant, did, cid) {
 }
 
 /**
- * Per-account Asterisk inbound routes (DID -> extension|ring group|hangup). Gated by
+ * Per-account Asterisk inbound routes (DID -> extension|mailbox|ring group|hangup). Gated by
  * inbound_routes.view|edit|delete. DB is the source of truth; writes regenerate + reload.
  * The list also returns the routes the account's numbers create (read-only here; they are
  * managed on the Numbers page).

@@ -28,11 +28,12 @@
  * landing contexts (tenant + shared system), beating the trunk generator's `_X.` catch-all
  * because specific patterns win:
  *   [<prefix>from-trunk] / [from-system-trunk]
- *     exten => <did>[/<cid>],1,Goto(<prefix>internal,<ext or ring group>,1)   ; or Hangup()
+ *     exten => <did>[/<cid>],1,Goto(<prefix>internal,<ext or ring group>,1)   ; or a mailbox, or Hangup()
  */
 
 import { OUTBOUND_CID_VAR, SITE_CID_VAR } from '../numbers/caller-id.js';
 import { internalContext } from '../extensions/extension.generator.js';
+import { destinationApp } from './destination.js';
 
 const HEADER = '; Managed by wisecall. Do not edit by hand (regenerated on apply).\n';
 const SYSTEM_TRUNK_CONTEXT = 'from-system-trunk';
@@ -172,7 +173,6 @@ function sanitizeToken(value) {
  */
 function buildInbound(tenant, numbers, inbound) {
   let out = `${HEADER}; Inbound DID routes for tenant ${tenant.tenantIdTag}\n`;
-  const internal = internalContext(tenant);
   const tenantCtx = `${tenant.contextPrefix}from-trunk`;
 
   const emit = (route) => {
@@ -181,11 +181,7 @@ function buildInbound(tenant, numbers, inbound) {
     const cid = sanitizeToken(route.cid);
     const matchExten = cid ? `${did}/${cid}` : did;
     let block = `exten => ${matchExten},1,NoOp(wisecall ${tenant.tenantIdTag} in ${did}${cid ? '/' + cid : ''})\n`;
-    if (route.destType === 'hangup') {
-      block += ` same => n,Hangup()\n`;
-    } else {
-      block += ` same => n,Goto(${internal},${sanitizeToken(route.destValue)},1)\n`;
-    }
+    block += ` same => n,${destinationApp(tenant, route.destType, sanitizeToken(route.destValue))}\n`;
     return block;
   };
 

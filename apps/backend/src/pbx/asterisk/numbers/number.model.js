@@ -3,8 +3,8 @@ import { asteriskQuery, getAsteriskPool } from '../db.js';
 
 /**
  * A tenant's phone numbers (E.164). `destType` says where inbound calls go (a catalog
- * destination type; null = not routed), with `extensionId` set for 'extension' and
- * `ringGroupId` for 'ring_group'.
+ * destination type; null = not routed), with `extensionId` set for 'extension' and the
+ * voicemail types, and `ringGroupId` for 'ring_group'.
  * An extension owns at most one number — a Direct number, or a Fax number for a fax
  * extension — which is also its caller ID. Each site has at most one 'main' number, the
  * default caller ID for its extensions; 'shared' lines (Sales, Support) route anywhere, as

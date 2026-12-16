@@ -5,11 +5,12 @@ import {
   extensionTypePermissionKey,
   numberFitsExtension,
   SIP_TRANSPORTS,
+  VOICEMAIL_DESTINATION_TYPES,
   isSipTransport,
 } from '@wisecall/types/catalog';
 import { AsteriskExtension } from '../extensions/extension.model.js';
+import { extensionCallSources } from '../extensions/extension-destinations.js';
 import { AsteriskCos } from '../routing/cos.model.js';
-import { AsteriskInboundRoute } from '../routing/inbound-route.model.js';
 import { AsteriskNumber } from '../numbers/number.model.js';
 import { parseCallerIdNumberId, parseOwnedNumberId } from '../numbers/number.service.js';
 import { getExtensionStatuses } from '../extensions/extension.service.js';
@@ -25,7 +26,6 @@ import { hasPermission, requirePermission } from '../../../utils/require-permiss
 import { logger } from '../../../utils/logger.ts';
 import { ensureConfigured, resolveTenant } from './tenant-request.js';
 import { assertDialNumberFree } from '../ring-groups/ring-group.service.js';
-import { AsteriskRingGroup } from '../ring-groups/ring-group.model.js';
 
 const INVALID_TYPE_MESSAGE = `Type must be one of: ${EXTENSION_TYPES.map((t) => EXTENSION_TYPE_LABELS[t]).join(', ')}.`;
 
@@ -377,6 +377,16 @@ export class AsteriskExtensionController {
         patch.voicemailEnabled = false;
         patch.voicemailPin = null;
       }
+      // Without a PIN the mailbox is left out of voicemail.conf, so calls sent to it would drop.
+      if (ext.voicemailEnabled && 'voicemailPin' in patch && !patch.voicemailPin) {
+        const sources = await extensionCallSources(tenant.id, ext, VOICEMAIL_DESTINATION_TYPES);
+        if (sources.length) {
+          throw new BadRequestError(
+            `Extension ${ext.extension}'s voicemail still receives calls from ${sources.join(', ')}. ` +
+            'Send those calls somewhere else in Numbers, Inbound Routes or Ring Groups first.'
+          );
+        }
+      }
 
       if (b.transport !== undefined) {
         patch.transport = parseTransport(b.transport);
@@ -633,17 +643,8 @@ export class AsteriskExtensionController {
       if (!ext || ext.tenantId !== tenant.id) throw new NotFoundError('Extension');
       await requireExtensionTypePermission(req, ext.type, 'delete');
       // Calls routed to a deleted extension would just drop, so the routes must move first.
-      const [routedNumbers, inbound, groups] = await Promise.all([
-        AsteriskNumber.listRoutedTo(ext.id),
-        AsteriskInboundRoute.listByDestination(tenant.id, 'extension', ext.extension),
-        AsteriskRingGroup.listByNoAnswerExtension(ext.id),
-      ]);
-      if (routedNumbers.length || inbound.length || groups.length) {
-        const sources = [
-          ...routedNumbers.map((number) => number.number),
-          ...inbound.map((route) => (route.cid ? `${route.did} (caller ${route.cid})` : route.did)),
-          ...groups.map((group) => `ring group ${group.name} (unanswered calls)`),
-        ];
+      const sources = await extensionCallSources(tenant.id, ext, ['extension', ...VOICEMAIL_DESTINATION_TYPES]);
+      if (sources.length) {
         throw new BadRequestError(
           `Extension ${ext.extension} still receives calls from ${sources.join(', ')}. ` +
           'Send those calls somewhere else in Numbers, Inbound Routes or Ring Groups, then delete the extension.'

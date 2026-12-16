@@ -8,6 +8,7 @@ import {
   RING_GROUP_RING_TIME,
   RING_GROUP_STRATEGIES,
   RING_GROUP_STRATEGY_LABELS,
+  isExtensionDestination,
   type RingGroup,
   type RingGroupInput,
   type RingGroupStrategy,
@@ -168,7 +169,7 @@ export default function RingGroupsView() {
         skipBusy: form.skipBusy,
         memberIds: form.memberIds,
         noAnswerDestType: destType,
-        noAnswerExtensionId: destType === 'extension' ? target : null,
+        noAnswerExtensionId: isExtensionDestination(destType) ? target : null,
         noAnswerRingGroupId: destType === 'ring_group' ? target : null,
       }
       const res = editTarget
@@ -370,7 +371,7 @@ export default function RingGroupsView() {
             label="Unanswered Calls Go To"
             value={form.noAnswer}
             onChange={(noAnswer) => setForm((prev) => ({ ...prev, noAnswer }))}
-            extensions={voiceExtensions.map((ext) => ({ value: ext.id, label: extensionLabel(ext) }))}
+            extensions={voiceExtensions.map((ext) => ({ value: ext.id, label: extensionLabel(ext), hasMailbox: ext.voicemailEnabled }))}
             ringGroups={groups.filter((g) => g.id !== editTarget?.id).map((g) => ({ value: g.id, label: ringGroupLabel(g) }))}
           />
         </Modal>

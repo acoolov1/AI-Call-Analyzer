@@ -14,6 +14,7 @@ import { generateTenantExtensionFiles } from './extensions/extension.generator.j
 import { generateTrunkFiles, trunkObjectName, tenantOwner, systemOwner } from './trunks/trunk.generator.js';
 import { generateRoutingFiles } from './routing/route.generator.js';
 import { generateRingGroupFiles } from './ring-groups/ring-group.generator.js';
+import { generateVoicemailFiles } from './voicemail/voicemail.generator.js';
 
 /**
  * Renders the Asterisk config files ({ path, content }) from the database. Pure read: no
@@ -91,6 +92,7 @@ export async function renderTenantConfig(tenant, profile) {
     ...generateTrunkFiles(tenantOwner(tenant), trunks, dir),
     ...generateRoutingFiles(tenant, { routes, classes, numbers, inbound, defaultCallerId }, dir),
     ...generateRingGroupFiles(tenant, ringGroups, exts, dir),
+    ...generateVoicemailFiles(tenant, dir),
   ];
 }
 

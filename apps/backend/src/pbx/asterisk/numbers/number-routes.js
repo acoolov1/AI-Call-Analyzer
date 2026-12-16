@@ -2,8 +2,8 @@ import { sipDigits } from './phone-number.js';
 
 /**
  * The inbound routes a tenant's numbers create: each routed number lands like an inbound
- * route on its E.164 digits (how carriers deliver the DID), and reaches an extension or ring
- * group by its number in the internal context. Numbers aimed at an extension or group that no
+ * route on its E.164 digits (how carriers deliver the DID), and reaches an extension (or its
+ * mailbox) or ring group by its number. Numbers aimed at an extension or group that no
  * longer exists are left out. Used by the config renderer and, read-only, by the Inbound
  * Routes page, so the page shows exactly what is written to Asterisk.
  */

@@ -18,7 +18,9 @@ import {
   EXTENSION_TYPE_LABELS,
   PHONE_NUMBER_TYPES,
   PHONE_NUMBER_TYPE_LABELS,
+  isExtensionDestination,
   isOwnedPhoneNumberType,
+  isVoicemailDestination,
   numberFitsExtension,
 } from '@wisecall/types'
 import type { DestinationType, PhoneNumber, PhoneNumberType } from '@wisecall/types'
@@ -155,8 +157,8 @@ export default function NumbersView() {
       setModalError('Number is required.')
       return
     }
-    if (form.destType === 'extension' && !form.target) {
-      setModalError('Select an extension.')
+    if (isExtensionDestination(form.destType) && !form.target) {
+      setModalError(isVoicemailDestination(form.destType) ? 'Select a mailbox.' : 'Select an extension.')
       return
     }
     if (form.destType === 'ring_group' && !form.target) {
@@ -172,7 +174,7 @@ export default function NumbersView() {
         siteId: form.siteId || null,
         type: form.type,
         destType: form.destType || null,
-        extensionId: form.destType === 'extension' ? form.target : null,
+        extensionId: isExtensionDestination(form.destType) ? form.target : null,
         ringGroupId: form.destType === 'ring_group' ? form.target : null,
       }
       const res = editTarget
@@ -390,7 +392,11 @@ export default function NumbersView() {
                 hint={ROUTING_HINTS[form.type]}
                 value={{ destType: form.destType, target: form.target }}
                 onChange={(dest) => setForm((prev) => ({ ...prev, ...dest }))}
-                extensions={destinationExtensions.map((ext) => ({ value: ext.id, label: `${extensionLabel(ext)} — ${EXTENSION_TYPE_LABELS[ext.type]}` }))}
+                extensions={destinationExtensions.map((ext) => ({
+                  value: ext.id,
+                  label: `${extensionLabel(ext)} — ${EXTENSION_TYPE_LABELS[ext.type]}`,
+                  hasMailbox: ext.voicemailEnabled,
+                }))}
                 ringGroups={ringGroups.map((group) => ({ value: group.id, label: ringGroupLabel(group) }))}
               />
             )}
