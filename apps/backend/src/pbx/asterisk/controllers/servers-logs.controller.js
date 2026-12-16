@@ -30,8 +30,8 @@ const DEBUG_LEVELS = 'notice,warning,error,verbose,debug';
 export const LOG_ALERT_DEFAULT_BYTES = 5 * 1024 * 1024 * 1024;
 
 // Managed logrotate drop-in for the Asterisk logs (source-compiled Asterisk ships none, so logs
-// grow unbounded). The SAME content/format is written by provisioning (security.sh) and by the
-// UI here, so a freshly provisioned box and a UI-adjusted box converge. copytruncate means we
+// grow unbounded). The SAME content/format is seeded by provisioning (security.sh, only when
+// missing) and written by the UI here, so a freshly provisioned box and a UI-adjusted box converge. copytruncate means we
 // don't depend on Asterisk's internal rotatestrategy and it works on apt + source installs alike.
 // NOTE: the `fail2ban` channel is intentionally NOT listed here — provisioning already ships a
 // dedicated /etc/logrotate.d/asterisk-fail2ban stanza for it, and listing a file in two stanzas

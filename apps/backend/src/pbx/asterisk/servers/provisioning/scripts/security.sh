@@ -2,14 +2,11 @@
 #
 # wisecall Asterisk security hardening — AMI/ARI auth + lockdown + fail2ban.
 #
-# The box is internet-facing for SIP/RTP/WSS, but the AMI (5038) and ARI (8088) control
-# planes must only be reachable by wisecall. Because the wisecall backend runs on a
-# SEPARATE server, these listeners bind on all interfaces (0.0.0.0) but are locked down
-# by (a) AMI permit/deny ACL and (b) a host firewall that allows only localhost + the
-# wisecall control IP and DROPs everything else. WSS (8089) stays open (phones connect).
-#
-# This procedure was validated end-to-end: AMI login and ARI /asterisk/info both succeed
-# from the wisecall box and are blocked elsewhere.
+# The AMI and ARI control planes are never exposed: AMI (5038) binds 127.0.0.1 and wisecall
+# reaches it through an SSH-forwarded channel; ARI's plain HTTP listener (8088, http.conf)
+# binds 127.0.0.1 too, and ARI is otherwise served only over the HTTP TLS listener (the
+# WSS port). The host firewall denies inbound by default and whitelists the wisecall
+# control IP.
 #
 # Templated placeholders substituted by the orchestrator:
 #   __ASTERISK_ETC__   e.g. /etc/asterisk
@@ -146,10 +143,11 @@ EOF
 # --- Cap the general Asterisk logs (source-compiled Asterisk ships NO logrotate) --------
 # Without this, messages.log (and the optional wisecall-debug.log) grow unbounded until
 # someone runs `logger rotate` by hand. This managed drop-in is the SAME file the server
-# Logs section reads/writes, so provisioned and UI-adjusted boxes converge. fail2ban is
-# intentionally excluded here (it has its own stanza above). copytruncate + su make it work
-# on both apt and source installs regardless of Asterisk's internal rotatestrategy.
-cat > /etc/logrotate.d/asterisk <<EOF
+# Logs section reads/writes; it's only seeded here when missing, so re-provisioning keeps
+# the size/copies set in the UI. fail2ban is intentionally excluded here (it has its own
+# stanza above). copytruncate + su make it work on both apt and source installs regardless
+# of Asterisk's internal rotatestrategy.
+[ -f /etc/logrotate.d/asterisk ] || cat > /etc/logrotate.d/asterisk <<EOF
 # Managed by wisecall. Do not edit by hand (adjust via the server Logs section).
 /var/log/asterisk/messages.log
 /var/log/asterisk/wisecall-debug.log
