@@ -5,8 +5,8 @@
 # The AMI and ARI control planes are never exposed: AMI (5038) binds 127.0.0.1 and wisecall
 # reaches it through an SSH-forwarded channel; ARI's plain HTTP listener (8088, http.conf)
 # binds 127.0.0.1 too, and ARI is otherwise served only over the HTTP TLS listener (the
-# WSS port). The host firewall denies inbound by default and whitelists the wisecall
-# control IP.
+# WSS port). The host firewall denies inbound by default and only whitelists the wisecall
+# control IP; public ports (SIP, WSS, RTP) are opened per server from the Firewall section.
 #
 # Templated placeholders substituted by the orchestrator:
 #   __ASTERISK_ETC__   e.g. /etc/asterisk
@@ -16,8 +16,6 @@
 #   __AMI_SECRET__     AMI manager secret
 #   __ARI_USERNAME__   ARI user
 #   __ARI_PASSWORD__   ARI password
-#   __RTP_START__      RTP media range start (e.g. 10000)
-#   __RTP_END__        RTP media range end (e.g. 20000)
 #
 set -euo pipefail
 
@@ -28,8 +26,6 @@ AMI_USERNAME="__AMI_USERNAME__"
 AMI_SECRET="__AMI_SECRET__"
 ARI_USERNAME="__ARI_USERNAME__"
 ARI_PASSWORD="__ARI_PASSWORD__"
-RTP_START="__RTP_START__"
-RTP_END="__RTP_END__"
 
 log() { echo "[security] $*"; }
 export DEBIAN_FRONTEND=noninteractive
@@ -73,31 +69,21 @@ EOF
 chown "${RUN_USER}:${RUN_USER}" "${ASTERISK_ETC}/manager.conf" "${ASTERISK_ETC}/ari.conf" || true
 
 log "Host firewall (ufw): persistent default-deny + whole-server wisecall whitelist"
-# NOTE: ufw rules persist across reboots (unlike raw iptables, which were lost on every
-# reboot and silently closed AMI 5038 / ARI 8088 to wisecall). AMI/ARI are never opened
-# explicitly here, so ufw's default-deny keeps them reachable ONLY from localhost and the
-# whitelisted wisecall control plane below.
+# ufw rules persist across reboots. Nothing public is opened here: SIP, WSS and RTP ports
+# are opened per server from the Firewall section (issuing a cert opens port 80 itself).
 command -v ufw >/dev/null 2>&1 || { apt-get update -y; apt-get install -y ufw; }
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow in on lo
 if [ -n "${WISECALL_IP}" ]; then
-  # Whole-server whitelist for the wisecall control plane (covers SSH 22, AMI 5038,
-  # ARI 8088 and anything else wisecall needs). SSH is thereby locked to wisecall only.
+  # Whole-server whitelist for the wisecall control plane (SSH and anything else wisecall
+  # needs). SSH is thereby locked to wisecall only.
   ufw allow from "${WISECALL_IP}" comment 'wisecall control plane (all ports)'
 else
   # Safety fallback when no wisecall IP is configured: keep SSH reachable so the box is
-  # not locked out. AMI/ARI stay closed to the internet via the default-deny policy.
+  # not locked out.
   ufw allow 22/tcp comment 'ssh (fallback: no wisecall ip)'
 fi
-# HTTP (port 80) — only used by Let's Encrypt HTTP-01 challenges (certbot --standalone)
-# at cert issue/renewal time. Nothing listens here otherwise.
-ufw allow 80/tcp comment 'acme http-01 (lets encrypt)'
-# Public voice ports — phones connect directly to these from the internet.
-ufw allow 5060/udp comment 'sip udp'
-ufw allow 5061/tcp comment 'sip tls'
-ufw allow 8089/tcp comment 'wss / webrtc'
-ufw allow "${RTP_START}:${RTP_END}/udp" comment 'rtp media'
 ufw --force enable
 log "ufw status:"; ufw status verbose | sed 's/^/  /' || true
 

@@ -1,7 +1,8 @@
+import tls from 'node:tls';
 import { AsteriskServer } from './server.model.js';
+import { sipSettings } from './sip-settings.js';
 import { execOnce } from '../connection/ssh.client.js';
 import { amiLogin } from '../connection/ami.client.js';
-import { ariInfo } from '../connection/ari.client.js';
 import { getVersionProfile } from '../version-profiles/index.js';
 import { logger } from '../../../utils/logger.ts';
 
@@ -21,12 +22,44 @@ function parseMarker(raw, marker) {
 }
 
 /**
+ * Whether the HTTP TLS listener (WSS for webphones, on the WSS port) presents a certificate
+ * WiseCall trusts, for the node FQDN when one is set.
+ */
+function probeTls(server, timeoutMs = 8000) {
+  const host = server.tls_fqdn || server.ssh_host;
+  const port = sipSettings(server.sip_settings).wssPort;
+  return new Promise((resolve) => {
+    const socket = tls.connect({
+      host,
+      port,
+      ...(server.tls_fqdn ? { servername: server.tls_fqdn } : {}),
+      rejectUnauthorized: true,
+      timeout: timeoutMs,
+    });
+    const done = (result) => {
+      socket.destroy();
+      resolve({ host, port, ...result });
+    };
+    socket.once('secureConnect', () => {
+      const validTo = socket.getPeerCertificate()?.valid_to;
+      done({ ok: true, expiresAt: validTo ? new Date(validTo).toISOString() : null });
+    });
+    socket.once('timeout', () => done({ ok: false, error: 'Timed out' }));
+    socket.once('error', (e) => done({
+      ok: false,
+      error: e.code === 'DEPTH_ZERO_SELF_SIGNED_CERT' ? 'Self-signed certificate' : e.message,
+    }));
+  });
+}
+
+/**
  * Composite reachability/health probe for a single server:
  *   - ssh:      can we open an SSH session + read the Asterisk version
  *   - version:  installed major version vs the server's target_version
  *   - include:  is the wisecall include wired into stock pjsip.conf/extensions.conf
- *   - ami:      does AMI login succeed (port locked to localhost + wisecall IP)
- *   - ari:      does GET /ari/asterisk/info succeed
+ *   - ami:      does AMI login succeed (over an SSH tunnel to the box's loopback)
+ *   - tls:      does the WSS port present a trusted certificate (the TLS dot; it doesn't
+ *               affect the overall status, so a new box can take tenants before its cert)
  *
  * Returns per-check results plus an overall status, and persists the snapshot onto
  * the server row (last_health / last_health_at / status / asterisk_version).
@@ -45,7 +78,7 @@ export async function checkServerHealth(serverId) {
     version: { ok: false },
     include: { ok: false },
     ami: { ok: false },
-    ari: { ok: false },
+    tls: { ok: false },
   };
   let detectedVersion = null;
   let detectedOs = null;
@@ -82,19 +115,13 @@ export async function checkServerHealth(serverId) {
     checks.ssh = { ok: false, error: error.message };
   }
 
-  // AMI + ARI probes in parallel.
-  const [amiRes, ariRes] = await Promise.all([amiLogin(server), ariInfo(server)]);
-  checks.ami = amiRes;
-  checks.ari = ariRes;
-  if (!detectedVersion && ariRes.ok && ariRes.version) {
-    detectedVersion = parseAsteriskVersion(ariRes.version);
-  }
+  [checks.ami, checks.tls] = await Promise.all([amiLogin(server), probeTls(server)]);
 
-  // Overall status: online if SSH works; degraded if any secondary check fails.
+  // Overall status: online if SSH works; degraded if any secondary check fails (TLS aside).
   let status;
   if (!checks.ssh.ok) {
     status = 'offline';
-  } else if (checks.ami.ok && checks.ari.ok && checks.include.ok && checks.version.ok) {
+  } else if (checks.ami.ok && checks.include.ok && checks.version.ok) {
     status = 'online';
   } else {
     status = 'degraded';

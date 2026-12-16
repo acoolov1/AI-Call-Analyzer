@@ -211,7 +211,6 @@ export default function AsteriskServersPage() {
         <StatusDot on={checks.version?.ok} label={`Version${checks.version?.detected ? ` ${checks.version.detected}` : ''}`} />
         <StatusDot on={checks.include?.ok} label="Include" />
         <StatusDot on={checks.ami?.ok} label="AMI" />
-        <StatusDot on={checks.ari?.ok} label="ARI" />
       </div>
     )
   }

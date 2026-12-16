@@ -11,7 +11,10 @@ export interface AsteriskHealthCheck {
   detected?: string | null
   target?: string
   matchesTarget?: boolean
-  version?: string | null
+  /** TLS check: where it connected, and when the presented certificate expires. */
+  host?: string
+  port?: number
+  expiresAt?: string | null
 }
 
 export interface AsteriskProvisionProgress {
@@ -36,7 +39,8 @@ export interface AsteriskHealthSnapshot {
     version?: AsteriskHealthCheck
     include?: AsteriskHealthCheck
     ami?: AsteriskHealthCheck
-    ari?: AsteriskHealthCheck
+    /** Trusted certificate on the WSS port; shown on the TLS dot, not part of the status. */
+    tls?: AsteriskHealthCheck
   }
 }
 

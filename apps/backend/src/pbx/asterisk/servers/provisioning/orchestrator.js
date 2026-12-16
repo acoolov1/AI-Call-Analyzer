@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { AsteriskServer } from '../server.model.js';
 import { getVersionProfile } from '../../version-profiles/index.js';
-import { SIP_SETTINGS_DEFAULTS, renderSipConfigFiles, sipSettings } from '../sip-settings.js';
+import { renderSipConfigFiles, sipSettings } from '../sip-settings.js';
 import { execOnce, putFile } from '../../connection/ssh.client.js';
 import { checkServerHealth } from '../health.service.js';
 import { generateStrongPassword } from '../../../../utils/crypto.ts';
@@ -132,9 +132,6 @@ export async function provisionServer(serverId, { onProgress } = {}) {
       AMI_SECRET: server.ami_secret,
       ARI_USERNAME: server.ari_username,
       ARI_PASSWORD: server.ari_password,
-      // The firewall opens the default RTP range; SIP Settings don't change the firewall.
-      RTP_START: SIP_SETTINGS_DEFAULTS.rtpStart,
-      RTP_END: SIP_SETTINGS_DEFAULTS.rtpEnd,
     }),
     'run-all.sh': buildRunner(),
   };

@@ -258,8 +258,7 @@ export default function ServerSipSettingsCard({ server, canEdit }: { server: Ast
               <div className="foot">
                 Saving rewrites the box&apos;s <span className="mono">rtp.conf</span>, <span className="mono">http.conf</span> and
                 PJSIP transports. Changing ports, the external address or local networks restarts Asterisk, which drops
-                active calls. The WSS port is also where WiseCall reaches ARI over TLS. The firewall and the Yealink
-                provisioning ports are not changed.
+                active calls. The firewall and the Yealink provisioning ports are not changed.
               </div>
             </>
           )}

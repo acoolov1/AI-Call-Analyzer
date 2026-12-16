@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AsteriskServer, AsteriskDnsVerifyResult } from '@wisecall/types'
+import type { AsteriskServer, AsteriskDnsVerifyResult, AsteriskHealthSnapshot } from '@wisecall/types'
 import StatusDot from '@/components/ui/StatusDot'
 import { useVerifyServerDns, useIssueServerCert } from '@/hooks/use-asterisk-servers'
 import { Check, Copy } from 'lucide-react'
@@ -44,20 +44,17 @@ export default function ServerTlsCard({ server, canEdit }: { server: AsteriskSer
   const [verify, setVerify] = useState<AsteriskDnsVerifyResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
-  const [now] = useState(() => Date.now())
 
   const active = server.tlsStatus === 'active'
-  const expiry = server.tlsExpiresAt ? new Date(server.tlsExpiresAt) : null
-  const expired = expiry ? expiry.getTime() < now : false
-
-  // Unified status dot: purple when secured + valid, gray otherwise. Full detail on hover.
-  const tls = active && !expired
-    ? { on: true, label: 'Secured', title: `Secured · ${server.tlsFqdn}${expiry ? ` · expires ${expiry.toLocaleDateString()}` : ''}` }
-    : active && expired
-    ? { on: false, label: 'Expired', title: `Certificate expired ${expiry?.toLocaleDateString()} · ${server.tlsFqdn}` }
-    : server.tlsStatus === 'error'
-    ? { on: false, label: 'Last attempt failed', title: 'Certificate issuance failed — expand to retry' }
-    : { on: false, label: 'Self-signed', title: 'Self-signed (ARI not yet trusted)' }
+  // Dot = last health check: does the WSS port present a trusted certificate?
+  const check = (server.lastHealth as AsteriskHealthSnapshot).checks?.tls
+  const where = check ? `${check.host}:${check.port}` : ''
+  const expiry = check?.expiresAt ? ` · expires ${new Date(check.expiresAt).toLocaleDateString()}` : ''
+  const tlsTitle = !check
+    ? 'Not checked yet'
+    : check.ok
+    ? `Trusted certificate on ${where}${expiry}`
+    : `No trusted certificate on ${where} (${check.error})${server.tlsStatus === 'error' ? ' · last issuance failed' : ''}`
 
   const handleVerify = async () => {
     setError(null)
@@ -86,7 +83,7 @@ export default function ServerTlsCard({ server, canEdit }: { server: AsteriskSer
   return (
     <div className="tls-sec">
       <div className="tls-head">
-        <StatusDot on={tls.on} title={tls.title} />
+        <StatusDot on={check?.ok} title={tlsTitle} />
         <span className="tls-title">TLS Certificate</span>
         {canEdit && (
           <button className="link-btn" onClick={() => setOpen((v) => !v)}>
