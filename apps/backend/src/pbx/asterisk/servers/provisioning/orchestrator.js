@@ -179,6 +179,7 @@ export async function provisionServer(serverId, { onProgress } = {}) {
 
   if (finalState === 'success') {
     await markProgress({ status: 'success', phase: 'done', startedAt, finishedAt: new Date().toISOString() }, 'provisioning');
+    await AsteriskServer.markProvisioned(serverId);
     let health = null;
     try {
       health = await checkServerHealth(serverId); // sets status online/degraded

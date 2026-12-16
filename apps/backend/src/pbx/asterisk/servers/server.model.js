@@ -51,6 +51,7 @@ function toPublic(row) {
     tlsLastError: row.tls_last_error || null,
     lastHealth: row.last_health || {},
     lastHealthAt: row.last_health_at,
+    provisionedAt: row.provisioned_at || null,
     logAlertBytes: row.log_alert_bytes != null ? Number(row.log_alert_bytes) : null,
     sipSettings: sipSettings(row.sip_settings),
     acceptsSignups: row.accepts_signups === true,
@@ -63,7 +64,7 @@ const COLUMNS = `id, name, ssh_host, ssh_port, ssh_username, ssh_private_key, ss
   ami_host, ami_port, ami_username, ami_secret, ari_port, ari_username, ari_password,
   base_domain, asterisk_version, target_version, max_tenants, status,
   tls_fqdn, tls_status, tls_issued_at, tls_expires_at, tls_last_error,
-  last_health, last_health_at, log_alert_bytes, accepts_signups, sip_settings, created_at, updated_at`;
+  last_health, last_health_at, provisioned_at, log_alert_bytes, accepts_signups, sip_settings, created_at, updated_at`;
 
 export class AsteriskServer {
   static async list() {
@@ -247,6 +248,10 @@ export class AsteriskServer {
    * override status (e.g. 'provisioning' | 'online' | 'offline'). Uses jsonb_set so
    * the rest of last_health (the health-check snapshot) is preserved.
    */
+  static async markProvisioned(id) {
+    await asteriskQuery('UPDATE servers SET provisioned_at = NOW(), updated_at = NOW() WHERE id = $1', [id]);
+  }
+
   static async setProvisionProgress(id, provision, statusOverride) {
     await asteriskQuery(
       `UPDATE servers

@@ -342,6 +342,7 @@ export default function AsteriskServersPage() {
                           {snap?.osVersion ? ` ${snap.osVersion} ·` : ''}
                           {snap?.kernelVersion ? ` ${snap.kernelVersion} ·` : ''}
                           {' '}{server.tenantCount ?? 0}/{server.maxTenants} tenants
+                          {server.provisionedAt ? ` · Provisioned ${new Date(server.provisionedAt).toLocaleDateString()}` : ''}
                         </div>
                         {renderChecks(server)}
                         {renderProvision(server)}
@@ -352,9 +353,11 @@ export default function AsteriskServersPage() {
                         </button>
                         {canEdit && (
                           <>
-                            <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleProvision(server.id)} disabled={busyId === server.id || isProvisioning}>
-                              <Rocket size={14} /> {isProvisioning ? 'Provisioning…' : 'Provision'}
-                            </button>
+                            {!server.provisionedAt && (
+                              <button className="ghost-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => handleProvision(server.id)} disabled={busyId === server.id || isProvisioning}>
+                                <Rocket size={14} /> {isProvisioning ? 'Provisioning…' : 'Provision'}
+                              </button>
+                            )}
                             <button
                               className="ghost-btn"
                               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}

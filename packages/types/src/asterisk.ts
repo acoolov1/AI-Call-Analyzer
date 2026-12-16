@@ -71,6 +71,8 @@ export interface AsteriskServer {
   tlsLastError: string | null
   lastHealth: AsteriskHealthSnapshot | Record<string, never>
   lastHealthAt: string | null
+  /** Last successful provisioning; Provision is offered only until then. */
+  provisionedAt: string | null
   /** New self-service sign-ups may be placed on this server. */
   acceptsSignups: boolean
   sipSettings: AsteriskSipSettings
