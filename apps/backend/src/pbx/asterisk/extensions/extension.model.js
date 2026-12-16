@@ -1,3 +1,4 @@
+import { VOICEMAIL_OPTION_DEFAULTS } from '@wisecall/types/catalog';
 import { asteriskQuery, getAsteriskPool } from '../db.js';
 import { encryptSecret, decryptSecret, generateStrongPassword } from '../../../utils/crypto.ts';
 
@@ -124,6 +125,9 @@ function extensionFields(row) {
     outboundNumberId: row.outbound_number_id || null,
     assignedNumberId: row.assigned_number_id || null,
     voicemailEnabled: row.voicemail_enabled,
+    voicemailSkipPin: row.voicemail_skip_pin,
+    voicemailSayCallerId: row.voicemail_say_cid,
+    voicemailEnvelope: row.voicemail_envelope,
     cosId: row.cos_id || null,
     status: row.status,
     createdAt: row.created_at,
@@ -160,12 +164,22 @@ function groupRows(rows, { internal = false } = {}) {
   });
 }
 
+/** voicemail_skip_pin, voicemail_say_cid, voicemail_envelope for an insert: the input's, else the defaults. */
+function voicemailOptionValues(input) {
+  return [
+    input.voicemailSkipPin ?? VOICEMAIL_OPTION_DEFAULTS.voicemailSkipPin,
+    input.voicemailSayCallerId ?? VOICEMAIL_OPTION_DEFAULTS.voicemailSayCallerId,
+    input.voicemailEnvelope ?? VOICEMAIL_OPTION_DEFAULTS.voicemailEnvelope,
+  ];
+}
+
 // Extension columns joined with ALL of its devices (one row per device).
 // site_id: a user extension is at its assigned user's site in the account; other types store their own.
 const SELECT_JOINED = `
   SELECT e.id, e.tenant_id, e.extension, e.type, e.assigned_user_id, e.display_name, e.email,
          CASE WHEN e.type = 'user' THEN m.site_id ELSE e.site_id END AS site_id,
-         e.outbound_number_id, e.voicemail_enabled, e.voicemail_pin, e.cos_id, e.status, e.created_at, e.updated_at,
+         e.outbound_number_id, e.voicemail_enabled, e.voicemail_pin,
+         e.voicemail_skip_pin, e.voicemail_say_cid, e.voicemail_envelope, e.cos_id, e.status, e.created_at, e.updated_at,
          t.tenant_id_tag, own.id AS assigned_number_id,
          d.id AS device_id, d.tech, d.sip_username, d.sip_secret, d.webrtc,
          d.max_contacts, d.codecs, d.transport, d.label, d.ring, d.extra
@@ -254,8 +268,9 @@ export class AsteriskExtension {
       await client.query('BEGIN');
       const extRes = await client.query(
         `INSERT INTO extensions
-          (tenant_id, extension, type, assigned_user_id, display_name, email, site_id, outbound_number_id, voicemail_enabled, voicemail_pin, cos_id, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+          (tenant_id, extension, type, assigned_user_id, display_name, email, site_id, outbound_number_id, voicemail_enabled, voicemail_pin, cos_id, status,
+           voicemail_skip_pin, voicemail_say_cid, voicemail_envelope)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          RETURNING id`,
         [
           input.tenantId,
@@ -270,6 +285,7 @@ export class AsteriskExtension {
           input.voicemailPin || null,
           input.cosId || null,
           input.status || 'active',
+          ...voicemailOptionValues(input),
         ]
       );
       const extensionId = extRes.rows[0].id;
@@ -321,8 +337,9 @@ export class AsteriskExtension {
       for (const input of list) {
         const extRes = await client.query(
           `INSERT INTO extensions
-            (tenant_id, extension, type, assigned_user_id, display_name, email, site_id, outbound_number_id, voicemail_enabled, voicemail_pin, cos_id, status)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+            (tenant_id, extension, type, assigned_user_id, display_name, email, site_id, outbound_number_id, voicemail_enabled, voicemail_pin, cos_id, status,
+           voicemail_skip_pin, voicemail_say_cid, voicemail_envelope)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
            RETURNING id`,
           [
             input.tenantId,
@@ -337,6 +354,7 @@ export class AsteriskExtension {
             input.voicemailPin || null,
             input.cosId || null,
             input.status || 'active',
+            ...voicemailOptionValues(input),
           ]
         );
         const extensionId = extRes.rows[0].id;
@@ -376,7 +394,8 @@ export class AsteriskExtension {
   /**
    * Update an extension's editable fields. Only keys present on `input` are changed
    * (partial update): type, assigned_user_id, display_name,
-   * email, site_id, outbound_number_id, voicemail_enabled, voicemail_pin, status. The optional
+   * email, site_id, outbound_number_id, voicemail_enabled, voicemail_pin, the voicemail options,
+   * status. The optional
    * `input.transport` updates the PRIMARY (first, non-webphone) device's transport so the
    * single-device edit form stays consistent. Returns the public shape.
    */
@@ -394,6 +413,9 @@ export class AsteriskExtension {
     if (input.outboundNumberId !== undefined) put('outbound_number_id', input.outboundNumberId || null);
     if (input.voicemailEnabled !== undefined) put('voicemail_enabled', Boolean(input.voicemailEnabled));
     if (input.voicemailPin !== undefined) put('voicemail_pin', input.voicemailPin || null);
+    if (input.voicemailSkipPin !== undefined) put('voicemail_skip_pin', input.voicemailSkipPin);
+    if (input.voicemailSayCallerId !== undefined) put('voicemail_say_cid', input.voicemailSayCallerId);
+    if (input.voicemailEnvelope !== undefined) put('voicemail_envelope', input.voicemailEnvelope);
     if (input.cosId !== undefined) put('cos_id', input.cosId || null);
     if (input.status !== undefined) put('status', input.status);
 

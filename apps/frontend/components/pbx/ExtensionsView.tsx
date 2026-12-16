@@ -53,9 +53,19 @@ import {
   EXTENSION_TYPE_LABELS as TYPE_LABELS,
   SIP_TRANSPORTS,
   SIP_TRANSPORT_LABELS,
+  VOICEMAIL_OPTIONS,
+  VOICEMAIL_OPTION_DEFAULTS,
+  VOICEMAIL_OPTION_LABELS,
   extensionTypePermissionKey,
 } from '@wisecall/types'
-import type { AsteriskExtension, AsteriskExtensionType, AsteriskExtensionDevice, AsteriskTransport, AsteriskExtensionStatusMap } from '@wisecall/types'
+import type {
+  AsteriskExtension,
+  AsteriskExtensionType,
+  AsteriskExtensionDevice,
+  AsteriskTransport,
+  AsteriskExtensionStatusMap,
+  VoicemailOption,
+} from '@wisecall/types'
 
 import { Globe, SquarePen, Trash, Eye, EyeOff, SquareCheck, Square, RotateCw, Plus } from 'lucide-react'
 import { apiErrorMessage } from '@/lib/api-errors'
@@ -140,6 +150,7 @@ interface ExtForm {
   secret: string
   vmEnable: boolean
   vmPassword: string
+  vmOptions: Record<VoicemailOption, boolean>
   voicemailToEmail: string
   webphoneEnabled: boolean
 }
@@ -157,6 +168,7 @@ const EMPTY_FORM: ExtForm = {
   secret: '',
   vmEnable: false,
   vmPassword: '',
+  vmOptions: { ...VOICEMAIL_OPTION_DEFAULTS },
   voicemailToEmail: '',
   webphoneEnabled: false,
 }
@@ -372,6 +384,11 @@ export default function ExtensionsView() {
       secret: '',
       vmEnable: ext.voicemailEnabled,
       vmPassword: '',
+      vmOptions: {
+        voicemailSkipPin: ext.voicemailSkipPin,
+        voicemailSayCallerId: ext.voicemailSayCallerId,
+        voicemailEnvelope: ext.voicemailEnvelope,
+      },
       voicemailToEmail: ext.email || '',
       webphoneEnabled: ext.webphoneEnabled,
     })
@@ -441,6 +458,7 @@ export default function ExtensionsView() {
           sipSecret: form.secret || undefined,
           voicemailEnabled: form.vmEnable,
           voicemailPin: form.vmEnable ? form.vmPassword : undefined,
+          ...form.vmOptions,
         })
         if (webphoneEnabled && res.data?.id) {
           await enableWebphoneMutation.mutateAsync(res.data.id)
@@ -461,6 +479,7 @@ export default function ExtensionsView() {
             sipSecret: form.secret || undefined,
             voicemailEnabled: form.vmEnable,
             voicemailPin: form.vmEnable && form.vmPassword ? form.vmPassword : undefined,
+            ...form.vmOptions,
           },
         })
         // Reconcile webphone toggle.
@@ -863,18 +882,32 @@ export default function ExtensionsView() {
                 </div>
 
                 {form.vmEnable && (
-                  <div className="modal-field">
-                    <label>Voicemail Password</label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className="text-input"
-                      autoComplete="off"
-                      placeholder={editTarget ? 'Leave blank to keep current' : 'Numeric PIN'}
-                      value={form.vmPassword}
-                      onChange={(e) => setForm((p) => ({ ...p, vmPassword: e.target.value.replace(/\D/g, '') }))}
-                    />
-                  </div>
+                  <>
+                    <div className="modal-field">
+                      <label>Voicemail Password</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="text-input"
+                        autoComplete="off"
+                        placeholder={editTarget ? 'Leave blank to keep current' : 'Numeric PIN'}
+                        value={form.vmPassword}
+                        onChange={(e) => setForm((p) => ({ ...p, vmPassword: e.target.value.replace(/\D/g, '') }))}
+                      />
+                    </div>
+                    {VOICEMAIL_OPTIONS.map((option) => (
+                      <div
+                        key={option}
+                        className="modal-field check-row"
+                        onClick={() => setForm((p) => ({ ...p, vmOptions: { ...p.vmOptions, [option]: !p.vmOptions[option] } }))}
+                      >
+                        <button type="button" className={`icon-action bulk-check ${form.vmOptions[option] ? 'bulk-check-selected' : ''}`}>
+                          {form.vmOptions[option] ? <SquareCheck size={15} /> : <Square size={15} />}
+                        </button>
+                        <span>{VOICEMAIL_OPTION_LABELS[option]}</span>
+                      </div>
+                    ))}
+                  </>
                 )}
 
                 {isUserType ? (

@@ -46,6 +46,9 @@ export function dialTargets(ext) {
   return devicesOf(ext).filter((d) => d && d.ring !== false).map((d) => `PJSIP/${d.sipUsername}`);
 }
 
+/** Endpoint variable that lets *97 open the caller's own mailbox without the PIN. */
+const VM_SKIP_PIN_VAR = 'WISECALL_VM_SKIP_PIN';
+
 /** Is voicemail actually usable for this extension (enabled + has a PIN)? */
 function vmActive(ext) {
   return Boolean(ext.voicemailEnabled && ext.voicemailPin);
@@ -159,6 +162,7 @@ function buildEndpoint(tenant, exts) {
       // Message Waiting Indicator: bind the endpoint to its mailbox in the tenant vm context.
       if (vmActive(ext)) {
         out += `mailboxes=${ext.extension}@${voicemailContext(tenant)}\n`;
+        if (ext.voicemailSkipPin) out += `set_var=${VM_SKIP_PIN_VAR}=1\n`;
       }
       if (d.webrtc) {
         // webrtc=yes is Asterisk shorthand that enables use_avpf, media_encryption=dtls,
@@ -193,10 +197,10 @@ function buildDialplan(tenant, exts) {
     out += ` same => n,Hangup()\n`;
   }
   // Feature codes (scoped to this tenant's context so they never collide across tenants):
-  //   *97  check MY mailbox (auto-detects caller's extension, prompts for PIN)
+  //   *97  check MY mailbox (the caller's extension; no PIN from its own phones when it skips it)
   //   *98  check ANY mailbox (prompts for mailbox + PIN)
   //   *43  echo test (verify two-way audio with a single phone)
-  out += `\nexten => *97,1,VoiceMailMain(\${CALLERID(num)}@${vmCtx})\n`;
+  out += `\nexten => *97,1,VoiceMailMain(\${CALLERID(num)}@${vmCtx},\${IF($["\${${VM_SKIP_PIN_VAR}}"="1"]?s)})\n`;
   out += ` same => n,Hangup()\n`;
   out += `exten => *98,1,VoiceMailMain(@${vmCtx})\n`;
   out += ` same => n,Hangup()\n`;
@@ -206,21 +210,46 @@ function buildDialplan(tenant, exts) {
   return out;
 }
 
+// What the envelope says before a message: "message received <today | yesterday | date> at
+// <h:mm am/pm>" (the stock zones' wording).
+const ENVELOPE_FORMAT = "'vm-received' Q 'digits/at' IMp";
+
+/** The tenant's voicemail zone for an IANA timezone, e.g. t1003-america_new_york. */
+function voicemailZone(tenant, timezone) {
+  return `${tenant.tenantIdTag}-${timezone.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+}
+
+const yesNo = (value) => (value ? 'yes' : 'no');
+
 /**
  * Per-tenant voicemail.conf: one mailbox per voicemail-enabled extension, inside the
  * tenant's own context (e.g. [t1003-vm]) so mailbox numbers never collide across tenants.
  * Format: <mailbox> => <pin>,<name>,<email>,,<options>
+ * Each mailbox tells times in its site timezone (`ext.timezone`), through zones added to the
+ * global [zonemessages] of the stock voicemail.conf.
  */
 function buildVoicemail(tenant, exts) {
   const vmCtx = voicemailContext(tenant);
+  const mailboxes = exts.filter(vmActive);
   let out = `${HEADER}; Voicemail mailboxes for tenant ${tenant.tenantIdTag}\n`;
+
+  const zones = new Map(mailboxes.map((ext) => [voicemailZone(tenant, ext.timezone), ext.timezone]));
+  if (zones.size) {
+    out += '\n[zonemessages](+)\n';
+    for (const [zone, timezone] of zones) out += `${zone}=${timezone}|${ENVELOPE_FORMAT}\n`;
+  }
+
   out += `\n[${vmCtx}]\n`;
-  for (const ext of exts) {
-    if (!vmActive(ext)) continue;
+  for (const ext of mailboxes) {
     const name = (ext.displayName || ext.extension).replace(/[,|]/g, ' ');
     const email = (ext.email || '').replace(/[,|]/g, '');
-    const opts = email ? 'attach=yes|delete=no' : '';
-    out += `${ext.extension} => ${ext.voicemailPin},${name},${email},,${opts}\n`;
+    const options = [
+      ...(email ? ['attach=yes', 'delete=no'] : []),
+      `saycid=${yesNo(ext.voicemailSayCallerId)}`,
+      `envelope=${yesNo(ext.voicemailEnvelope)}`,
+      `tz=${voicemailZone(tenant, ext.timezone)}`,
+    ];
+    out += `${ext.extension} => ${ext.voicemailPin},${name},${email},,${options.join('|')}\n`;
   }
   return out;
 }

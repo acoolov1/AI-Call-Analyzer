@@ -64,17 +64,21 @@ export async function renderTenantConfig(tenant, profile) {
     AsteriskNumber.listByTenant(tenant.id),
     AsteriskRingGroup.listByTenant(tenant.id),
   ]);
-  const primarySite = await Site.findPrimaryByAccountId(tenant.accountId);
+  const sites = await Site.listByAccountId(tenant.accountId);
+  const primarySite = sites.find((site) => site.isPrimary) || sites[0] || null;
+  const siteTimezones = new Map(sites.map((site) => [site.id, site.timezone]));
   const callerIds = callerIdResolver(numbersRaw, primarySite?.id);
   const digits = (number) => (number ? sipDigits(number.number) : '');
 
   // Each endpoint lands in its Class of Service context; no class means the tenant default.
+  // Voicemail tells times in the extension's site timezone (no site: the primary site's).
   const slugById = new Map(classes.map((c) => [c.id, c.slug]));
   const defaultSlug = (classes.find((c) => c.isDefault) || {}).slug || 'default';
   for (const e of exts) {
     e.cosSlug = (e.cosId && slugById.get(e.cosId)) || defaultSlug;
     e.outboundCallerId = digits(callerIds.extensionNumber(e));
     e.siteCallerId = digits(callerIds.siteMain(e));
+    e.timezone = siteTimezones.get(e.siteId) || primarySite?.timezone || 'UTC';
   }
 
   // Routes dial trunks by PJSIP object name; trunks that no longer exist are dropped.

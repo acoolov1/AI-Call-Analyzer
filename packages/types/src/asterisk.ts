@@ -184,6 +184,10 @@ export interface AsteriskExtension {
   // The number this extension owns: a Direct number, or a Fax number for a fax extension.
   assignedNumberId: string | null
   voicemailEnabled: boolean
+  // Voicemail options (see VOICEMAIL_OPTION_DEFAULTS).
+  voicemailSkipPin: boolean
+  voicemailSayCallerId: boolean
+  voicemailEnvelope: boolean
   // Class of Service id (VitalPBX-style outbound permissions); null = tenant default class.
   cosId: string | null
   status: string
@@ -235,6 +239,9 @@ export interface AsteriskExtensionInput {
   assignedNumberId?: string | null
   voicemailEnabled?: boolean
   voicemailPin?: string
+  voicemailSkipPin?: boolean
+  voicemailSayCallerId?: boolean
+  voicemailEnvelope?: boolean
   cosId?: string | null
 }
 
@@ -251,6 +258,9 @@ export interface AsteriskExtensionUpdateInput {
   sipSecret?: string
   voicemailEnabled?: boolean
   voicemailPin?: string
+  voicemailSkipPin?: boolean
+  voicemailSayCallerId?: boolean
+  voicemailEnvelope?: boolean
   cosId?: string | null
 }
 

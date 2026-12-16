@@ -6,6 +6,7 @@ import {
   numberFitsExtension,
   SIP_TRANSPORTS,
   VOICEMAIL_DESTINATION_TYPES,
+  VOICEMAIL_OPTIONS,
   isSipTransport,
 } from '@wisecall/types/catalog';
 import { AsteriskExtension } from '../extensions/extension.model.js';
@@ -92,6 +93,13 @@ function parseTransport(value) {
     throw new BadRequestError(`Transport must be one of: ${SIP_TRANSPORTS.join(', ')} (or empty for Auto).`);
   }
   return transport || null;
+}
+
+/** The voicemail options (Skip PIN, Caller ID, Envelope) a request body sets, as booleans. */
+function parseVoicemailOptions(body) {
+  return Object.fromEntries(
+    VOICEMAIL_OPTIONS.filter((option) => body[option] !== undefined).map((option) => [option, body[option] === true])
+  );
 }
 
 /**
@@ -259,6 +267,7 @@ export class AsteriskExtensionController {
         outboundNumberId,
         voicemailEnabled,
         voicemailPin: voicemailEnabled ? voicemailPin : null,
+        ...parseVoicemailOptions(b),
         cosId,
         sipUsername,
         sipSecret,
@@ -373,6 +382,7 @@ export class AsteriskExtensionController {
         }
         patch.voicemailPin = pin || null;
       }
+      Object.assign(patch, parseVoicemailOptions(b));
       if (effectiveType === 'fax' && (ext.voicemailEnabled || patch.voicemailEnabled)) {
         patch.voicemailEnabled = false;
         patch.voicemailPin = null;
@@ -408,7 +418,7 @@ export class AsteriskExtensionController {
 
       // Only reload Asterisk when the change affects generated config.
       const needsApply = Boolean(newSecret) || webphoneRemoved || assignedNumberChanged || assignedUserChanged ||
-        ['displayName', 'email', 'siteId', 'outboundNumberId', 'voicemailEnabled', 'voicemailPin', 'transport', 'cosId']
+        ['displayName', 'email', 'siteId', 'outboundNumberId', 'voicemailEnabled', 'voicemailPin', ...VOICEMAIL_OPTIONS, 'transport', 'cosId']
           .some((k) => k in patch);
       if (needsApply) {
         try {
